@@ -351,6 +351,11 @@ and their sprites are mirrored automatically on east walls. The debug prop edito
 does not edit these passage assemblies, but it can break and repair them live
 (see [Placing Props and Items With the Editor](#placing-props-and-items-with-the-editor)).
 
+For a side-wall opening whose artwork slopes the opposite way from its detected
+navigation side, set `"artSide": "west"` or `"artSide": "east"` on that door.
+This changes the door and panel artwork and placement in this camera only; its
+nav-map id, routing, and linked door remain unchanged.
+
 For a north-facing heavy containment cell, configure its blue opening as:
 
 ```json

@@ -10,6 +10,7 @@ export interface DoorConfig {
   big?: boolean;
   style?: DoorStyle;
   cell?: boolean;
+  artSide?: 'west' | 'east';
   offset?: Point;
   panelOffset?: Point;
 }
@@ -90,14 +91,15 @@ export function isPassageDoorAsset(asset: string): boolean {
 
 /** Align the door with the nav opening and put its panel alongside it on the wall. */
 export function doorAppearance(side: DoorSide, bounds: Rect, config: DoorConfig): DoorAppearance {
-  const door = passageDoorFrame(side, false, config.big, config.style);
-  const panel = passagePanelFrame(side, false, 0, false, undefined, config.style);
+  const artSide = config.artSide ?? side;
+  const door = passageDoorFrame(artSide, false, config.big, config.style);
+  const panel = passagePanelFrame(artSide, false, 0, false, undefined, config.style);
   const x = Math.round(bounds.x + (bounds.w - door.w) / 2) + (config.offset?.x ?? 0);
   const y = bounds.y + bounds.h - door.h + (config.offset?.y ?? 0);
   const gap = 3;
-  const panelX = side === 'south' ? x - panel.w - gap : x + door.w + gap;
+  const panelX = artSide === 'south' ? x - panel.w - gap : x + door.w + gap;
   // The side walls slope in opposite directions, one pixel per horizontal pixel.
-  const wallOffsetY = side === 'west' ? -door.w - gap - 1 : side === 'east' ? panel.w + gap - 1 : 0;
+  const wallOffsetY = artSide === 'west' ? -door.w - gap - 1 : artSide === 'east' ? panel.w + gap - 1 : 0;
   const panelY = config.style === 'heavy_containment'
     ? y + Math.round((door.h - panel.h) / 2)
     : y + door.h - panel.h + wallOffsetY;
@@ -105,11 +107,11 @@ export function doorAppearance(side: DoorSide, bounds: Rect, config: DoorConfig)
     clearance: config.clearance,
     big: config.big ?? false,
     ...(config.style ? { style: config.style } : {}),
-    asset: passageDoorAsset(config.clearance, side, config.big, config.style),
-    panelAsset: passagePanelAsset(side, config.style),
+    asset: passageDoorAsset(config.clearance, artSide, config.big, config.style),
+    panelAsset: passagePanelAsset(artSide, config.style),
     x, y,
     panel: { x: panelX + (config.panelOffset?.x ?? 0), y: panelY + (config.panelOffset?.y ?? 0) },
-    panelFlip: side === 'east',
+    panelFlip: artSide === 'east',
   };
 }
 

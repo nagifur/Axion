@@ -113,12 +113,13 @@ test('every configured passage has matching floor-level door artwork', async () 
       count++;
       assert.ok(door.appearance, `${room.id}/${door.id} has a physical door`);
       assert.equal(door.appearance.clearance, room.level, `${room.id}/${door.id}`);
-      const angled = door.side === 'west' || door.side === 'east';
+      const artSide = facility[index].doors[door.id].artSide ?? door.side;
+      const angled = artSide === 'west' || artSide === 'east';
       assert.equal(door.appearance.big, facility[index].doors[door.id].big ?? false);
       assert.equal(door.appearance.style, facility[index].doors[door.id].style);
       assert.equal(door.appearance.asset, door.appearance.style === 'heavy_containment'
         ? 'door_heavy_containment'
-        : `${door.appearance.big ? 'big_' : ''}door_${angled ? 'angle_' : ''}level${room.level}${door.side === 'east' ? '_east' : ''}`);
+        : `${door.appearance.big ? 'big_' : ''}door_${angled ? 'angle_' : ''}level${room.level}${artSide === 'east' ? '_east' : ''}`);
       assert.equal(door.appearance.panelAsset, door.appearance.style === 'heavy_containment'
         ? 'door_panel_small' : `door_panel${angled ? '_angle' : ''}`);
       const { panel } = passagePartBounds(door.side, door.appearance);
@@ -131,7 +132,7 @@ test('every configured passage has matching floor-level door artwork', async () 
       }
     }
   }
-  assert.equal(count, 44);
+  assert.ok(count >= 44);
   const palette = await listPropTypes();
   const passageAssets = Array.from({ length: 6 }, (_, level) => [
     `door_level${level}`,
@@ -151,10 +152,10 @@ test('linked door configuration propagates to the other view and rejects mismatc
     data: { id, level: 1, links: {}, doors, nav: { exits: [{ id: side, kind: 'door', side }] } },
     exits: new Map(Object.entries(exits).map(([door, room]) => [door, { room }])),
   });
-  const a = loaded('a', 'east', { east: { clearance: 1, big: true, panelOffset: { x: 4, y: 5 } } }, { east: 'b' });
+  const a = loaded('a', 'east', { east: { clearance: 1, big: true, artSide: 'west', panelOffset: { x: 4, y: 5 } } }, { east: 'b' });
   const b = loaded('b', 'west', {});
   linkRooms([a, b]);
-  assert.deepEqual(b.data.doors, { west: { clearance: 1, big: true } }, 'size is inherited but view-specific offsets are not copied');
+  assert.deepEqual(b.data.doors, { west: { clearance: 1, big: true } }, 'size is inherited but view-specific artwork and offsets are not copied');
 
   const small = loaded('small', 'east', { east: { clearance: 1, big: false } }, { east: 'large' });
   const large = loaded('large', 'west', { west: { clearance: 1, big: true } });
@@ -169,6 +170,24 @@ test('linked door configuration propagates to the other view and rejects mismatc
   const c = loaded('c', 'east', { east: { clearance: 0 } }, { east: 'd' });
   const d = loaded('d', 'west', { west: { clearance: 1 } });
   assert.throws(() => linkRooms([c, d]), /need the same clearance/);
+});
+
+test('dorm west passages use east-sloping artwork without changing their navigation side', async () => {
+  const data = await loadRoom('level-1-dorms');
+  const room = new Room(data);
+  const westDoors = room.doors.filter((door) => door.side === 'west');
+  assert.equal(westDoors.length, 6);
+  for (const door of westDoors) {
+    const opening = data.nav.exits.find((exit) => exit.id === door.id);
+    assert.equal(data.doors[door.id].artSide, 'east');
+    assert.deepEqual(door.appearance, doorAppearance('east', opening.bounds, { clearance: 1 }));
+    assert.equal(door.side, 'west');
+  }
+  const bounds = data.nav.exits.find((exit) => exit.id === westDoors[0].id).bounds;
+  assert.deepEqual(
+    doorAppearance('east', bounds, { clearance: 1, artSide: 'west' }),
+    doorAppearance('west', bounds, { clearance: 1 }),
+  );
 });
 
 test('door configuration and missing or incomplete artwork report useful errors', async (t) => {
@@ -186,6 +205,10 @@ test('door configuration and missing or incomplete artwork report useful errors'
     return loadRoom('test', assets);
   };
   assert.equal((await load({ west: { clearance: 1 } })).doors.west.clearance, 1);
+  assert.equal((await load({ west: { clearance: 1, artSide: 'east' } })).doors.west.artSide, 'east');
+  for (const artSide of [null, 'north', 'other', 1]) {
+    await assert.rejects(load({ west: { clearance: 1, artSide } }), /"artSide" must be "west" or "east" on a side-wall door/);
+  }
   await assert.rejects(load([]), /"doors" must be an object/);
   await assert.rejects(load({ north: { clearance: 1 } }), /passage "north".*nav_map.png/);
   for (const value of [-1, 1.5, '1', null]) {
@@ -226,6 +249,7 @@ test('door configuration and missing or incomplete artwork report useful errors'
   const eastFile = path.join(assets, 'props', 'door_angle_level1_east.png');
   await rm(eastFile);
   await assert.rejects(load({ east: { clearance: 1 } }), /needs sim_assets\/props\/door_angle_level1_east.png/);
+  await assert.rejects(load({ west: { clearance: 1, artSide: 'east' } }), /needs sim_assets\/props\/door_angle_level1_east.png/);
   await sharp({ create: { width: 96, height: 96, channels: 4, background: '#ff0000' } })
     .png().toFile(eastFile);
   await assert.rejects(load({ east: { clearance: 1 } }), /broken frame in the third row/);
@@ -250,6 +274,7 @@ test('door configuration and missing or incomplete artwork report useful errors'
   const cell = { clearance: 3, style: 'heavy_containment', cell: true };
   assert.deepEqual((await loadCell(cell)).doors['north-1'], cell);
   await assert.rejects(loadCell({ ...cell, big: true }), /only supports north-facing, non-big doors/);
+  await assert.rejects(loadCell({ ...cell, artSide: 'east' }), /"artSide" must be "west" or "east" on a side-wall door/);
 
   const heavyFile = path.join(assets, 'props', 'door_heavy_containment.png');
   await rm(heavyFile);

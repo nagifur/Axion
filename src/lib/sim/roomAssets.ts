@@ -63,7 +63,7 @@ export async function checkDoorAssets(rooms: RoomData[], assetsDir: string) {
   for (const room of rooms) {
     for (const [id, config] of Object.entries(room.doors ?? {})) {
       const exit = room.nav.exits.find((candidate) => candidate.kind === 'door' && candidate.id === id)!;
-      const side = exit.side ?? 'west';
+      const side = config.artSide ?? exit.side ?? 'west';
       const layout = passageDoorLayout(side, config.big, config.style);
       required.set(passageDoorAsset(config.clearance, side, config.big, config.style), {
         room: room.templateId ?? room.id, door: id, panel: false, cellSize: layout.cellSize, side, style: config.style, crop: layout.crop,

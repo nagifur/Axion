@@ -1,0 +1,20 @@
+{
+  "name": "East Corridor",
+  "level": 1,
+  "camera": "CAM 1-02",
+  "doors": {
+    "west": { "clearance": 1 },
+    "east": { "clearance": 1 },
+    "north-1": { "clearance": 1 },
+    "north-2": { "clearance": 1 }
+  },
+  "exits": {
+    "west": "level-1-main-entrance",
+    "east": {"room": "level-1-dorms", "door": "west-6"}
+  },
+  "props": [
+  { "type": "light", "x": 395, "y": 21 }
+],
+"items": []
+ 
+}

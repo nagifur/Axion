@@ -1,0 +1,18 @@
+{
+  "name": "Main Entrance",
+  "level": 1,
+  "camera": "CAM 1-01",
+  "elevators": { "shaft": "main", "big": true },
+  "doors": {
+    "west": { "clearance": 1 },
+    "east": { "clearance": 1 }
+  },
+  "exits": {
+    "east": "level-1-east-corridor"
+  },
+  "props": [
+  { "type": "light", "x": 526, "y": 186 }
+],
+"items": []
+ 
+}

@@ -67,7 +67,7 @@ function readDoors(raw: unknown, id: string, nav: RoomData['nav']): Record<strin
       throw new NavMapError(`${roomJsonPath(id)}: door "${door}" needs { "clearance": 0 }.`);
     }
     for (const key of Object.keys(value)) {
-      if (key !== 'clearance' && key !== 'big' && key !== 'style' && key !== 'cell' && key !== 'offset' && key !== 'panelOffset') {
+      if (key !== 'clearance' && key !== 'big' && key !== 'style' && key !== 'cell' && key !== 'artSide' && key !== 'offset' && key !== 'panelOffset') {
         throw new NavMapError(`${roomJsonPath(id)}: door "${door}" has unknown property "${key}".`);
       }
     }
@@ -90,6 +90,10 @@ function readDoors(raw: unknown, id: string, nav: RoomData['nav']): Record<strin
     if (cell !== undefined && typeof cell !== 'boolean') {
       throw new NavMapError(`${roomJsonPath(id)}: door "${door}" "cell" must be true or false.`);
     }
+    const artSide = 'artSide' in value ? value.artSide : undefined;
+    if (artSide !== undefined && ((artSide !== 'west' && artSide !== 'east') || (exit.side !== 'west' && exit.side !== 'east'))) {
+      throw new NavMapError(`${roomJsonPath(id)}: door "${door}" "artSide" must be "west" or "east" on a side-wall door.`);
+    }
     const offset = (key: 'offset' | 'panelOffset') => {
       const point = key in value ? value[key] : undefined;
       if (point === undefined) return undefined;
@@ -108,6 +112,7 @@ function readDoors(raw: unknown, id: string, nav: RoomData['nav']): Record<strin
       ...(big !== undefined ? { big } : {}),
       ...(style !== undefined ? { style } : {}),
       ...(cell !== undefined ? { cell } : {}),
+      ...(artSide !== undefined ? { artSide } : {}),
       ...(doorOffset ? { offset: doorOffset } : {}),
       ...(panelOffset ? { panelOffset } : {}),
     };
