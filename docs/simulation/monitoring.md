@@ -167,6 +167,11 @@ Falls and interrupted arrivals may start outside standing clearance; these route
 first return to the nearest standing point before following checked segments.
 `nearestWalkable` and `randomFloorPoint` throw with the room ID when no standing
 space exists, rather than returning a blocked fallback position.
+Random walking destinations stay in the actor's reachable standing-floor component,
+including when furniture or clearance margins split an otherwise connected green
+nav map. This prevents impossible walking plans; it does not make narrow passages
+traversable. Keep floor connections wide enough for the 8 px horizontal and 3 px
+vertical standing margins, especially around foreground door openings.
 Walking, door/elevator approaches, and wall phasing share `Agent.moveAlongPath`,
 which carries leftover frame time across waypoints. Reaching a door or elevator
 threshold still leaves fading or boarding to a later update.

@@ -92,6 +92,19 @@ test('names doors by the wall they are in, from where the floor touches them', (
   assert.deepEqual(sides, { west: 'west', north: 'north', south: 'south', east: 'east' });
 });
 
+test('free-standing side doors take their threshold from the room-facing floor', () => {
+  const nav = parse([
+    'ggggggggggg',
+    'gggddgggggg',
+    'gggddgggggg',
+    'gggddgggggg',
+    'gggddgggggg',
+  ]);
+  const [door] = nav.exits;
+  assert.equal(door.side, 'west');
+  assert.ok(door.threshold.x >= 5, `threshold ${JSON.stringify(door.threshold)} is east of the door art`);
+});
+
 test('reports mistakes with the pixel position', () => {
   assert.throws(() => parse(['ggx'], { x: [12, 34, 56, 255] }), /unexpected colour #0C2238 at \(2, 0\)/);
   assert.throws(() => parse(['ggx'], { x: [5, 255, 0, 128] }), /semi-transparent pixel at \(2, 0\)/);
@@ -158,6 +171,27 @@ test('floor areas isolate walking and random destinations, while ghosts cross', 
   assert.equal(room.floorArea(room.nearestWalkable(to, from)), 0, 'exit snapping keeps its serving area');
 });
 
+test('random walks stay reachable when standing margins close a painted floor connection', () => {
+  const floor = Array.from({ length: 80 }, (_, y) => y === 40 ? [0, 160] : [0, 64, 80, 160]);
+  const room = new Room({
+    id: 'narrow-connection', name: 'Narrow connection', level: 0, camera: 'test',
+    width: 160, height: 80, props: [], links: {},
+    nav: { width: 160, height: 80, floor, exits: [] },
+  });
+  const left = { x: 30, y: 40 };
+  const right = { x: 120, y: 40 };
+  assert.equal(room.sameFloorArea(left, right), true, 'green floor is connected');
+  assert.equal(room.canReach(left, right), false, 'standing clearance closes the neck');
+  for (const from of [left, right, { x: 30, y: 0 }]) {
+    const random = seededRandom(42);
+    for (let i = 0; i < 100; i++) {
+      const target = room.randomFloorPoint(random, from);
+      assert.ok(room.canReach(from, target), `reachable target from ${JSON.stringify(from)}`);
+      assert.ok(room.route(from, target));
+    }
+  }
+});
+
 test('routes reject thin furniture barriers and blocked destinations', (t) => {
   PROP_TYPES.route_wall_test = { asset: 'route_wall_test', blocks: { x: 0, y: 0, w: 1, h: 80 } };
   t.after(() => { delete PROP_TYPES.route_wall_test; });
@@ -175,6 +209,18 @@ test('routes reject thin furniture barriers and blocked destinations', (t) => {
   assert.deepEqual(room.route({ x: 18, y: 40 }, { x: 20.4, y: 40 }), [{ x: 20.4, y: 40 }]);
   assert.equal(room.canReach({ x: 22, y: 40 }, { x: 80, y: 40 }), true, 'the exclusive right edge is not blocked');
   assert.deepEqual(room.route({ x: 80, y: 40 }, { x: 22, y: 40 }), [{ x: 22, y: 40 }]);
+  for (const from of [{ x: 18, y: 40 }, { x: 22, y: 40 }]) {
+    const random = seededRandom(42);
+    for (let i = 0; i < 100; i++) {
+      assert.ok(room.canReach(from, room.randomFloorPoint(random, from)), 'random walks cannot cross furniture');
+    }
+  }
+  const rolls = [0, 0, 0.5];
+  const jittered = room.randomFloorPoint(() => rolls.shift(), { x: 22, y: 40 });
+  assert.equal(jittered.x, 22, 'jitter cannot jump across the thin barrier to x=20');
+  room.setProps([]);
+  assert.ok(room.randomFloorPoint(() => 0.99, { x: 18, y: 40 }).x > 22,
+    'editing props rebuilds reachability so reopened floor is available');
 });
 
 test('routes recover standing clearance after falls and interrupted arrivals', () => {

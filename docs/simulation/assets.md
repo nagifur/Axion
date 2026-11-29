@@ -302,7 +302,11 @@ floor touches them:
 | `south` | Front edge, towards the camera | A blue strip along the bottom edge, directly below the floor. |
 
 A thin strip is all a south door needs, since the wall it's in isn't visible. Make
-it as wide as the opening people should walk through. When one wall has several doors
+it as wide as the opening people should walk through. If green floor touches a door
+on both sides (for example, free-standing side-door art painted over the floor), people
+enter and leave on the room side: right of `west`, left of `east`, below `north`, and
+above `south`. That floor must still connect to the rest of the room with standing
+room, not just a one-pixel seam. When one wall has several doors
 they are numbered left to right as they appear in the image: `west-1`, `west-2`. In
 `room.json`, `exits` says which room each door leads to:
 

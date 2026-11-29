@@ -339,16 +339,17 @@ export class Room {
 
   randomFloorPoint(rand: () => number = random, from?: Point): Point {
     if (!this.openCells.length) throw new Error(`${this.id}: no walkable standing point.`);
-    const cells = from && this.floorAreas
-      ? this.openCells.filter((cell) => this.sameFloorArea(from, this.grid.center(cell)))
+    const cells = from
+      ? this.grid.reachableCells(this.isWalkable(from) ? from : this.nearestWalkable(from))
       : this.openCells;
-    if (!cells.length) throw new Error(`${this.id}: no walkable cells in the current floor area.`);
+    if (!cells.length) throw new Error(`${this.id}: no reachable walkable cells from (${from?.x}, ${from?.y}).`);
     const center = this.grid.center(cells[Math.floor(rand() * cells.length)]);
     const jittered = {
       x: center.x + Math.round((rand() - 0.5) * GRID_CELL),
       y: center.y + Math.round((rand() - 0.5) * GRID_CELL),
     };
-    return this.isWalkable(jittered) && this.sameFloorArea(center, jittered) ? jittered : center;
+    return this.isWalkable(jittered) && this.sameFloorArea(center, jittered) &&
+      (!from || this.lineClear(center, jittered)) ? jittered : center;
   }
 
   /** Painted area containing feet; -1 means outside the floor. */

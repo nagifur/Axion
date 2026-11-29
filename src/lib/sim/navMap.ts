@@ -94,6 +94,15 @@ const EXIT_BASE_ROWS = 6;
 export type DoorSide = 'west' | 'east' | 'north' | 'south';
 export const DOOR_SIDES: DoorSide[] = ['west', 'east', 'north', 'south'];
 
+type TouchSide = 'left' | 'right' | 'above' | 'below';
+/** Directions from which floor on the room side of a door touches it. */
+const ROOM_FACING: Record<DoorSide, TouchSide[]> = {
+  west: ['right', 'below'],
+  east: ['left', 'below'],
+  north: ['below'],
+  south: ['above'],
+};
+
 export interface NavExit {
   /** Doors: their side ("west", "north", ...), numbered when a side has several ("west-1"). Elevators: "elevator". */
   id: string;
@@ -220,14 +229,17 @@ export function parseNavMap(pixels: ArrayLike<number>, width: number, height: nu
       const ys = points.map((point) => point.y);
       const bounds = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs) + 1, h: Math.max(...ys) - Math.min(...ys) + 1 };
 
-      const contact = new Map<number, Point>();
+      const contact = new Map<number, Point & { from: Set<TouchSide> }>();
       // How much floor touches the exit from each direction.
       const touch = { left: 0, right: 0, above: 0, below: 0 };
       const isFloor = (nx: number, ny: number) => nx >= 0 && ny >= 0 && nx < width && ny < height && kinds[ny * width + nx] === 'floor';
       for (const { x, y } of points) {
         for (const [nx, ny, from] of [[x - 1, y, 'left'], [x + 1, y, 'right'], [x, y - 1, 'above'], [x, y + 1, 'below']] as const) {
           if (!isFloor(nx, ny)) continue;
-          contact.set(ny * width + nx, { x: nx, y: ny });
+          const index = ny * width + nx;
+          const known = contact.get(index);
+          if (known) known.from.add(from);
+          else contact.set(index, { x: nx, y: ny, from: new Set([from]) });
           touch[from]++;
         }
       }
@@ -249,9 +261,13 @@ export function parseNavMap(pixels: ArrayLike<number>, width: number, height: nu
         : (touch.above > touch.below ? 'south' : 'north');
 
       const baseY = bounds.y + bounds.h - EXIT_BASE_ROWS;
-      const center = average([...contact.values()]);
+      // Free-standing door art can have floor on both sides; stand on the side the room is on.
+      const roomFacing = kind === 'door' ? ROOM_FACING[side] : undefined;
+      const facing = [...contact.values()].filter((point) => !roomFacing || roomFacing.some((from) => point.from.has(from)));
+      const approach = facing.length ? facing : [...contact.values()];
+      const center = average(approach);
       const threshold = floorAreas.length > 1
-        ? [...contact.values()].reduce((best, point) => distance(point, center) < distance(best, center) ? point : best)
+        ? approach.reduce((best, point) => distance(point, center) < distance(best, center) ? point : best)
         : center;
       exits.push({
         id: kind,

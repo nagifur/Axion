@@ -63,6 +63,8 @@ export class NavGrid {
   readonly cell: number;
   private readonly open: Uint8Array;
   private readonly canConnect: (from: Point, to: Point) => boolean;
+  private readonly componentOf: Int32Array;
+  private readonly components: number[][] = [];
 
   constructor(width: number, height: number, cell: number, isOpen: (point: Point) => boolean,
     canConnect: (from: Point, to: Point) => boolean = () => true) {
@@ -71,6 +73,7 @@ export class NavGrid {
     this.cols = Math.ceil(width / cell);
     this.rows = Math.ceil(height / cell);
     this.open = new Uint8Array(this.cols * this.rows);
+    this.componentOf = new Int32Array(this.open.length).fill(-1);
     for (let index = 0; index < this.open.length; index++) {
       this.open[index] = isOpen(this.center(index)) ? 1 : 0;
     }
@@ -86,6 +89,44 @@ export class NavGrid {
     const cells: number[] = [];
     this.open.forEach((open, index) => { if (open) cells.push(index); });
     return cells;
+  }
+
+  private neighbours(current: number): [number, number][] {
+    const col = current % this.cols;
+    const row = (current - col) / this.cols;
+    const from = this.center(current);
+    const neighbours: [number, number][] = [];
+    for (const [dc, dr, cost] of NEIGHBOURS) {
+      const c = col + dc;
+      const r = row + dr;
+      if (c < 0 || r < 0 || c >= this.cols || r >= this.rows) continue;
+      const next = r * this.cols + c;
+      if (!this.open[next]) continue;
+      // No cutting corners past blocked cells.
+      if (dc && dr && (!this.open[row * this.cols + c] || !this.open[r * this.cols + col])) continue;
+      if (this.canConnect(from, this.center(next))) neighbours.push([next, cost]);
+    }
+    return neighbours;
+  }
+
+  /** Cached cells in the endpoint's walkable component, using the same edges as A*. */
+  reachableCells(from: Point): readonly number[] {
+    const start = this.nearest(from, (point) => this.canConnect(from, point));
+    if (start < 0) return [];
+    const known = this.componentOf[start];
+    if (known >= 0) return this.components[known];
+    const component = this.components.length;
+    const cells = [start];
+    this.components.push(cells);
+    this.componentOf[start] = component;
+    for (let i = 0; i < cells.length; i++) {
+      for (const [next] of this.neighbours(cells[i])) {
+        if (this.componentOf[next] >= 0) continue;
+        this.componentOf[next] = component;
+        cells.push(next);
+      }
+    }
+    return cells.sort((a, b) => a - b);
   }
 
   /** Closest accepted open cell on the first available ring; -1 if no cell qualifies. */
@@ -148,18 +189,8 @@ export class NavGrid {
       if (current === goal) break;
       if (closed[current]) continue;
       closed[current] = 1;
-      const col = current % cols;
-      const row = (current - col) / cols;
-
-      for (const [dc, dr, step] of NEIGHBOURS) {
-        const c = col + dc;
-        const r = row + dr;
-        if (c < 0 || r < 0 || c >= cols || r >= rows) continue;
-        const next = r * cols + c;
-        if (!open[next] || closed[next]) continue;
-        // No cutting corners past blocked cells.
-        if (dc && dr && (!open[row * cols + c] || !open[r * cols + col])) continue;
-        if (!this.canConnect(this.center(current), this.center(next))) continue;
+      for (const [next, step] of this.neighbours(current)) {
+        if (closed[next]) continue;
         const nextCost = cost[current] + step;
         if (nextCost >= cost[next]) continue;
         cost[next] = nextCost;
