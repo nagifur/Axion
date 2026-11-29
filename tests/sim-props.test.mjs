@@ -4,8 +4,9 @@ import sharp from 'sharp';
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { PROP_SPRITES, PROP_TYPES, hasPropLook, propCellOccupancy, propFrame, propFrames, propTypeOf } from '../src/lib/sim/sprites.ts';
+import { PROP_SHEET_OPTIONS, PROP_SPRITES, PROP_TYPES, hasPropLook, needsPropCellOccupancy, propCellOccupancy, propCellSize, propFrame, propFrames, propTypeOf } from '../src/lib/sim/sprites.ts';
 import { loadRoom, propPreview } from '../src/lib/sim/roomLoader.ts';
+import { propImage } from '../src/lib/sim/roomAssets.ts';
 import { drawPropSprite, loadAssets, PropPicker, Renderer } from '../src/lib/sim/render.ts';
 import { PropEditor } from '../src/lib/sim/propEditor.ts';
 import { LIGHTS_OFF_SECONDS, Room } from '../src/lib/sim/room.ts';
@@ -155,6 +156,111 @@ test('automatic sheets report incomplete cells instead of clipping artwork', () 
   assert.throws(() => propFrames('animated_decoration', sparseCells), /populated cell data is required/);
   assert.deepEqual(propFrames('animated_decoration', sheet([[false, false], [true, false]])), [{ x: 0, y: 0, w: 96, h: 96 }]);
   assert.throws(() => propCellOccupancy({ width: 2, height: 2 }, new Uint8Array(15)), /RGBA data matching the image size/);
+});
+
+test('configured big props use 192px cells with independent animation and state rows', async (t) => {
+  const asset = 'fixture_big';
+  const type = 'fixture_big_alias';
+  PROP_SHEET_OPTIONS[asset] = { big: true };
+  PROP_TYPES[type] = { asset };
+  t.after(() => {
+    delete PROP_SHEET_OPTIONS[asset];
+    delete PROP_TYPES[type];
+  });
+
+  assert.equal(propCellSize(asset), 192);
+  assert.equal(needsPropCellOccupancy(asset, { width: 192, height: 192 }), false);
+  assert.deepEqual(propFrame(asset, { width: 192, height: 192 }), { x: 0, y: 0, w: 192, h: 192 });
+  assert.throws(() => propFrames(asset, { width: 385, height: 192 }), /complete 192x192 cells/);
+
+  const width = 384;
+  const height = 576;
+  const rgba = Buffer.alloc(width * height * 4);
+  for (const [x, y] of [[10, 10], [202, 11], [210, 200], [10, 394], [210, 394]]) {
+    rgba[(y * width + x) * 4 + 3] = 255;
+  }
+  const assetsDir = await mkdtemp(path.join(tmpdir(), 'axion-big-prop-'));
+  t.after(() => rm(assetsDir, { recursive: true, force: true }));
+  const roomDir = path.join(assetsDir, 'rooms', 'test-room');
+  await mkdir(roomDir, { recursive: true });
+  await mkdir(path.join(assetsDir, 'props'));
+  const originalRoom = 'src/sim_assets/rooms/level-1-offices';
+  const json = JSON.parse(await readFile(path.join(originalRoom, 'room.json'), 'utf8'));
+  delete json.doors;
+  json.props = [{ type, x: 100, y: 50, on: false }];
+  const file = path.join(assetsDir, 'props', `${asset}.png`);
+  await Promise.all([
+    copyFile(path.join(originalRoom, 'room.png'), path.join(roomDir, 'room.png')),
+    copyFile(path.join(originalRoom, 'nav_map.png'), path.join(roomDir, 'nav_map.png')),
+    writeFile(path.join(roomDir, 'room.json'), JSON.stringify(json)),
+    sharp(rgba, { raw: { width, height, channels: 4 } }).png().toFile(file),
+  ]);
+  const image = await propImage(file, propCellSize(asset));
+  assert.deepEqual(image.propCells, [[true, true], [false, true], [true, true]]);
+  assert.deepEqual(propFrames(asset, image), [
+    { x: 0, y: 0, w: 192, h: 192 }, { x: 192, y: 0, w: 192, h: 192 },
+  ]);
+  assert.deepEqual(propFrame(asset, image, 0.6, 'off'), { x: 192, y: 192, w: 192, h: 192 });
+  assert.deepEqual(propFrame(asset, image, 0.6, 'broken'), { x: 192, y: 384, w: 192, h: 192 });
+  assert.equal(propTypeOf(type, image).switchable, true);
+  assert.equal(propTypeOf(type, image).breakable, true);
+
+  const room = new Room(await loadRoom('test-room', assetsDir));
+  const prop = room.props[0];
+  assert.deepEqual([prop.asset, prop.w, prop.h, prop.switchable, prop.breakable, prop.look], [asset, 192, 192, true, true, 'off']);
+  const preview = await propPreview(asset, assetsDir);
+  const previewSize = await sharp(Buffer.from(preview.split(',')[1], 'base64')).metadata();
+  assert.deepEqual([previewSize.width, previewSize.height], [192, 192]);
+
+  const editor = new PropEditor({ [asset]: image }, room, () => {});
+  editor.add(type);
+  editor.pointerDown({ x: 250, y: 250 });
+  assert.deepEqual([editor.selected.w, editor.selected.h, editor.selected.x, editor.selected.y], [192, 192, 154, 58]);
+  editor.toggleBroken();
+  assert.equal(editor.selected.look, 'broken');
+  assert.deepEqual(JSON.parse(`{${editor.snippet()}}`).props[1], { type, x: 154, y: 58, broken: true });
+  const calls = [];
+  drawPropSprite({ drawImage(...args) { calls.push(args); } }, image, asset, 100, 50, false, 0.6, editor.selected.look);
+  assert.deepEqual(calls, [[image, 192, 384, 192, 192, 100, 50, 192, 192]]);
+
+  const originalImage = Object.getOwnPropertyDescriptor(globalThis, 'Image');
+  const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  t.after(() => {
+    if (originalImage) Object.defineProperty(globalThis, 'Image', originalImage);
+    else delete globalThis.Image;
+    if (originalDocument) Object.defineProperty(globalThis, 'document', originalDocument);
+    else delete globalThis.document;
+  });
+  Object.defineProperty(globalThis, 'Image', {
+    configurable: true,
+    value: class {
+      width = 384;
+      height = 576;
+      set src(_url) { this.onload(); }
+    },
+  });
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {
+      createElement() {
+        return { width: 0, height: 0, getContext() { return { drawImage() {}, getImageData() { return { data: rgba }; } }; } };
+      },
+    },
+  });
+  const browserAssets = await loadAssets({ [asset]: '/fixture.png' });
+  assert.deepEqual(browserAssets[asset].propCells, image.propCells);
+  assert.deepEqual(propFrame(asset, browserAssets[asset], 0.6, 'broken'), { x: 192, y: 384, w: 192, h: 192 });
+});
+
+test('big bathtub and fake window use the complete supplied artwork', async () => {
+  for (const asset of ['big_bathtub', 'big_fake_window']) {
+    const image = await propImage(`src/sim_assets/props/${asset}.png`, propCellSize(asset));
+    assert.deepEqual(image.propCells, [[true], [false], [true]]);
+    assert.deepEqual(propFrame(asset, image), { x: 0, y: 0, w: 192, h: 192 });
+    assert.deepEqual(propFrame(asset, image, 0, 'broken'), { x: 0, y: 384, w: 192, h: 192 });
+    assert.equal(!!propTypeOf(asset, image).switchable, false);
+    assert.equal(propTypeOf(asset, image).breakable, true);
+  }
 });
 
 test('automatic sheets use one frame for room loading, palette previews, placement, and drawing', async (t) => {

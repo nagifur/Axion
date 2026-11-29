@@ -1,6 +1,6 @@
 import { isPassageDoorAsset } from './door.ts';
 import type { Rect } from './navMap.ts';
-import { hasPropLook, itemFrame, needsPropCellOccupancy, propCellOccupancy, propFrame, propFrames, type PropLook, type PropSheetImage } from './sprites.ts';
+import { hasPropLook, itemFrame, needsPropCellOccupancy, propCellOccupancy, propCellSize, propFrame, propFrames, type PropLook, type PropSheetImage } from './sprites.ts';
 
 /** Images by name: room, foreground, actor and prop sheets, "item:<type>", "particle:<file>" and "remains:<look>". */
 export type Assets = Record<string, HTMLImageElement>;
@@ -132,7 +132,7 @@ export function loadAssets(urls: Record<string, string>): Promise<Assets> {
           if (needsPropCellOccupancy(name, image)) {
             const pixels = framePixels(image, { x: 0, y: 0, w: image.width, h: image.height });
             inspectedPixels.set(image, pixels);
-            image.propCells = propCellOccupancy(image, pixels);
+            image.propCells = propCellOccupancy(image, pixels, propCellSize(name));
           }
           if (!isPassageDoorAsset(name)) propFrames(name, image);
         }

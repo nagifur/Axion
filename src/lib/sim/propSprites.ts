@@ -1,7 +1,7 @@
 import type { Rect } from './navMap.ts';
 
 export interface PropAnimation {
-  /** Matching artwork-sized crops inside the sheet's 96x96 cells. */
+  /** Matching artwork-sized crops inside the sheet's cells. */
   frames: readonly Rect[];
   frameSeconds?: number;
 }
@@ -22,6 +22,14 @@ export interface PropSheetImage {
 }
 
 export const PROP_FRAME_SECONDS = 0.6;
+
+/** Options for automatic sheets, keyed by image name rather than prop type. */
+export const PROP_SHEET_OPTIONS: Record<string, { big?: boolean }> = {
+  big_bathtub: { big: true },
+  big_fake_window: { big: true },
+};
+
+export const propCellSize = (asset: string): number => PROP_SHEET_OPTIONS[asset]?.big ? 192 : 96;
 
 export const PROP_SPRITES: Record<string, PropSprite> = {
   bench: {
@@ -76,18 +84,20 @@ export function propCellOccupancy(image: { width: number; height: number }, rgba
 }
 
 export function needsPropCellOccupancy(asset: string, image: { width: number; height: number }): boolean {
-  return !PROP_SPRITES[asset] && (image.width > 96 || image.height > 96);
+  const cellSize = propCellSize(asset);
+  return !PROP_SPRITES[asset] && (image.width > cellSize || image.height > cellSize);
 }
 
 export const hasPropLook = (asset: string, look: PropLook, image?: PropSheetImage): boolean =>
   !!(PROP_SPRITES[asset] ?? (image && automaticPropSprite(asset, image)))?.states?.[look];
 
 function automaticPropSprite(asset: string, image: PropSheetImage): PropSprite {
-  if (image.width <= 96 && image.height <= 96) {
+  const cellSize = propCellSize(asset);
+  if (image.width <= cellSize && image.height <= cellSize) {
     return { frames: [{ x: 0, y: 0, w: image.width, h: image.height }] };
   }
-  const w = Math.min(96, image.width);
-  const h = Math.min(96, image.height);
+  const w = Math.min(cellSize, image.width);
+  const h = Math.min(cellSize, image.height);
   const columns = image.width / w;
   const rows = image.height / h;
   if (![columns, rows].every((count) => Number.isInteger(count) && count > 0)) {

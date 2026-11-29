@@ -63,7 +63,18 @@ number of live particles across the facility; oldest particles are removed first
 
 ## Prop Sprite Sheets
 
-The shared props use **96 × 96 pixel cells**, with frames running left to right.
+Prop sheets normally use **96 × 96 pixel cells**, with frames running left to right.
+For a sheet with **192 × 192 pixel cells**, mark its image name in
+`PROP_SHEET_OPTIONS` in [`propSprites.ts`](../../src/lib/sim/propSprites.ts):
+
+```ts
+big_bathtub: { big: true },
+```
+
+The option applies to every prop type using that image, including automatically
+discovered decorative props; it is not inferred from the filename. The sheet's
+frames, state rows, editor preview, and placement use that cell size at native
+resolution. Passage doors have their own separate `big` setting.
 `PROP_SPRITES` in [`propSprites.ts`](../../src/lib/sim/propSprites.ts) declares the artwork-sized
 source rectangles inside those cells. Keep every animation frame's crop the same
 size and alignment, including room for glow or other effects. This keeps placements,
@@ -102,8 +113,8 @@ Include the row offset in `y` for explicit metadata. Elevator door and arrow spr
 have their own crops in the same registry. The editor palette uses
 the first frame, while placement previews and pixel picking use the current frame.
 Animations share simulation time, so pausing the feed freezes them too.
-Images without `PROP_SPRITES` metadata stay still when both dimensions are at most
-96px. If either dimension is larger, they automatically use 96px cells, animating
+Images without `PROP_SPRITES` metadata stay still when both dimensions fit one
+cell. If either dimension is larger, they automatically use the configured cell size, animating
 left to right along the first row at the same default speed as lights. The first
 populated cell in row two supplies a still off look; populated cells in row three
 animate as the broken look. Fully transparent cells are skipped, so an empty second
@@ -115,8 +126,8 @@ a broken look enables breakage, the editor's broken control, and `"broken": true
 An off look does not enable automatic power switching: vending machines and other
 props keep their power state when people enter or leave. Only types with
 `automaticPowerOff: true` follow room occupancy. Rows after the third never join
-the normal animation. An axis smaller than 96px uses its full size; larger axes must
-be multiples of 96px so cells are complete. These automatic frames include cell padding.
+the normal animation. An axis smaller than the cell size uses its full size; larger axes must
+be multiples of the cell size so cells are complete. These automatic frames include cell padding.
 Add metadata for custom layouts, artwork-sized crops, different timing, or animated
 off looks.
 

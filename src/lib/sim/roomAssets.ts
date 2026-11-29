@@ -7,7 +7,7 @@ import type { RoomData } from './room.ts';
 import { roomJsonPath } from './facilityLayout.ts';
 import { itemFrame } from './sprites.ts';
 import { placeablePropTypes } from './propTypes.ts';
-import { propCellOccupancy, propFrame, type PropSheetImage } from './propSprites.ts';
+import { propCellOccupancy, propCellSize, propFrame, type PropSheetImage } from './propSprites.ts';
 import { itemAssetType } from './item.ts';
 import { passageDoorAsset, passageDoorLayout, passagePanelAsset, passagePanelFrame, type DoorStyle } from './door.ts';
 
@@ -28,7 +28,7 @@ export async function propImage(file: string, cellSize = 96): Promise<PropSheetI
 /** First-frame thumbnail for the editor palette, never the entire sprite sheet. */
 export async function propPreview(asset: string, assetsDir = SIM_ASSETS_DIR): Promise<string> {
   const file = path.join(assetsDir, 'props', `${asset}.png`);
-  const frame = propFrame(asset, await propImage(file));
+  const frame = propFrame(asset, await propImage(file, propCellSize(asset)));
   const crop = await sharp(file).extract({ left: frame.x, top: frame.y, width: frame.w, height: frame.h }).ensureAlpha().png().toBuffer();
   const { channels } = await sharp(crop).stats();
   const png = channels[channels.length - 1].max
