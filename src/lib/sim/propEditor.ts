@@ -324,9 +324,14 @@ export class PropEditor {
       for (let i = 0; i < spans.length; i += 2) ctx.fillRect(spans[i], y, spans[i + 1] - spans[i], 1);
     });
     ctx.fillStyle = COLORS.blocked;
-    for (const rect of room.blockedAreas) ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+    for (const prop of room.props) {
+      const rect = prop.blockedBounds;
+      if (rect) ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+    }
     ctx.fillStyle = COLORS.seat;
-    for (const spot of room.spots) ctx.fillRect(spot.x - 1, spot.y - 1, 3, 3);
+    for (const prop of room.props) {
+      for (const seat of prop.seats) ctx.fillRect(seat.x - 1, seat.y - 1, 3, 3);
+    }
 
     ctx.lineWidth = line;
     ctx.setLineDash([3 * line, 2 * line]);
@@ -349,7 +354,7 @@ export class PropEditor {
       const { type, x, y } = this.selected;
       const bounds = this.selected instanceof Prop ? this.selected.bounds : this.selected;
       this.outline(ctx, { ...bounds, type }, COLORS.selected, scale, `${type} ${x}, ${y}`);
-      if (this.selected instanceof Prop) this.drawInteraction(ctx, this.selected, scale);
+      if (this.selected instanceof Prop) this.drawInteractions(ctx, this.selected, scale);
     }
     if (door) this.outline(ctx, door, COLORS.selected, scale, door.type);
 
@@ -361,26 +366,65 @@ export class PropEditor {
       ctx.globalAlpha = 1;
       const bounds = ghost.asset.startsWith('item:') ? ghost : propBounds(ghost);
       this.outline(ctx, { ...bounds, type: ghost.type }, COLORS.ghost, scale, `${ghost.type} ${ghost.x}, ${ghost.y}`);
-      if (!ghost.asset.startsWith('item:')) this.drawInteraction(ctx, new Prop(ghost), scale);
+      if (!ghost.asset.startsWith('item:')) {
+        const prop = new Prop(ghost);
+        const blocked = prop.blockedBounds;
+        if (blocked) {
+          ctx.fillStyle = COLORS.blocked;
+          ctx.fillRect(blocked.x, blocked.y, blocked.w, blocked.h);
+        }
+        this.drawInteractions(ctx, prop, scale);
+      }
     }
     ctx.restore();
   }
 
-  private drawInteraction(ctx: CanvasRenderingContext2D, prop: Prop, scale: number) {
-    if (prop.kind.seats?.length) return;
-    const stand = prop.standPoint(this.room);
-    const point = stand ?? prop.interactionPoint;
+  private drawInteractions(ctx: CanvasRenderingContext2D, prop: Prop, scale: number) {
+    const labels: Rect[] = [];
+    const blocked = prop.blockedBounds;
+    if (blocked) {
+      ctx.strokeStyle = COLORS.unavailable;
+      ctx.lineWidth = 1 / scale;
+      ctx.strokeRect(blocked.x, blocked.y, blocked.w, blocked.h);
+      this.drawInteractionLabel(ctx, { x: blocked.x, y: blocked.y + blocked.h + 14 / scale }, 'Collision', COLORS.unavailable, scale, labels);
+    }
+    const seats = prop.seats;
+    if (seats.length) {
+      for (const seat of seats) this.drawInteractionMarker(ctx, seat, `Sit: ${seat.facing}`, COLORS.seat, scale, labels);
+    } else {
+      const stand = prop.standPoint(this.room);
+      this.drawInteractionMarker(ctx, stand ?? prop.interactionPoint,
+        stand ? `Use: ${prop.side}` : `No floor: ${prop.side}`,
+        stand ? COLORS.interaction : COLORS.unavailable, scale, labels);
+    }
+  }
+
+  private drawInteractionMarker(ctx: CanvasRenderingContext2D, point: Point, label: string, color: string, scale: number, labels: Rect[]) {
     const line = 1 / scale;
-    const color = stand ? COLORS.interaction : COLORS.unavailable;
     const x = Math.max(2 * line, Math.min(this.room.width - 2 * line, point.x));
     const y = Math.max(2 * line, Math.min(this.room.height - 2 * line, point.y));
     ctx.fillStyle = color;
     ctx.fillRect(x - 2 * line, y - 2 * line, 4 * line, 4 * line);
+    this.drawInteractionLabel(ctx, { x: x + 4 * line, y }, label, color, scale, labels);
+  }
+
+  private drawInteractionLabel(ctx: CanvasRenderingContext2D, point: Point, label: string, color: string, scale: number, labels: Rect[]) {
+    const line = 1 / scale;
     ctx.font = `${10 * line}px ui-monospace, monospace`;
-    const label = stand ? `Use: ${prop.side}` : `No floor: ${prop.side}`;
     const width = ctx.measureText(label).width + 4 * line;
-    const labelX = Math.max(0, Math.min(this.room.width - width, x + 4 * line));
-    const labelY = Math.max(0, Math.min(this.room.height - 12 * line, y - 12 * line));
+    const labelX = Math.max(0, Math.min(this.room.width - width, point.x));
+    const preferredY = Math.max(0, Math.min(this.room.height - 12 * line, point.y - 12 * line));
+    let labelY = preferredY;
+    const overlaps = (y: number) => labels.some((rect) =>
+      labelX < rect.x + rect.w && labelX + width > rect.x &&
+      y < rect.y + rect.h && y + 12 * line > rect.y);
+    for (let row = 1; overlaps(labelY) && row <= labels.length; row++) {
+      const above = preferredY - row * 14 * line;
+      const below = preferredY + row * 14 * line;
+      if (above >= 0 && !overlaps(above)) labelY = above;
+      else if (below + 12 * line <= this.room.height && !overlaps(below)) labelY = below;
+    }
+    labels.push({ x: labelX, y: labelY, w: width, h: 12 * line });
     ctx.fillStyle = 'rgba(5, 8, 13, 0.85)';
     ctx.fillRect(labelX, labelY, width, 12 * line);
     ctx.fillStyle = color;

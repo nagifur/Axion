@@ -161,7 +161,15 @@ walkable point exists within 16 pixels on that side. The editor exports override
 as `"interactionSide"` in `room.json`; reset the menu to Default to remove one.
 Repairs, dispenser use, and staff dropped on a prop share the same side and face
 toward it. Existing props with no side keep the previous bottom-edge behavior.
-Props with seats use their individually configured seat positions instead.
+Props with seats use their individually configured seat positions instead. A
+selected or previewed seating prop labels every point **Sit: facing** (for example,
+`Sit: front` or `Sit: left`). Its blocked floor is outlined and labelled
+**Collision**, separately from its visible-art bounding box. Seat and collision
+coordinates come from each `PROP_TYPES` entry's `seats` and `blocks`, relative to the
+unflipped displayed frame. `prop.seats` and `prop.blockedBounds` transform them for
+both gameplay and editor overlays, including during dragging. A seat may be inside
+its own collision: navigation approaches on open floor and enters the seat only
+on the final step.
 
 Normally a prop is depth-sorted at the bottom of its visible bounds. Long angled
 artwork can instead declare `depthLine`: two points on its front floor edge,
@@ -340,8 +348,9 @@ camera and press **Edit props / items**:
    shared by both camera views, and is not part of the copied snippet or the room reset.
 
 While editing, the feed shows the walkable floor (green), floor blocked by props (red),
-seats (blue dots) and the position of the selected prop. Changes apply to the running
-simulation straight away but are not saved anywhere until pasted into `room.json`;
+seats (blue dots) and the position of the selected prop. Selected and previewed
+props also label their sitting/standing interactions and collision areas. Changes
+apply to the running simulation straight away but are not saved anywhere until pasted into `room.json`;
 reloading the page discards them.
 
 ## Connecting Rooms

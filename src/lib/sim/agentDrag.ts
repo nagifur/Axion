@@ -82,7 +82,7 @@ export function dropTarget(
       const free = seats.filter((spot) => !world.agentsIn(room).some((other) => other !== agent && other.spot === spot));
       free.sort((a, b) => Math.hypot(a.x - point.x, a.y - point.y) - Math.hypot(b.x - point.x, b.y - point.y));
       return free[0]
-        ? { kind: 'seat', room, point: free[0], label: `Use ${prop.type}` }
+        ? { kind: 'seat', room, point: free[0], label: `Sit on ${prop.type}` }
         : { kind: 'invalid', label: `The ${prop.type} is occupied` };
     }
     const stand = prop.standPoint(room);

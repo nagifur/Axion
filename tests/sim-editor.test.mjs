@@ -103,6 +103,99 @@ test('the editor marks an inaccessible interaction side instead of snapping acro
   assert.ok(labels.includes('No floor: right'));
 });
 
+test('seat and collision previews use the same geometry as gameplay, including flips and live dragging', (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'document', original);
+    else delete globalThis.document;
+  });
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {
+      createElement: () => ({
+        getContext: () => ({
+          drawImage() {},
+          getImageData: (_x, _y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4).fill(255) }),
+        }),
+      }),
+    },
+  });
+  const room = new Room({
+    id: 'test', name: 'Test', level: 1, camera: 'test', width: 400, height: 300,
+    nav: { floor: Array.from({ length: 300 }, () => [0, 400]), exits: [] }, props: [], links: {},
+  });
+  const assets = { chair: { width: 192, height: 288 }, bench: { width: 192, height: 288 } };
+  const editor = new PropEditor(assets, room, () => {});
+  const labels = [];
+  const sitLabels = [];
+  const fills = [];
+  const ctx = {
+    save() {}, restore() {}, setLineDash() {}, strokeRect() {}, drawImage() {},
+    fillRect(...rect) { fills.push({ color: this.fillStyle, rect }); },
+    fillText(text, x, y) {
+      labels.push(text);
+      if (text.startsWith('Sit:')) sitLabels.push({ x, y, w: text.length * 6 + 4 });
+    },
+    measureText(text) { return { width: text.length * 6 }; },
+  };
+  editor.add('bench');
+  editor.pointerMove({ x: 200, y: 180 });
+  editor.draw(ctx, 1);
+  assert.equal(labels.filter((label) => label === 'Sit: front').length, 3);
+  for (let i = 0; i < sitLabels.length; i++) {
+    for (const other of sitLabels.slice(i + 1)) {
+      const label = sitLabels[i];
+      assert.ok(Math.abs(label.y - other.y) >= 12 ||
+        label.x + label.w <= other.x || other.x + other.w <= label.x,
+        'closely spaced seats have readable, non-overlapping labels');
+    }
+  }
+  assert.equal(room.spots.length, 0, 'ghost seats are not registered in gameplay');
+  assert.ok(!labels.some((label) => label.startsWith('Use:')), 'seat props do not show a misleading standing-use point');
+
+  editor.add('chair');
+  labels.length = 0;
+  fills.length = 0;
+  editor.draw(ctx, 1);
+  assert.ok(labels.includes('Sit: right'));
+  assert.ok(labels.includes('Collision'));
+  assert.equal(room.blockedAreas.length, 0, 'ghost collision does not alter navigation');
+  const ghostCollision = fills.find(({ color }) => color === 'rgba(255, 60, 60, 0.4)').rect;
+  editor.pointerDown({ x: 200, y: 180 });
+  const chair = editor.selected;
+  const spot = room.spots[0];
+  const geometry = () => {
+    assert.deepEqual({ x: spot.x, y: spot.y, facing: spot.facing }, chair.seats[0]);
+    assert.deepEqual(room.blockedAreas, [chair.blockedBounds]);
+    assert.equal(room.isWalkable(spot), false, 'chair seats may lie inside their own collision');
+    const route = room.route({ x: 100, y: 200 }, spot);
+    assert.ok(route);
+    assert.equal(route.at(-1), spot, 'seat routes can enter their own prop on the final step');
+  };
+  assert.deepEqual(Object.values(chair.blockedBounds), ghostCollision);
+  geometry();
+  editor.flip();
+  assert.equal(chair.seats[0].facing, 'left');
+  geometry();
+  editor.pointerDown({ x: chair.x + 25, y: chair.y + 30 });
+  const oldSeatX = spot.x;
+  editor.pointerMove({ x: chair.x + 50, y: chair.y + 40 });
+  assert.equal(spot.x, oldSeatX, 'navigation is rebuilt on drop, not every drag frame');
+  fills.length = 0;
+  labels.length = 0;
+  editor.draw(ctx, 1);
+  const seat = chair.seats[0];
+  assert.ok(fills.some(({ rect }) => rect.join() === [seat.x - 1, seat.y - 1, 3, 3].join()),
+    'live markers follow the dragged artwork rather than stale room seats');
+  assert.ok(fills.some(({ color, rect }) => color === 'rgba(255, 60, 60, 0.4)' &&
+    rect.join() === Object.values(chair.blockedBounds).join()),
+    'live collision follows the dragged artwork too');
+  assert.ok(labels.includes('Sit: left'));
+  editor.pointerUp();
+  assert.equal(room.spots[0], spot, 'the existing seat reservation object is retained');
+  geometry();
+});
+
 test('moving a prop live moves its seats and blocked floor too', async () => {
   const room = new Room(await loadRoom('level-1-offices'));
   const chair = room.props.find((p) => p.type === 'chair' && !p.flip);

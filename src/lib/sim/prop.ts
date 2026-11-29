@@ -1,7 +1,7 @@
 // A prop placed in a room, with state that can change while the simulation runs
 // (lights switching on and off, furniture breaking). room.json only stores how it starts.
 
-import { propTypeOf, type PropLook, type PropSide, type PropType } from './sprites.ts';
+import { propTypeOf, type Facing, type PropLook, type PropSide, type PropType, type Seat } from './sprites.ts';
 import type { Point, Room } from './room.ts';
 import type { Rect } from './navMap.ts';
 import { chance, range } from './random.ts';
@@ -19,6 +19,7 @@ export const DEFAULT_PROP_STATE: Readonly<PropState> = { on: true, broken: false
 export const PROP_BREAK_CHANCE = 0.01;
 const INTERACTION_GAP = 4;
 const INTERACTION_SNAP_DISTANCE = 16;
+const FLIPPED_FACING: Record<Facing, Facing> = { left: 'right', right: 'left', front: 'front', back: 'back' };
 
 /**
  * Old-fluorescent flicker: every working light has a small chance per second to strobe
@@ -243,6 +244,20 @@ export class Prop implements PlacedProp {
 
   get depth(): number {
     return propDepth(this);
+  }
+
+  /** Authored seats in room coordinates, including their mirrored facing. */
+  get seats(): Seat[] {
+    return (this.kind.seats ?? []).map((seat) => ({
+      x: this.x + (this.flip ? this.w - 1 - seat.x : seat.x),
+      y: this.y + seat.y,
+      facing: this.flip ? FLIPPED_FACING[seat.facing] : seat.facing,
+    }));
+  }
+
+  /** Floor collision in room coordinates; independent of the visible-art box. */
+  get blockedBounds(): Rect | null {
+    return this.kind.blocks ? this.placeArea(this.kind.blocks) : null;
   }
 
   /** Area a tripping agent can hit, in room coordinates. */

@@ -288,6 +288,7 @@ test('seated drops use the closest free seat and release the old seat', async ()
   agent.spot = room.spots.find((spot) => spot.kind === 'chair');
   const target = dropTarget(world, agent, seats[0], null, bench);
   assert.equal(target.kind, 'seat');
+  assert.equal(target.label, 'Sit on bench');
   assert.equal(target.point, seats[1]);
   placeAgent(world, agent, target);
   assert.equal(agent.spot, seats[1]);

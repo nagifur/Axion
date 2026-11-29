@@ -7,7 +7,7 @@ import { NavGrid } from './pathfinding.ts';
 import { Prop, type PlacedProp } from './prop.ts';
 import { Item, type PlacedItem } from './item.ts';
 import type { Remains } from './remains.ts';
-import { PROP_TYPES, type Facing } from './sprites.ts';
+import type { Facing } from './sprites.ts';
 import { random } from './random.ts';
 import { doorAppearance, type DoorAppearance, type DoorConfig } from './door.ts';
 import type { LevelPower } from './levelState.ts';
@@ -94,13 +94,10 @@ export interface ElevatorOpening extends Rect {
 /** Pixels kept free between feet and the edge of the floor, so bodies don't clip into walls. */
 const EDGE_MARGIN = { x: 8, y: 3 };
 const GRID_CELL = 4;
-const FLIPPED: Record<Facing, Facing> = { left: 'right', right: 'left', front: 'front', back: 'back' };
 
 export type Direction = 'up' | 'down';
 /** Deeper levels have higher numbers, so going to a higher level number is going down. */
 export const directionTo = (from: Room, to: Room): Direction => (to.level > from.level ? 'down' : 'up');
-
-const mirror = (rect: Rect, width: number): Rect => ({ ...rect, x: width - rect.x - rect.w });
 
 /** Seconds a room has to be empty before its lights switch off. */
 export const LIGHTS_OFF_SECONDS = 20;
@@ -211,12 +208,9 @@ export class Room {
     this.blocked.length = 0;
     this.props.forEach((prop, propIndex) => {
       prop.setPowerSource(() => this.power);
-      const type = PROP_TYPES[prop.type];
-      if (type?.blocks) {
-        const rect = prop.flip ? mirror(type.blocks, prop.w) : type.blocks;
-        this.blocked.push({ ...rect, x: prop.x + rect.x, y: prop.y + rect.y });
-      }
-      type?.seats?.forEach((seat, seatIndex) => {
+      const blocked = prop.blockedBounds;
+      if (blocked) this.blocked.push(blocked);
+      prop.seats.forEach((seat, seatIndex) => {
         const spot = previousSpots.get(prop)?.[seatIndex] ?? {
           id: `${prop.type}-${propIndex}-${seatIndex}`,
           kind: prop.type,
@@ -229,9 +223,9 @@ export class Room {
         spot.id = `${prop.type}-${propIndex}-${seatIndex}`;
         spot.kind = prop.type;
         spot.prop = prop;
-        spot.x = prop.x + (prop.flip ? prop.w - 1 - seat.x : seat.x);
-        spot.y = prop.y + seat.y;
-        spot.facing = prop.flip ? FLIPPED[seat.facing] : seat.facing;
+        spot.x = seat.x;
+        spot.y = seat.y;
+        spot.facing = seat.facing;
         spot.propDepth = prop.depth;
         this.spots.push(spot);
       });
