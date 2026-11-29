@@ -182,7 +182,8 @@ owns the car's requests and animation state.
 Staff start, arrive, and choose rooms only on floors at or below their profile's
 `accessLevel`. `Admin` can visit every floor; unknown or redacted clearances use
 level 1. This applies to connected doors, elevators, and ghost arrivals.
-Physical passage doors check the best access card in an agent's hand or personal
+Clearance-0 doors allow everyone without a card. Restricted physical passage
+doors check the best access card in an agent's hand or personal
 inventory, rather than their profile, before opening or allowing a crossing.
 Arrivals check the starting loadout; live work routes use the agent's actual cards.
 Impostors ignore clearance limits. Departure routes check the agent's actual cards

@@ -11,7 +11,7 @@ import { itemFrame } from './sprites.ts';
 import { propFrame, type PropSheetImage } from './propSprites.ts';
 import { isPropSide, propSheetFeatures, propTypeOf } from './propTypes.ts';
 import { itemAssetType, type PlacedItem } from './item.ts';
-import type { DoorConfig } from './door.ts';
+import { DOOR_STYLES, isDoorStyle, type DoorConfig } from './door.ts';
 import { checkShafts, linkRooms, orderRooms, roomJsonPath, type DeclaredExit, type LoadedRoom } from './facilityLayout.ts';
 import { SIM_ASSETS_DIR, checkDoorAssets, imageSize, listPropTypes, propImage } from './roomAssets.ts';
 
@@ -79,12 +79,12 @@ function readDoors(raw: unknown, id: string, nav: RoomData['nav']): Record<strin
     if (big !== undefined && typeof big !== 'boolean') {
       throw new NavMapError(`${roomJsonPath(id)}: door "${door}" "big" must be true or false.`);
     }
-    const style = 'style' in value ? value.style : undefined;
-    if (style !== undefined && style !== 'heavy_containment') {
-      throw new NavMapError(`${roomJsonPath(id)}: door "${door}" "style" must be "heavy_containment".`);
+    const style: unknown = 'style' in value ? value.style : undefined;
+    if (style !== undefined && !isDoorStyle(style)) {
+      throw new NavMapError(`${roomJsonPath(id)}: door "${door}" "style" must be ${Object.keys(DOOR_STYLES).map((name) => `"${name}"`).join(' or ')}.`);
     }
-    if (style === 'heavy_containment' && (exit.side !== 'north' || big === true)) {
-      throw new NavMapError(`${roomJsonPath(id)}: door "${door}" "heavy_containment" style only supports north-facing, non-big doors.`);
+    if (style !== undefined && (!DOOR_STYLES[style].sides.some((side) => side === exit.side) || big === true)) {
+      throw new NavMapError(`${roomJsonPath(id)}: door "${door}" "${style}" style only supports ${DOOR_STYLES[style].sides.map((side) => `${side}-facing`).join(' or ')}, non-big doors.`);
     }
     const cell = 'cell' in value ? value.cell : undefined;
     if (cell !== undefined && typeof cell !== 'boolean') {
@@ -107,6 +107,9 @@ function readDoors(raw: unknown, id: string, nav: RoomData['nav']): Record<strin
     };
     const doorOffset = offset('offset');
     const panelOffset = offset('panelOffset');
+    if (style && DOOR_STYLES[style].panel.integrated && panelOffset) {
+      throw new NavMapError(`${roomJsonPath(id)}: door "${door}" has a built-in panel; use "offset" instead of "panelOffset".`);
+    }
     doors[door] = {
       clearance,
       ...(big !== undefined ? { big } : {}),

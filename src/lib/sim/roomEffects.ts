@@ -30,9 +30,9 @@ export class RoomEffects {
       for (const door of room.doors) {
         const art = door.appearance;
         if (!art) continue;
-        const bounds = passagePartBounds(door.side, art);
         const state = world.passageDoorFor(door);
-        const panel = state?.powered && state.panelBroken ? bounds.panel : null;
+        const bounds = passagePartBounds(door.side, art, state?.open);
+        const panel = state?.powered && state.panelBroken && bounds.panel.w > 0 ? bounds.panel : null;
         this.updateSparks(world, door, room, panel, dt, bounds.door.y + bounds.door.h);
       }
     }

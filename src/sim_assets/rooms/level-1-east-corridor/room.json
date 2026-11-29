@@ -6,10 +6,11 @@
     "west": { "clearance": 1 },
     "east": { "clearance": 1 },
     "north-1": { "clearance": 1 },
-    "north-2": { "clearance": 1 }
+    "north-2": { "clearance": 0, "style": "public_restroom" }
   },
   "exits": {
     "west": "level-1-main-entrance",
+    "north-2": "public-restroom",
     "east": {"room": "level-1-dorms", "door": "west-6"}
   },
   "props": [

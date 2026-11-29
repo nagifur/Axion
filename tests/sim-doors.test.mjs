@@ -112,16 +112,18 @@ test('every configured passage has matching floor-level door artwork', async () 
       }
       count++;
       assert.ok(door.appearance, `${room.id}/${door.id} has a physical door`);
-      assert.equal(door.appearance.clearance, room.level, `${room.id}/${door.id}`);
+      const config = facility[index].doors[door.id];
+      assert.equal(door.appearance.clearance, config.clearance, `${room.id}/${door.id}`);
       const artSide = facility[index].doors[door.id].artSide ?? door.side;
       const angled = artSide === 'west' || artSide === 'east';
       assert.equal(door.appearance.big, facility[index].doors[door.id].big ?? false);
       assert.equal(door.appearance.style, facility[index].doors[door.id].style);
-      assert.equal(door.appearance.asset, door.appearance.style === 'heavy_containment'
-        ? 'door_heavy_containment'
-        : `${door.appearance.big ? 'big_' : ''}door_${angled ? 'angle_' : ''}level${room.level}${artSide === 'east' ? '_east' : ''}`);
-      assert.equal(door.appearance.panelAsset, door.appearance.style === 'heavy_containment'
-        ? 'door_panel_small' : `door_panel${angled ? '_angle' : ''}`);
+      assert.equal(door.appearance.asset, door.appearance.style
+        ? `door_${door.appearance.style}`
+        : `${door.appearance.big ? 'big_' : ''}door_${angled ? 'angle_' : ''}level${config.clearance}${artSide === 'east' ? '_east' : ''}`);
+      assert.equal(door.appearance.panelAsset, door.appearance.style === 'public_restroom'
+        ? 'door_public_restroom' : door.appearance.style === 'heavy_containment'
+          ? 'door_panel_small' : `door_panel${angled ? '_angle' : ''}`);
       const { panel } = passagePartBounds(door.side, door.appearance);
       assert.ok(panel.x >= 0 && panel.y >= 0 && panel.x + panel.w <= room.width && panel.y + panel.h <= room.height,
         `${room.id}/${door.id} panel fits in the camera`);
@@ -140,7 +142,7 @@ test('every configured passage has matching floor-level door artwork', async () 
     `door_angle_level${level}_east`,
   ]).flat().concat([
     'door_panel', 'door_panel_angle', 'big_door_angle_level3', 'big_door_angle_level3_east',
-    'door_heavy_containment', 'door_panel_small',
+    'door_heavy_containment', 'door_panel_small', 'door_public_restroom',
   ]);
   for (const asset of passageAssets) {
     assert.ok(!palette.includes(asset), `${asset} is a passage assembly, not an ordinary prop`);
@@ -170,6 +172,60 @@ test('linked door configuration propagates to the other view and rejects mismatc
   const c = loaded('c', 'east', { east: { clearance: 0 } }, { east: 'd' });
   const d = loaded('d', 'west', { west: { clearance: 1 } });
   assert.throws(() => linkRooms([c, d]), /need the same clearance/);
+});
+
+test('public restroom doors share unrestricted access, left-sliding artwork and a built-in repairable panel', async () => {
+  const facility = await loadFacility();
+  const corridor = new Room(facility.find((room) => room.id === 'level-1-east-corridor'));
+  const restroom = new Room(facility.find((room) => room.id === 'public-restroom'));
+  const world = new World({ rooms: [corridor, restroom], roster: [] });
+  world.arrive = () => undefined;
+  const entrance = corridor.doors.find((door) => door.id === 'north-2');
+  const exit = restroom.doors.find((door) => door.id === 'south');
+  assert.deepEqual(entrance.to, { room: restroom.id, door: exit.id });
+  const state = world.passageDoorFor(entrance);
+  assert.equal(world.passageDoorFor(exit), state);
+  assert.equal(state.clearance, 0);
+  for (const door of [entrance, exit]) {
+    assert.ok(!door.cell);
+    assert.equal(door.appearance.asset, 'door_public_restroom');
+    assert.equal(door.appearance.panelAsset, 'door_public_restroom');
+    const parts = passagePartBounds(door.side, door.appearance);
+    assert.deepEqual(parts.panel, { x: parts.door.x + 25, y: parts.door.y + 26, w: 11, h: 17 });
+  }
+  const character = staff('0');
+  const agent = stay(world, character, corridor, entrance.inside);
+  agent.inventory.length = 0;
+  assert.equal(world.canAgentUsePassage(agent, entrance), true, 'no card is needed');
+  character.accessLevel = 'unknown';
+  assert.equal(world.canUsePassage(character, entrance), true, 'loadout routing also permits everyone');
+  agent.setPlan(world, [exitThroughDoor(entrance)]);
+  for (let i = 0; i < 60 && agent.room !== restroom; i++) world.update(0.1);
+  assert.equal(agent.room, restroom, 'cardless staff can enter the restroom');
+  state.breakPanel();
+  state.open = 0;
+  assert.equal(world.canAgentUsePassage(agent, exit), false, 'public access does not bypass damage');
+  const editor = new PropEditor({}, restroom, () => {}, (door) => world.passageDoorFor(door));
+  const panel = passagePartBounds(exit.side, exit.appearance).panel;
+  assert.equal(editor.doorAt({ x: panel.x + 2, y: panel.y + 2 }).part, 'panel');
+  assert.equal(state.repairPanel(), true);
+  assert.equal(world.canAgentUsePassage(agent, exit), true);
+  restroom.power = 'off';
+  assert.equal(world.canAgentUsePassage(agent, exit), false, 'public access does not bypass power loss');
+  restroom.power = 'normal';
+  state.open = 0.5;
+  state.breakPanel();
+  const movingPanel = passagePartBounds(exit.side, exit.appearance, state.open).panel;
+  assert.equal(movingPanel.x, panel.x - 23);
+  assert.equal(editor.doorAt({ x: movingPanel.x + 2, y: movingPanel.y + 2 }).part, 'panel');
+  world.update(0);
+  const sparks = world.particles.in(restroom);
+  assert.ok(sparks.length > 0);
+  assert.ok(sparks.every((particle) => particle.x >= movingPanel.x && particle.x <= movingPanel.x + movingPanel.w
+    && particle.y >= movingPanel.y && particle.y <= movingPanel.y + movingPanel.h));
+  state.open = 1;
+  assert.equal(passagePartBounds(exit.side, exit.appearance, state.open).panel.w, 0);
+  assert.ok(editor.doorParts().every((part) => part.part !== 'panel'), 'hidden panels cannot be selected');
 });
 
 test('dorm west passages use east-sloping artwork without changing their navigation side', async () => {
@@ -227,6 +283,7 @@ test('door configuration and missing or incomplete artwork report useful errors'
     await assert.rejects(load({ west: { clearance: 1, style } }), /"style" must be "heavy_containment"/);
   }
   await assert.rejects(load({ west: { clearance: 1, style: 'heavy_containment' } }), /only supports north-facing, non-big doors/);
+  await assert.rejects(load({ west: { clearance: 0, style: 'public_restroom' } }), /only supports north-facing or south-facing, non-big doors/);
   assert.equal((await load({ west: { clearance: 1, cell: false } })).doors.west.cell, false);
   assert.equal((await load({ west: { clearance: 1, big: false } })).doors.west.big, false);
   await assert.rejects(load({ west: { clearance: 1, big: true } }), /needs sim_assets\/props\/big_door_angle_level1.png/);
@@ -273,6 +330,18 @@ test('door configuration and missing or incomplete artwork report useful errors'
   };
   const cell = { clearance: 3, style: 'heavy_containment', cell: true };
   assert.deepEqual((await loadCell(cell)).doors['north-1'], cell);
+  const restroom = { clearance: 0, style: 'public_restroom' };
+  assert.deepEqual((await loadCell(restroom)).doors['north-1'], restroom);
+  await assert.rejects(loadCell({ ...restroom, big: true }), /only supports north-facing or south-facing, non-big doors/);
+  await assert.rejects(loadCell({ ...restroom, panelOffset: { x: 1, y: 0 } }), /built-in panel/);
+  const restroomFile = path.join(assets, 'props', 'door_public_restroom.png');
+  await rm(restroomFile);
+  await assert.rejects(loadCell(restroom), /needs sim_assets\/props\/door_public_restroom.png/);
+  await cp('src/sim_assets/props/door_public_restroom.png', restroomFile);
+  const restroomPixels = await sharp(restroomFile).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  restroomPixels.data.fill(0, 288 * restroomPixels.info.width * 4);
+  await sharp(restroomPixels.data, { raw: restroomPixels.info }).png().toFile(restroomFile);
+  await assert.rejects(loadCell(restroom), /two red and two green panel frames/);
   await assert.rejects(loadCell({ ...cell, big: true }), /only supports north-facing, non-big doors/);
   await assert.rejects(loadCell({ ...cell, artSide: 'east' }), /"artSide" must be "west" or "east" on a side-wall door/);
 
@@ -1149,9 +1218,11 @@ test('a doorless passage still transfers without waiting for a physical door', (
 
 const renderingCases = [false, true].flatMap((big) =>
   ['north', 'south', 'west', 'east'].map((side) => ({ side, big })))
-  .concat([{ side: 'north', big: false, style: 'heavy_containment' }]);
+  .concat([{ side: 'north', big: false, style: 'heavy_containment' },
+    ...['north', 'south'].map((side) => ({ side, big: false, style: 'public_restroom' }))]);
 
-for (const { side, big, style } of renderingCases) test(`${side} ${style ? 'heavy containment ' : big ? 'big ' : ''}renderer slides the door and selects the panel state`, (t) => {
+for (const { side, big, style } of renderingCases) test(`${side} ${style ? `${style} ` : big ? 'big ' : ''}renderer slides the door and selects the panel state`, (t) => {
+  const integrated = style === 'public_restroom';
   const original = Object.getOwnPropertyDescriptor(globalThis, 'document');
   t.after(() => {
     if (original) Object.defineProperty(globalThis, 'document', original);
@@ -1223,7 +1294,7 @@ for (const { side, big, style } of renderingCases) test(`${side} ${style ? 'heav
   const door = room.doors[0];
   const agent = stay(world, staff('0'), room, { x: 30, y: 80 });
   const image = { width: big ? 384 : 192, height: big ? 768 : 384 };
-  const panel = { width: 192, height: 384 };
+  const panel = integrated ? image : { width: 192, height: 384 };
   const canvas = document.createElement('canvas');
   const renderer = new Renderer(canvas, {
     character: { width: 576, height: 1152 }, 'room:entry': {},
@@ -1232,28 +1303,32 @@ for (const { side, big, style } of renderingCases) test(`${side} ${style ? 'heav
   const mask = canvases.find((candidate) => candidate.width === 96 && candidate.height === 96);
   renderer.draw(world, new Map());
   const frame = passageDoorFrame(side, false, big, style);
+  const panelCanvas = integrated ? mask : canvas;
+  const panelDraws = () => panelCanvas.draws.filter((draw) => draw[0] === panel && (!integrated || draw[3] === 11));
+  const doorDraws = () => mask.draws.filter((draw) => draw[3] === frame.w);
   const sideWall = side === 'west' || side === 'east';
   const panelFrame = passagePanelFrame(side, false, 0, false, undefined, style);
   const doorIndex = canvas.draws.findIndex((draw) => draw[0] === mask);
-  const panelIndex = canvas.draws.findIndex((draw) => draw[0] === panel);
+  const panelIndex = panelCanvas.draws.findIndex((draw) => draw[0] === panel && (!integrated || draw[3] === 11));
   const characterIndex = canvas.draws.findIndex((draw) => draw[0] === renderer.sheet(1).normal);
   assert.ok(characterIndex >= 0);
   assert.equal(doorIndex > characterIndex, side === 'south', 'only south doors cover characters');
-  assert.equal(panelIndex > characterIndex, side === 'south', 'panels follow the same layering as their door');
+  if (!integrated) assert.equal(panelIndex > characterIndex, side === 'south', 'panels follow the same layering as their door');
+  else assert.ok(!canvas.draws.some((draw) => draw[0] === panel), 'no separate wall panel is drawn');
   assert.equal(canvas.drawAlphas[doorIndex], side === 'south' ? 0.35 : 1);
-  assert.equal(canvas.drawAlphas[panelIndex], side === 'south' ? 0.35 : 1);
+  assert.equal(panelCanvas.drawAlphas[panelIndex], !integrated && side === 'south' ? 0.35 : 1);
   assert.equal(canvas.drawAlphas[characterIndex], 1, 'door transparency does not leak to characters');
   assert.equal(canvas.getContext().globalAlpha, 1, 'door and glow opacity are restored');
   assert.equal(renderer.hitTest(world, agent.x, agent.y - 20), agent, 'characters remain selectable through foreground doors');
-  assert.deepEqual(mask.draws[0], [image, frame.x, frame.y, frame.w, frame.h, 0, -0, frame.w, frame.h]);
-  assert.deepEqual(mask.draws[1], [image, frame.x, frame.y, frame.w, frame.h, 0, 0, frame.w, frame.h], 'closed silhouette masks the moving panel');
-  assert.deepEqual(canvas.draws[panelIndex].slice(1, 5), [panelFrame.x, panelFrame.y, panelFrame.w, panelFrame.h]);
-  const panelPosition = side === 'east' ? [0, 0] : [door.appearance.panel.x, door.appearance.panel.y];
-  assert.deepEqual(canvas.draws[panelIndex].slice(5), [...panelPosition, panelFrame.w, panelFrame.h], 'panel artwork uses the configured position');
-  assert.deepEqual(canvas.drawOrigins[panelIndex], side === 'east'
+  assert.deepEqual(doorDraws()[0], [image, frame.x, frame.y, frame.w, frame.h, integrated ? -0 : 0, integrated ? 0 : -0, frame.w, frame.h]);
+  assert.deepEqual(doorDraws()[1], [image, frame.x, frame.y, frame.w, frame.h, 0, 0, frame.w, frame.h], 'closed silhouette masks the moving panel');
+  assert.deepEqual(panelCanvas.draws[panelIndex].slice(1, 5), [panelFrame.x, panelFrame.y, panelFrame.w, panelFrame.h]);
+  const panelPosition = integrated ? [25, 26] : side === 'east' ? [0, 0] : [door.appearance.panel.x, door.appearance.panel.y];
+  assert.deepEqual(panelCanvas.draws[panelIndex].slice(5), [...panelPosition, panelFrame.w, panelFrame.h], 'panel artwork uses the configured position');
+  assert.deepEqual(panelCanvas.drawOrigins[panelIndex], side === 'east'
     ? [door.appearance.panel.x + panelFrame.w, door.appearance.panel.y] : [0, 0], 'the mirrored panel is anchored at the configured position');
   assert.equal(canvas.drawFlips[canvas.draws.findIndex((draw) => draw[0] === mask)], false, 'door artwork is never mirrored');
-  assert.equal(canvas.drawFlips[canvas.draws.findIndex((draw) => draw[0] === panel)], side === 'east', 'only the east panel is mirrored');
+  assert.equal(panelCanvas.drawFlips[panelIndex], side === 'east', 'only the east panel is mirrored');
   assert.deepEqual(canvas.gradientCenters[0], [
     door.appearance.panel.x + (style ? 5.5 : sideWall ? side === 'east' ? 9 : 8 : 9.5),
     door.appearance.panel.y + (style ? 5 : sideWall ? 17 : 9.5),
@@ -1266,9 +1341,10 @@ for (const { side, big, style } of renderingCases) test(`${side} ${style ? 'heav
   state.update(true, state.motionSeconds / 2);
   world.time = DOOR_PANEL_FRAME_SECONDS;
   renderer.draw(world, new Map());
-  assert.equal(mask.draws[2][6], -Math.round(frame.h / 2), 'half-open door slides upward');
+  assert.deepEqual(doorDraws()[2].slice(5, 7), integrated ? [-23, 0] : [0, -Math.round(frame.h / 2)], 'half-open door slides in its style direction');
   const greenFrame = passagePanelFrame(side, true, DOOR_PANEL_FRAME_SECONDS, false, undefined, style);
-  assert.deepEqual(canvas.draws.filter((draw) => draw[0] === panel).at(-1).slice(1, 5), [greenFrame.x, greenFrame.y, greenFrame.w, greenFrame.h]);
+  assert.deepEqual(panelDraws().at(-1).slice(1, 5), [greenFrame.x, greenFrame.y, greenFrame.w, greenFrame.h]);
+  if (integrated) assert.deepEqual(panelDraws().at(-1).slice(5, 7), [2, 26], 'built-in panel moves with the door');
   assert.ok(canvas.gradients.at(-1)[0][1].includes('40, 255, 115'), 'unlocked panel glows green');
 
   Object.defineProperty(room, 'darkness', { configurable: true, value: 1 });
@@ -1276,7 +1352,9 @@ for (const { side, big, style } of renderingCases) test(`${side} ${style ? 'heav
     state.unlocked = unlocked;
     renderer.draw(world, new Map());
     assert.equal(canvas.gradientRadii.at(-1), 32, 'dark panels illuminate a wider area');
-    assert.deepEqual(canvas.gradientCenters.at(-1), canvas.gradientCenters[0], 'the wider halo stays centered on the indicator');
+    assert.deepEqual(canvas.gradientCenters.at(-1), [
+      canvas.gradientCenters[0][0] - (integrated ? 23 : 0), canvas.gradientCenters[0][1],
+    ], 'the wider halo stays centered on the moving indicator');
     assert.deepEqual(canvas.gradients.at(-1), [
       [0, unlocked ? 'rgba(40, 255, 115, 0.4)' : 'rgba(255, 35, 65, 0.4)'],
       [1, 'rgba(0, 0, 0, 0)'],
@@ -1294,8 +1372,8 @@ for (const { side, big, style } of renderingCases) test(`${side} ${style ? 'heav
   room.power = 'off';
   renderer.draw(world, new Map());
   assert.equal(canvas.gradients.length, previousGlows, 'unpowered panels have no indicator halo');
-  const unpoweredIndex = canvas.draws.findLastIndex((draw) => draw[0] === panel);
-  assert.equal(canvas.drawFilters[unpoweredIndex], 'grayscale(1) brightness(0.25)', 'unpowered panel art is dark and colorless');
+  const unpoweredIndex = panelCanvas.draws.findLastIndex((draw) => draw[0] === panel && (!integrated || draw[3] === 11));
+  assert.equal(panelCanvas.drawFilters[unpoweredIndex], 'grayscale(1) brightness(0.25)', 'unpowered panel art is dark and colorless');
   assert.equal(canvas.getContext().filter, 'none', 'panel filters do not leak into the scene');
   room.power = 'backup';
   renderer.draw(world, new Map());
@@ -1307,15 +1385,24 @@ for (const { side, big, style } of renderingCases) test(`${side} ${style ? 'heav
   const glows = canvas.gradients.length;
   renderer.draw(world, new Map());
   const brokenPanelFrame = passagePanelFrame(side, false, 0, true, undefined, style);
-  assert.deepEqual(canvas.draws.filter((draw) => draw[0] === panel).at(-1).slice(1, 5), [brokenPanelFrame.x, brokenPanelFrame.y, brokenPanelFrame.w, brokenPanelFrame.h]);
+  assert.deepEqual(panelDraws().at(-1).slice(1, 5), [brokenPanelFrame.x, brokenPanelFrame.y, brokenPanelFrame.w, brokenPanelFrame.h]);
   assert.equal(canvas.gradients.length, glows, 'a broken panel does not emit a working indicator glow');
-  assert.equal(mask.draws.at(-2)[6], -Math.round(frame.h / 2), 'panel damage preserves the door position');
+  assert.deepEqual(doorDraws().at(-2).slice(5, 7), integrated ? [-23, 0] : [0, -Math.round(frame.h / 2)], 'panel damage preserves the door position');
 
   state.break();
   renderer.draw(world, new Map());
   const brokenFrame = passageDoorFrame(side, true, big, style);
-  assert.deepEqual(mask.draws.at(-2), [image, brokenFrame.x, brokenFrame.y, frame.w, frame.h, 0, -0, frame.w, frame.h]);
+  assert.deepEqual(doorDraws().at(-2), [image, brokenFrame.x, brokenFrame.y, frame.w, frame.h, integrated ? -0 : 0, integrated ? 0 : -0, frame.w, frame.h]);
   assert.equal(canvas.drawFlips[canvas.draws.findLastIndex((draw) => draw[0] === mask)], false, 'broken artwork is not mirrored');
+  if (integrated) {
+    state.repair();
+    state.repairPanel();
+    state.update(true, state.motionSeconds);
+    const previousGlows = canvas.gradients.length;
+    renderer.draw(world, new Map());
+    assert.deepEqual(doorDraws().at(-2).slice(5, 7), [-46, 0], 'fully open door is outside its fixed mask');
+    assert.equal(canvas.gradients.length, previousGlows, 'a panel inside the wall does not glow');
+  }
 });
 
 for (const big of [false, true]) test(`${big ? 'big ' : ''}door hold time is independent of update step size`, () => {

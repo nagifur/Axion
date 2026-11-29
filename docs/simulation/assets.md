@@ -408,8 +408,9 @@ door to its id:
 }
 ```
 
-`clearance` is a non-negative whole number and selects both the access requirement
-and, by default, the numbered door artwork. The door and panel are positioned from the nav-map
+`clearance` is a non-negative whole number (0 allows everyone, without a card).
+It selects both the access requirement and, by default, the numbered door artwork.
+The door and panel are positioned from the nav-map
 opening; the optional whole-pixel `offset` moves both, while `panelOffset` moves only
 the panel. Set `"big": true` to use a door sheet with 192x192 cells and larger
 door crops; the panel remains normal-sized. Panels sit on an approaching character's right: screen-right on north and
@@ -440,6 +441,22 @@ only while actively crossing that specific passage, such as entering the cell or
 escorting a creature home. Its door and panel can still break on intentional use
 and be repaired; containment-failure events can still force it open.
 
+For a public restroom door on a north or south wall, use:
+
+```json
+"north-2": { "clearance": 0, "style": "public_restroom" }
+```
+
+This style uses `door_public_restroom.png`, slides left, and has its panel built
+into the door rather than beside it. The panel and its glow move with the door
+and disappear into the wall as it opens. Its 96px cells contain two red frames
+in row one, broken artwork in row three, and two green frames in row four.
+Door and panel damage, power, repairs, and access checks work as for other doors.
+Use `offset` to move the assembly; `panelOffset` is not supported for a built-in
+panel. The style supports non-big north/south doors and does not mark them as
+containment cells. Styles are defined in `DOOR_STYLES` in `door.ts`, including
+their artwork, supported walls, crops, panel placement, and sliding direction.
+
 For connected rooms, configuring either side creates a matching door on the other
 camera and both views share one lock and animation. If both rooms configure it,
 their clearance must match, but their size, style, cell designation and offsets
@@ -448,11 +465,13 @@ well as clearance, but not the camera-specific style or cell designation.
 Remove the entries on both
 sides to make the connected passage doorless again. Off-camera passages may also
 have doors. Every current facility passage on Levels 0 through 5 has a physical
-door configured with that level's clearance and artwork.
+door configured with that level's clearance and artwork, except public restroom
+doors, which use clearance 0.
 
 A nearby authorized agent (within 40 room pixels of the passage threshold) turns
-the panel green and opens the door upward in 0.7 simulation seconds, or 2 seconds
-for big doors. Cell doors additionally require the agent's active door-crossing
+the panel green and opens the door in 0.7 simulation seconds, or 2 seconds
+for big doors. Doors slide upward by default, or left for `public_restroom`.
+Cell doors additionally require the agent's active door-crossing
 or explicit player-directed opening task to target that passage; walking past, waiting nearby, or crossing a different
 door does not open them or roll breakage. This applies to both views if either
 endpoint is marked `cell`. Closing takes the same duration as opening. If either connected
@@ -461,11 +480,11 @@ until it is at least half open; anyone authorized inside the doorway keeps it op
 closes below halfway mid-crossing, the agent steps back to the threshold, fully visible, and
 gives up after 5 seconds without an open door, dropping the trip so they can be
 picked up again. Once no authorized opener remains nearby, it holds for 1.5 seconds,
-then closes and the panel returns to red. Only a card opens a door, but anyone may
+then closes and the panel returns to red. Restricted doors require a card, but anyone may
 slip through one that is already at least half open, and a door never closes on someone
 standing in its doorway (that keeps it open without turning the panel green).
-Planned work and departure routes still only count doors the agent's cards open,
-except a door at least half open out of the current room. Staff with no card-permitted way
+Planned work and departure routes count public doors and doors the agent's cards open,
+as well as a door at least half open out of the current room. Staff with no permitted way
 out of their room wait near a door and leave as soon as someone else opens it.
 Working panels cast a faint red/green halo over nearby room art, props, and people
 after the darkness pass. In dark rooms its radius grows from 12 to 32 room pixels

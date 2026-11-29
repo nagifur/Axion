@@ -296,8 +296,10 @@ export class PropEditor {
     return this.room.doors.flatMap((door) => {
       const state = door.appearance && this.doorState(door);
       if (!door.appearance || !state) return [];
-      const bounds = passagePartBounds(door.side, door.appearance);
-      return (['panel', 'door'] as const).map((part) => ({ door, part, state, bounds: bounds[part] }));
+      const bounds = passagePartBounds(door.side, door.appearance, state.open);
+      return (['panel', 'door'] as const)
+        .filter((part) => bounds[part].w > 0)
+        .map((part) => ({ door, part, state, bounds: bounds[part] }));
     });
   }
 

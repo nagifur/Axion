@@ -127,18 +127,18 @@ export class World {
 
   canUsePassage(character: SimCharacter, door: Door): boolean {
     const state = this.passageDoorFor(door);
-    return !state || (!state.blocked && (state.stuckOpen ||
+    return !state || (!state.blocked && (state.clearance === 0 || state.stuckOpen ||
       startingItemTypes(character).some((type) => (accessCardLevel({ type }) ?? -1) >= state.clearance)));
   }
 
   canAgentUsePassage(agent: Agent, door: Door): boolean {
     const state = this.passageDoorFor(door);
     return !state || (!state.blocked &&
-      (state.stuckOpen || !!agent.impostor || agent.hasAccessCard(state.clearance) ||
+      (state.clearance === 0 || state.stuckOpen || !!agent.impostor || agent.hasAccessCard(state.clearance) ||
         (agent.security?.containmentClearance ?? -1) >= state.clearance));
   }
 
-  /** Opening needs a card; anyone may slip through a door that is at least half open. */
+  /** Restricted doors need a card; anyone may slip through a door that is at least half open. */
   canAgentCross(agent: Agent, door: Door): boolean {
     const state = this.passageDoorFor(door);
     return this.canAgentUsePassage(agent, door) || (!!state && state.passable);

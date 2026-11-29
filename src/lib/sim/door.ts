@@ -15,7 +15,36 @@ export interface DoorConfig {
   panelOffset?: Point;
 }
 
-export type DoorStyle = 'heavy_containment';
+export const DOOR_STYLES = {
+  heavy_containment: {
+    asset: 'door_heavy_containment',
+    sides: ['north'],
+    crop: { x: 18, y: 20, w: 60, h: 61 },
+    slide: 'up',
+    panel: {
+      asset: 'door_panel_small', integrated: false,
+      crop: { x: 43, y: 36, w: 11, h: 17 }, unlockedY: 38,
+      indicator: { x: 5.5, y: 5 },
+    },
+  },
+  public_restroom: {
+    asset: 'door_public_restroom',
+    sides: ['north', 'south'],
+    crop: { x: 26, y: 14, w: 46, h: 69 },
+    slide: 'left',
+    panel: {
+      asset: 'door_public_restroom', integrated: true,
+      crop: { x: 51, y: 40, w: 11, h: 17 }, unlockedY: 42,
+      indicator: { x: 5.5, y: 5 },
+    },
+  },
+} as const;
+
+export type DoorStyle = keyof typeof DOOR_STYLES;
+
+export function isDoorStyle(value: unknown): value is DoorStyle {
+  return typeof value === 'string' && Object.hasOwn(DOOR_STYLES, value);
+}
 
 export interface DoorAppearance {
   clearance: number;
@@ -48,23 +77,25 @@ const DOOR_LAYOUTS = {
     straight: { x: 52, y: 28, w: 92, h: 138 },
     angled: { x: 53, y: 22, w: 86, h: 160 },
   },
-  heavyContainment: {
-    cellSize: 96,
-    straight: { x: 18, y: 20, w: 60, h: 61 },
-  },
 } as const;
 
 export function passageDoorLayout(side: DoorSide, big = false, style?: DoorStyle): { cellSize: number; crop: Rect } {
-  if (style === 'heavy_containment') return { cellSize: DOOR_LAYOUTS.heavyContainment.cellSize, crop: DOOR_LAYOUTS.heavyContainment.straight };
+  if (style) return { cellSize: 96, crop: DOOR_STYLES[style].crop };
   const layout = big ? DOOR_LAYOUTS.big : DOOR_LAYOUTS.normal;
   return { cellSize: layout.cellSize, crop: angled(side) ? layout.angled : layout.straight };
 }
 
 export const passageDoorAsset = (clearance: number, side: DoorSide, big = false, style?: DoorStyle) =>
-  style === 'heavy_containment' ? 'door_heavy_containment'
+  style ? DOOR_STYLES[style].asset
     : `${big ? 'big_' : ''}door_${angled(side) ? 'angle_' : ''}level${clearance}${side === 'east' ? '_east' : ''}`;
 export const passagePanelAsset = (side: DoorSide, style?: DoorStyle) =>
-  style === 'heavy_containment' ? 'door_panel_small' : `door_panel${angled(side) ? '_angle' : ''}`;
+  style ? DOOR_STYLES[style].panel.asset : `door_panel${angled(side) ? '_angle' : ''}`;
+
+export function passageDoorSlide(open: number, frame: Rect, style?: DoorStyle): Point {
+  return style && DOOR_STYLES[style].slide === 'left'
+    ? { x: -Math.round(open * frame.w), y: 0 }
+    : { x: 0, y: -Math.round(open * frame.h) };
+}
 
 export function passageDoorFrame(side: DoorSide, broken = false, big = false, style?: DoorStyle): Rect {
   const { cellSize, crop } = passageDoorLayout(side, big, style);
@@ -76,8 +107,9 @@ export function passagePanelFrame(side: DoorSide, unlocked: boolean, time: numbe
   if (!columns.length) throw new Error('Passage panel is missing broken artwork.');
   const column = columns[Math.floor(time / DOOR_PANEL_FRAME_SECONDS) % columns.length];
   const row = broken ? 2 : unlocked ? 3 : 0;
-  if (style === 'heavy_containment') {
-    return { x: 43 + column * 96, y: row * 96 + (row === 3 ? 38 : 36), w: 11, h: 17 };
+  if (style) {
+    const { crop, unlockedY } = DOOR_STYLES[style].panel;
+    return { ...crop, x: crop.x + column * 96, y: row * 96 + (row === 3 ? unlockedY : crop.y) };
   }
   return angled(side)
     ? { x: 39 + column * 96, y: row * 96, w: 17, h: 84 }
@@ -86,10 +118,11 @@ export function passagePanelFrame(side: DoorSide, unlocked: boolean, time: numbe
 
 export function isPassageDoorAsset(asset: string): boolean {
   return /^(?:big_)?door_(?:level\d+|angle_level\d+(?:_east)?)$/.test(asset) ||
-    asset === 'door_heavy_containment' || asset === 'door_panel' || asset === 'door_panel_angle' || asset === 'door_panel_small';
+    Object.values(DOOR_STYLES).some((style) => asset === style.asset || asset === style.panel.asset) ||
+    asset === 'door_panel' || asset === 'door_panel_angle';
 }
 
-/** Align the door with the nav opening and put its panel alongside it on the wall. */
+/** Align the assembly with the nav opening, including built-in or wall-mounted panels. */
 export function doorAppearance(side: DoorSide, bounds: Rect, config: DoorConfig): DoorAppearance {
   const artSide = config.artSide ?? side;
   const door = passageDoorFrame(artSide, false, config.big, config.style);
@@ -97,10 +130,12 @@ export function doorAppearance(side: DoorSide, bounds: Rect, config: DoorConfig)
   const x = Math.round(bounds.x + (bounds.w - door.w) / 2) + (config.offset?.x ?? 0);
   const y = bounds.y + bounds.h - door.h + (config.offset?.y ?? 0);
   const gap = 3;
-  const panelX = artSide === 'south' ? x - panel.w - gap : x + door.w + gap;
+  const styledPanel = config.style && DOOR_STYLES[config.style].panel;
+  const integrated = styledPanel && styledPanel.integrated;
+  const panelX = integrated ? x + panel.x - door.x : artSide === 'south' ? x - panel.w - gap : x + door.w + gap;
   // The side walls slope in opposite directions, one pixel per horizontal pixel.
   const wallOffsetY = artSide === 'west' ? -door.w - gap - 1 : artSide === 'east' ? panel.w + gap - 1 : 0;
-  const panelY = config.style === 'heavy_containment'
+  const panelY = integrated ? y + panel.y - door.y : config.style
     ? y + Math.round((door.h - panel.h) / 2)
     : y + door.h - panel.h + wallOffsetY;
   return {
@@ -111,19 +146,23 @@ export function doorAppearance(side: DoorSide, bounds: Rect, config: DoorConfig)
     panelAsset: passagePanelAsset(artSide, config.style),
     x, y,
     panel: { x: panelX + (config.panelOffset?.x ?? 0), y: panelY + (config.panelOffset?.y ?? 0) },
-    panelFlip: artSide === 'east',
+    panelFlip: !integrated && artSide === 'east',
   };
 }
 
 export type PassagePart = 'door' | 'panel';
 
 /** Room-pixel boxes of a passage's door and panel artwork. */
-export function passagePartBounds(side: DoorSide, art: DoorAppearance): Record<PassagePart, Rect> {
+export function passagePartBounds(side: DoorSide, art: DoorAppearance, open = 0): Record<PassagePart, Rect> {
   const door = passageDoorFrame(side, false, art.big, art.style);
   const panel = passagePanelFrame(side, false, 0, false, undefined, art.style);
+  const integrated = art.style && DOOR_STYLES[art.style].panel.integrated;
+  const slide = integrated ? passageDoorSlide(open, door, art.style) : { x: 0, y: 0 };
+  const panelX = art.panel.x + slide.x;
+  const visibleX = integrated ? Math.max(art.x, panelX) : panelX;
   return {
     door: { x: art.x, y: art.y, w: door.w, h: door.h },
-    panel: { x: art.panel.x, y: art.panel.y, w: panel.w, h: panel.h },
+    panel: { x: visibleX, y: art.panel.y + slide.y, w: Math.max(0, panel.w - (visibleX - panelX)), h: panel.h },
   };
 }
 

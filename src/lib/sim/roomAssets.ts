@@ -9,7 +9,7 @@ import { itemFrame } from './sprites.ts';
 import { placeablePropTypes } from './propTypes.ts';
 import { propArtworkBounds, propCellOccupancy, propCellSize, propFrame, type PropSheetImage } from './propSprites.ts';
 import { itemAssetType } from './item.ts';
-import { passageDoorAsset, passageDoorLayout, passagePanelAsset, passagePanelFrame, type DoorStyle } from './door.ts';
+import { DOOR_STYLES, passageDoorAsset, passageDoorLayout, passagePanelAsset, passagePanelFrame, type DoorStyle } from './door.ts';
 
 export const SIM_ASSETS_DIR = path.resolve('src/sim_assets');
 
@@ -71,9 +71,11 @@ export async function checkDoorAssets(rooms: RoomData[], assetsDir: string) {
       required.set(passageDoorAsset(config.clearance, side, config.big, config.style), {
         room: room.templateId ?? room.id, door: id, panel: false, cellSize: layout.cellSize, side, style: config.style, crop: layout.crop,
       });
-      required.set(passagePanelAsset(side, config.style), {
-        room: room.templateId ?? room.id, door: id, panel: true, cellSize: 96, side, style: config.style,
-      });
+      if (!config.style || !DOOR_STYLES[config.style].panel.integrated) {
+        required.set(passagePanelAsset(side, config.style), {
+          room: room.templateId ?? room.id, door: id, panel: true, cellSize: 96, side, style: config.style,
+        });
+      }
     }
   }
   if (!required.size) return;
@@ -87,11 +89,12 @@ export async function checkDoorAssets(rooms: RoomData[], assetsDir: string) {
     const image = { width: info.width, height: info.height };
     const cells = propCellOccupancy(image, data, source.cellSize);
     const validSize = info.width % source.cellSize === 0 && info.height % source.cellSize === 0;
-    const validFrames = source.panel
+    const integrated = source.style && DOOR_STYLES[source.style].panel.integrated;
+    const validFrames = source.panel || integrated
       ? cells?.[0]?.[0] && cells?.[0]?.[1] && cells?.[3]?.[0] && cells?.[3]?.[1]
       : cells?.[0]?.[0];
     if (!validSize || !validFrames || !cells?.[2]?.[0]) {
-      throw new NavMapError(`${label}: ${asset}.png needs complete ${source.cellSize}px cells and ${source.panel ? 'two red and two green panel frames' : 'a closed door frame'}, plus a broken frame in the third row.`);
+      throw new NavMapError(`${label}: ${asset}.png needs complete ${source.cellSize}px cells and ${source.panel || integrated ? 'two red and two green panel frames' : 'a closed door frame'}, plus a broken frame in the third row.`);
     }
     const checkCrop = (column: number, row: number, crop: { x: number; y: number; w: number; h: number }) => {
       const { x, y, w, h } = crop;
@@ -120,7 +123,14 @@ export async function checkDoorAssets(rooms: RoomData[], assetsDir: string) {
     };
     if (!source.panel && source.crop) {
       for (const row of [0, 2]) checkCrop(0, row, source.crop);
-    } else if (source.panel && source.style === 'heavy_containment') {
+      if (integrated && source.style) {
+        const panel = DOOR_STYLES[source.style].panel;
+        for (const row of [0, 3]) {
+          const crop = { ...source.crop, y: source.crop.y + (row === 3 ? panel.unlockedY - panel.crop.y : 0) };
+          for (const column of [0, 1]) checkCrop(column, row, crop);
+        }
+      }
+    } else if (source.panel && source.style) {
       for (const row of [0, 2, 3]) {
         const frame = passagePanelFrame(source.side, row === 3, 0, row === 2, undefined, source.style);
         const crop = { ...frame, y: frame.y - row * source.cellSize };

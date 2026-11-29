@@ -5,7 +5,7 @@ import type { Item } from './item.ts';
 import type { Remains } from './remains.ts';
 import type { CameraActor, World } from './world.ts';
 import { ELEVATOR_SPRITES, propFrame, propTypeOf } from './sprites.ts';
-import { passageDoorFrame, passagePanelFrame } from './door.ts';
+import { DOOR_STYLES, passageDoorFrame, passageDoorSlide, passagePanelFrame } from './door.ts';
 import { context, fitCanvas, FrameAlphaMasks, makeCanvas, recolor, requireAsset, visualPropFrame, type Assets, type Canvas } from './renderAssets.ts';
 import { drawItemSprite, drawParticle, drawPropSprite, drawSpriteFrame } from './renderSprites.ts';
 import { ActorRenderer, actorDepth, remainsDepth } from './renderActors.ts';
@@ -17,7 +17,7 @@ const LIGHT_OFF = [70, 42, 25];
 const LIGHT_ON = [255, 177, 91];
 /** Passage-door panel indicator light: offset inside the panel artwork and glow radius, in room pixels. */
 const DOOR_INDICATOR = {
-  sideWall: { x: 8, y: 17 }, facing: { x: 9.5, y: 9.5 }, small: { x: 5.5, y: 5 },
+  sideWall: { x: 8, y: 17 }, facing: { x: 9.5, y: 9.5 },
   radius: 12, darkRadius: 32, alpha: 0.3, darkAlpha: 0.4,
 };
 /** Hue applied to the dimmed scene while backup power runs the emergency lights. */
@@ -130,19 +130,29 @@ export class Renderer extends ActorRenderer {
       const image = requireAsset(this.assets, art.asset);
       const panel = requireAsset(this.assets, art.panelAsset);
       const frame = passageDoorFrame(door.side, state.broken, art.big, art.style);
+      const integrated = art.style && DOOR_STYLES[art.style].panel.integrated;
+      const panelFrame = passagePanelFrame(door.side, state.powered && state.unlocked, world.time, state.panelBroken, panel, art.style);
       fitCanvas(this.passageDoorCanvas, frame.w, frame.h);
-      const slide = Math.round(state.open * frame.h);
+      const slide = passageDoorSlide(state.open, frame, art.style);
       mask.globalCompositeOperation = 'source-over';
       mask.clearRect(0, 0, this.passageDoorCanvas.width, this.passageDoorCanvas.height);
-      mask.drawImage(image, frame.x, frame.y, frame.w, frame.h, 0, -slide, frame.w, frame.h);
+      mask.drawImage(image, frame.x, frame.y, frame.w, frame.h, slide.x, slide.y, frame.w, frame.h);
+      if (integrated) {
+        mask.save();
+        if (!state.powered) mask.filter = 'grayscale(1) brightness(0.25)';
+        drawSpriteFrame(mask, panel, panelFrame, art.panel.x - art.x + slide.x, art.panel.y - art.y + slide.y, false);
+        mask.restore();
+      }
       mask.globalCompositeOperation = 'destination-in';
       mask.drawImage(image, frame.x, frame.y, frame.w, frame.h, 0, 0, frame.w, frame.h);
       mask.globalCompositeOperation = 'source-over';
       ctx.save();
       if (foreground) ctx.globalAlpha *= FOREGROUND_DOOR_ALPHA;
       drawSpriteFrame(ctx, this.passageDoorCanvas, { x: 0, y: 0, w: frame.w, h: frame.h }, art.x, art.y, false);
-      if (!state.powered) ctx.filter = 'grayscale(1) brightness(0.25)';
-      drawSpriteFrame(ctx, panel, passagePanelFrame(door.side, state.powered && state.unlocked, world.time, state.panelBroken, panel, art.style), art.panel.x, art.panel.y, art.panelFlip);
+      if (!integrated) {
+        if (!state.powered) ctx.filter = 'grayscale(1) brightness(0.25)';
+        drawSpriteFrame(ctx, panel, panelFrame, art.panel.x, art.panel.y, art.panelFlip);
+      }
       ctx.restore();
     }
   }
@@ -157,11 +167,16 @@ export class Renderer extends ActorRenderer {
       if (!state.powered || state.panelBroken) continue;
       const sideWall = door.side === 'west' || door.side === 'east';
       const panel = passagePanelFrame(door.side, state.unlocked, world.time, false, undefined, art.style);
-      const indicator = art.style === 'heavy_containment' ? DOOR_INDICATOR.small : sideWall ? DOOR_INDICATOR.sideWall : DOOR_INDICATOR.facing;
+      const styledPanel = art.style && DOOR_STYLES[art.style].panel;
+      const indicator = styledPanel ? styledPanel.indicator : sideWall ? DOOR_INDICATOR.sideWall : DOOR_INDICATOR.facing;
       const radius = DOOR_INDICATOR.radius + (DOOR_INDICATOR.darkRadius - DOOR_INDICATOR.radius) * darkness;
       const alpha = DOOR_INDICATOR.alpha + (DOOR_INDICATOR.darkAlpha - DOOR_INDICATOR.alpha) * darkness;
-      const x = art.panel.x + (art.panelFlip ? panel.w - indicator.x : indicator.x);
-      const y = art.panel.y + indicator.y;
+      const slide = styledPanel && styledPanel.integrated
+        ? passageDoorSlide(state.open, passageDoorFrame(door.side, false, art.big, art.style), art.style)
+        : { x: 0, y: 0 };
+      const x = art.panel.x + (art.panelFlip ? panel.w - indicator.x : indicator.x) + slide.x;
+      const y = art.panel.y + indicator.y + slide.y;
+      if (styledPanel && styledPanel.integrated && x < art.x) continue;
       const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);
       glow.addColorStop(0, state.unlocked ? `rgba(40, 255, 115, ${alpha})` : `rgba(255, 35, 65, ${alpha})`);
       glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
