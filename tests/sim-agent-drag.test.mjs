@@ -5,6 +5,7 @@ import { wait } from '../src/lib/sim/tasks.ts';
 import { startConversation } from '../src/lib/sim/conversation.ts';
 import { enterThroughDoor } from '../src/lib/sim/transport.ts';
 import { loadRoom } from '../src/lib/sim/roomLoader.ts';
+import { propImage } from '../src/lib/sim/roomAssets.ts';
 import { LIGHTS_OFF_SECONDS, Room } from '../src/lib/sim/room.ts';
 import { World } from '../src/lib/sim/world.ts';
 import { Prop } from '../src/lib/sim/prop.ts';
@@ -361,6 +362,22 @@ test('lights toggle on task start and other props are inspected without changing
   assert.equal(agent.activity, 'Inspect table');
   assert.equal(agent.bubble, '?');
   assert.equal(table.broken, false);
+});
+
+test('dropping staff on padded normal and big props places them at the visible bottom edge', async () => {
+  const { world, room, agent } = await setup();
+  for (const [type, x, y] of [['glass', 252, 120], ['big_bathtub', 204, 50]]) {
+    const image = await propImage(`src/sim_assets/props/${type}.png`);
+    const prop = new Prop({ type, asset: type, x, y, w: type === 'glass' ? 96 : 192, h: type === 'glass' ? 96 : 192, flip: false, artBounds: image.propBounds });
+    room.setProps([...room.props, prop]);
+    const bounds = prop.bounds;
+    const target = dropTarget(world, agent, { x: bounds.x + 1, y: bounds.y + 1 }, null, prop);
+    assert.equal(target.kind, 'prop');
+    assert.deepEqual(target.point, room.nearestWalkable({ x: bounds.x + bounds.w / 2, y: bounds.y + bounds.h + 4 }));
+    assert.equal(placeAgent(world, agent, target), true);
+    assert.deepEqual({ x: agent.x, y: agent.y }, target.point);
+    assert.ok(agent.y < prop.y + prop.h, `${type} interaction does not stand at the padded frame edge`);
+  }
 });
 
 function cellSetup(t, linked = true) {

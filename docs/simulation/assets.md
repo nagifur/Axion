@@ -41,7 +41,7 @@ Props loaded already broken also spark, but do not throw one-shot break debris.
 Paused updates do not repeat bursts. Long frames emit at most one spark burst per
 source rather than replaying a backlog.
 
-By default particles originate across the whole prop. An optional `area: { x, y, w, h }`
+By default particles originate across the visible artwork's bounding box. An optional `area: { x, y, w, h }`
 in `breakParticles` restricts the burst to a rectangle relative to its displayed
 artwork; it is mirrored automatically when the prop is flipped. Origins are sampled
 only from opaque pixels in the prop's current frame and state, so transparent padding
@@ -127,9 +127,17 @@ An off look does not enable automatic power switching: vending machines and othe
 props keep their power state when people enter or leave. Only types with
 `automaticPowerOff: true` follow room occupancy. Rows after the third never join
 the normal animation. An axis smaller than the cell size uses its full size; larger axes must
-be multiples of the cell size so cells are complete. These automatic frames include cell padding.
+be multiples of the cell size so cells are complete.
 Add metadata for custom layouts, artwork-sized crops, different timing, or animated
 off looks.
+
+For both automatic and explicitly cropped sheets, visible pixels across all used
+animation frames and state rows determine a single stable bounding box. The editor
+outlines that box and places it at the cursor; interactions and repairs approach its
+bottom edge. Flipping mirrors the box along with the artwork. Transparent padding
+remains part of the drawn frame, so existing `room.json` positions and frame-relative
+seats, blocked areas, and explicitly configured impact or particle areas do not move.
+An empty or missing expected frame uses the full frame for the placeholder.
 
 ## Carryable Items
 
@@ -142,7 +150,7 @@ Place loose items in a room's `room.json`:
 ]
 ```
 
-Coordinates are the artwork crop's top-left corner, like props. Items do not block
+Coordinates are the artwork frame's top-left corner, like props. Items do not block
 walking or provide seats. `ITEM_SPRITES` in [`sprites.ts`](../../src/lib/sim/sprites.ts)
 defines crops (the can uses a 6x10 crop inside its 96x96 image); unlisted images use
 the whole image as a single still frame. Item assets use `item:<type>` keys, so an

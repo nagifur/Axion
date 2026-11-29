@@ -1,7 +1,7 @@
 // Debug-only tool for placing props and items, then copying them into room.json.
 
 import { drawItemSprite, drawPropSprite, PropPicker, type Assets } from './render.ts';
-import { Prop, type PlacedProp } from './prop.ts';
+import { Prop, propBounds, type PlacedProp } from './prop.ts';
 import { Item, type PlacedItem } from './item.ts';
 import type { Door, Point, Room } from './room.ts';
 import type { Rect } from './navMap.ts';
@@ -261,10 +261,12 @@ export class PropEditor {
     const image = this.assets[asset];
     if (!image) throw new Error(`Missing prop asset "${asset}".`);
     const frame = propFrame(asset, image);
+    const features = propSheetFeatures(type, image);
+    const bounds = features.artBounds ?? { x: 0, y: 0, w: frame.w, h: frame.h };
     return {
       type, asset, flip: false, w: frame.w, h: frame.h,
-      x: Math.round(at.x - frame.w / 2), y: Math.round(at.y - frame.h),
-      ...propSheetFeatures(type, image),
+      x: Math.round(at.x - bounds.x - bounds.w / 2), y: Math.round(at.y - bounds.y - bounds.h),
+      ...features,
     };
   }
 
@@ -309,7 +311,8 @@ export class PropEditor {
     ctx.setLineDash([3 * line, 2 * line]);
     ctx.strokeStyle = COLORS.outline;
     for (const prop of [...room.props, ...room.items]) {
-      if (prop !== this.selected) ctx.strokeRect(prop.x + line / 2, prop.y + line / 2, prop.w - line, prop.h - line);
+      const bounds = prop instanceof Prop ? prop.bounds : prop;
+      if (prop !== this.selected) ctx.strokeRect(bounds.x + line / 2, bounds.y + line / 2, bounds.w - line, bounds.h - line);
     }
     let door: Outlined | null = null;
     for (const { door: passage, part, bounds } of this.doorParts()) {
@@ -321,7 +324,11 @@ export class PropEditor {
     }
     ctx.setLineDash([]);
 
-    if (this.selected) this.outline(ctx, this.selected, COLORS.selected, scale);
+    if (this.selected) {
+      const { type, x, y } = this.selected;
+      const bounds = this.selected instanceof Prop ? this.selected.bounds : this.selected;
+      this.outline(ctx, { ...bounds, type }, COLORS.selected, scale, `${type} ${x}, ${y}`);
+    }
     if (door) this.outline(ctx, door, COLORS.selected, scale, door.type);
 
     const ghost = this.placing && this.cursor ? this.ghost(this.placing, this.cursor) : null;
@@ -330,7 +337,8 @@ export class PropEditor {
       if (ghost.asset.startsWith('item:')) drawItemSprite(ctx, this.assets[ghost.asset], ghost);
       else drawPropSprite(ctx, this.assets[ghost.asset], ghost.asset, ghost.x, ghost.y, ghost.flip, time, undefined, this.assets['missing-texture']);
       ctx.globalAlpha = 1;
-      this.outline(ctx, ghost, COLORS.ghost, scale);
+      const bounds = ghost.asset.startsWith('item:') ? ghost : propBounds(ghost);
+      this.outline(ctx, { ...bounds, type: ghost.type }, COLORS.ghost, scale, `${ghost.type} ${ghost.x}, ${ghost.y}`);
     }
     ctx.restore();
   }

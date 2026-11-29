@@ -8,7 +8,7 @@ import sharp from 'sharp';
 import { NavMapError, parseNavMap } from './navMap.ts';
 import type { PlacedProp, RoomData } from './room.ts';
 import { itemFrame } from './sprites.ts';
-import { propCellSize, propFrame, type PropSheetImage } from './propSprites.ts';
+import { propFrame, type PropSheetImage } from './propSprites.ts';
 import { propSheetFeatures, propTypeOf } from './propTypes.ts';
 import { itemAssetType, type PlacedItem } from './item.ts';
 import type { DoorConfig } from './door.ts';
@@ -229,7 +229,7 @@ async function readRoom(id: string, assetsDir: string): Promise<LoadedRoom> {
     const baseKind = propTypeOf(type);
     let image = propImages.get(baseKind.asset);
     if (!image) {
-      image = await propImage(path.join(assetsDir, 'props', `${baseKind.asset}.png`), propCellSize(baseKind.asset));
+      image = await propImage(path.join(assetsDir, 'props', `${baseKind.asset}.png`));
       propImages.set(baseKind.asset, image);
     }
     const frame = propFrame(baseKind.asset, image);

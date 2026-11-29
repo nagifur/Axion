@@ -25,7 +25,7 @@ export interface PropType {
   automaticPowerOff?: boolean;
   /** Can break. Nobody sits on a broken prop. */
   breakable?: boolean;
-  /** Artwork-relative area that can be struck by a tripping agent; defaults to the whole frame. */
+  /** Frame-relative area that can be struck by a tripping agent; defaults to visible artwork. */
   impactArea?: Rect;
   /** Item type (src/sim_assets/items/) agents can get from it while it is working and on. */
   dispenses?: string;
@@ -36,7 +36,7 @@ export interface PropType {
 export interface BreakParticles {
   /** One or more names in PARTICLE_SETS (particles.ts); each set emits its own burst. */
   set: string | readonly string[];
-  /** Part of the artwork the particles come from, relative to the prop. Defaults to the whole prop. */
+  /** Frame-relative particle area. Defaults to the visible artwork. */
   area?: Rect;
 }
 
@@ -101,10 +101,11 @@ export function propTypeOf(type: string, image?: PropSheetImage): PropType {
 }
 
 /** Sheet-derived details that placed props need after the image is no longer available. */
-export function propSheetFeatures(type: string, image: PropSheetImage): { switchable?: boolean; brokenLook?: boolean } {
+export function propSheetFeatures(type: string, image: PropSheetImage): { switchable?: boolean; brokenLook?: boolean; artBounds?: Rect } {
   const kind = propTypeOf(type);
   return {
     ...(hasPropLook(kind.asset, 'off', image) && !kind.switchable ? { switchable: true } : {}),
     ...(hasPropLook(kind.asset, 'broken', image) && !hasPropLook(kind.asset, 'broken') ? { brokenLook: true } : {}),
+    ...(image.propBounds ? { artBounds: image.propBounds } : {}),
   };
 }

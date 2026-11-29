@@ -19,6 +19,8 @@ export interface PropSheetImage {
   height: number;
   /** Populated cells, indexed by row then column. Required for automatic multi-cell sheets. */
   propCells?: readonly (readonly boolean[])[];
+  /** Visible artwork across all frames, relative to the displayed frame. */
+  propBounds?: Rect;
 }
 
 export const PROP_FRAME_SECONDS = 0.6;
@@ -157,6 +159,36 @@ export function propFrame(asset: string, image: PropSheetImage, time = 0, look?:
   const sprite = PROP_SPRITES[asset];
   const seconds = (sprite && propAnimation(sprite, look).frameSeconds) ?? PROP_FRAME_SECONDS;
   return frames[Math.floor(time / seconds) % frames.length];
+}
+
+/** Bounds shared by every displayed frame, so animation and state changes cannot move the prop. */
+export function propArtworkBounds(asset: string, image: PropSheetImage, rgba: ArrayLike<number>): Rect {
+  if (rgba.length !== image.width * image.height * 4) {
+    throw new Error(`Prop sprite "${asset}": pixel data must match the image size.`);
+  }
+  const normal = propFrames(asset, image);
+  const frames = [...normal];
+  for (const look of ['off', 'broken'] as const) {
+    if (hasPropLook(asset, look, image)) frames.push(...propFrames(asset, image, look));
+  }
+  const { w, h } = normal[0];
+  let left = w, top = h, right = -1, bottom = -1;
+  for (const frame of frames) {
+    let visible = false;
+    for (let y = 0; y < h && frame.y + y < image.height; y++) {
+      for (let x = 0; x < w && frame.x + x < image.width; x++) {
+        if (!rgba[((frame.y + y) * image.width + frame.x + x) * 4 + 3]) continue;
+        visible = true;
+        left = Math.min(left, x);
+        top = Math.min(top, y);
+        right = Math.max(right, x);
+        bottom = Math.max(bottom, y);
+      }
+    }
+    // Missing frames display a full-frame placeholder.
+    if (!visible) return { x: 0, y: 0, w, h };
+  }
+  return { x: left, y: top, w: right - left + 1, h: bottom - top + 1 };
 }
 
 // The elevator is found from the nav map; its sprites are drawn to fit the opening.

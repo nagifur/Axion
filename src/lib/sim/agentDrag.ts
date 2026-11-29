@@ -166,7 +166,8 @@ export function placeActor(world: World, agent: CameraActor, target: DropTarget)
     let checkedShock = false;
     const task = wait(3, target.label);
     agent.facing = 'back';
-    agent.face({ x: target.prop.x + target.prop.w / 2, y: target.prop.y });
+    const bounds = target.prop.bounds;
+    agent.face({ x: bounds.x + bounds.w / 2, y: bounds.y });
     agent.setPlan(world, [{
       ...task,
       start() {

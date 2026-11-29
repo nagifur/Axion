@@ -4,7 +4,7 @@ import sharp from 'sharp';
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { PROP_SHEET_OPTIONS, PROP_SPRITES, PROP_TYPES, hasPropLook, needsPropCellOccupancy, propCellOccupancy, propCellSize, propFrame, propFrames, propTypeOf } from '../src/lib/sim/sprites.ts';
+import { PROP_SHEET_OPTIONS, PROP_SPRITES, PROP_TYPES, hasPropLook, needsPropCellOccupancy, propArtworkBounds, propCellOccupancy, propCellSize, propFrame, propFrames, propTypeOf } from '../src/lib/sim/sprites.ts';
 import { loadRoom, propPreview } from '../src/lib/sim/roomLoader.ts';
 import { propImage } from '../src/lib/sim/roomAssets.ts';
 import { drawPropSprite, loadAssets, PropPicker, Renderer } from '../src/lib/sim/render.ts';
@@ -158,6 +158,23 @@ test('automatic sheets report incomplete cells instead of clipping artwork', () 
   assert.throws(() => propCellOccupancy({ width: 2, height: 2 }, new Uint8Array(15)), /RGBA data matching the image size/);
 });
 
+test('artwork bounds include every used frame and state, but not unused rows', () => {
+  const image = sheet([[true, true], [true, false], [true, false], [true, false]]);
+  const rgba = new Uint8Array(image.width * image.height * 4);
+  for (const [x, y] of [[10, 15], [141, 25], [30, 136], [5, 227], [95, 368]]) {
+    rgba[(y * image.width + x) * 4 + 3] = 255;
+  }
+  assert.deepEqual(propArtworkBounds('decoration', image, rgba), { x: 5, y: 15, w: 41, h: 26 });
+
+  const single = { width: 96, height: 96 };
+  const pixels = new Uint8Array(96 * 96 * 4);
+  pixels[(20 * 96 + 12) * 4 + 3] = 255;
+  pixels[(50 * 96 + 42) * 4 + 3] = 1;
+  assert.deepEqual(propArtworkBounds('single', single, pixels), { x: 12, y: 20, w: 31, h: 31 });
+  assert.deepEqual(propArtworkBounds('single', single, new Uint8Array(pixels.length)), { x: 0, y: 0, w: 96, h: 96 });
+  assert.throws(() => propArtworkBounds('single', single, pixels.subarray(1)), /pixel data must match/);
+});
+
 test('configured big props use 192px cells with independent animation and state rows', async (t) => {
   const asset = 'fixture_big';
   const type = 'fixture_big_alias';
@@ -195,8 +212,9 @@ test('configured big props use 192px cells with independent animation and state 
     writeFile(path.join(roomDir, 'room.json'), JSON.stringify(json)),
     sharp(rgba, { raw: { width, height, channels: 4 } }).png().toFile(file),
   ]);
-  const image = await propImage(file, propCellSize(asset));
+  const image = await propImage(file);
   assert.deepEqual(image.propCells, [[true, true], [false, true], [true, true]]);
+  assert.deepEqual(image.propBounds, { x: 10, y: 8, w: 9, h: 4 });
   assert.deepEqual(propFrames(asset, image), [
     { x: 0, y: 0, w: 192, h: 192 }, { x: 192, y: 0, w: 192, h: 192 },
   ]);
@@ -208,6 +226,14 @@ test('configured big props use 192px cells with independent animation and state 
   const room = new Room(await loadRoom('test-room', assetsDir));
   const prop = room.props[0];
   assert.deepEqual([prop.asset, prop.w, prop.h, prop.switchable, prop.breakable, prop.look], [asset, 192, 192, true, true, 'off']);
+  assert.deepEqual(prop.bounds, { x: 110, y: 58, w: 9, h: 4 });
+  assert.deepEqual(prop.standPoint({ nearestWalkable: (point) => point }), { x: 114.5, y: 66 });
+  assert.deepEqual(prop.impactBounds, prop.bounds);
+  assert.deepEqual(new Prop(prop.toData()).bounds, prop.bounds);
+  prop.flip = true;
+  assert.deepEqual(prop.bounds, { x: 273, y: 58, w: 9, h: 4 });
+  assert.deepEqual(prop.standPoint({ nearestWalkable: (point) => point }), { x: 277.5, y: 66 });
+  prop.flip = false;
   const preview = await propPreview(asset, assetsDir);
   const previewSize = await sharp(Buffer.from(preview.split(',')[1], 'base64')).metadata();
   assert.deepEqual([previewSize.width, previewSize.height], [192, 192]);
@@ -215,10 +241,18 @@ test('configured big props use 192px cells with independent animation and state 
   const editor = new PropEditor({ [asset]: image }, room, () => {});
   editor.add(type);
   editor.pointerDown({ x: 250, y: 250 });
-  assert.deepEqual([editor.selected.w, editor.selected.h, editor.selected.x, editor.selected.y], [192, 192, 154, 58]);
+  assert.deepEqual([editor.selected.w, editor.selected.h, editor.selected.x, editor.selected.y], [192, 192, 236, 238]);
+  assert.deepEqual(editor.selected.bounds, { x: 246, y: 246, w: 9, h: 4 });
+  const outlines = [];
+  editor.draw({
+    save() {}, restore() {}, setLineDash() {}, fillRect() {}, fillText() {},
+    measureText() { return { width: 0 }; },
+    strokeRect(...rect) { outlines.push(rect); },
+  }, 1);
+  assert.ok(outlines.some((rect) => rect.join(',') === '245,245,11,6'), 'selection outlines the artwork, not the sheet cell');
   editor.toggleBroken();
   assert.equal(editor.selected.look, 'broken');
-  assert.deepEqual(JSON.parse(`{${editor.snippet()}}`).props[1], { type, x: 154, y: 58, broken: true });
+  assert.deepEqual(JSON.parse(`{${editor.snippet()}}`).props[1], { type, x: 236, y: 238, broken: true });
   const calls = [];
   drawPropSprite({ drawImage(...args) { calls.push(args); } }, image, asset, 100, 50, false, 0.6, editor.selected.look);
   assert.deepEqual(calls, [[image, 192, 384, 192, 192, 100, 50, 192, 192]]);
@@ -249,18 +283,30 @@ test('configured big props use 192px cells with independent animation and state 
   });
   const browserAssets = await loadAssets({ [asset]: '/fixture.png' });
   assert.deepEqual(browserAssets[asset].propCells, image.propCells);
+  assert.deepEqual(browserAssets[asset].propBounds, image.propBounds);
   assert.deepEqual(propFrame(asset, browserAssets[asset], 0.6, 'broken'), { x: 192, y: 384, w: 192, h: 192 });
+  const picker = new PropPicker(browserAssets);
+  assert.equal(picker.at(room, { x: 100, y: 50 }), null, 'transparent frame padding is not a target');
+  assert.equal(picker.at(room, { x: 110, y: 58 }), prop);
+  editor.reset();
+  assert.deepEqual(room.props[0].bounds, prop.bounds, 'reset preserves artwork bounds');
 });
 
 test('big bathtub and fake window use the complete supplied artwork', async () => {
-  for (const asset of ['big_bathtub', 'big_fake_window']) {
-    const image = await propImage(`src/sim_assets/props/${asset}.png`, propCellSize(asset));
+  for (const [asset, bounds] of [
+    ['big_bathtub', { x: 47, y: 62, w: 99, h: 74 }],
+    ['big_fake_window', { x: 41, y: 69, w: 110, h: 53 }],
+  ]) {
+    const image = await propImage(`src/sim_assets/props/${asset}.png`);
     assert.deepEqual(image.propCells, [[true], [false], [true]]);
+    assert.deepEqual(image.propBounds, bounds);
     assert.deepEqual(propFrame(asset, image), { x: 0, y: 0, w: 192, h: 192 });
     assert.deepEqual(propFrame(asset, image, 0, 'broken'), { x: 0, y: 384, w: 192, h: 192 });
     assert.equal(!!propTypeOf(asset, image).switchable, false);
     assert.equal(propTypeOf(asset, image).breakable, true);
   }
+  const normal = await propImage('src/sim_assets/props/glass.png');
+  assert.deepEqual(normal.propBounds, { x: 3, y: 30, w: 91, h: 37 });
 });
 
 test('automatic sheets use one frame for room loading, palette previews, placement, and drawing', async (t) => {

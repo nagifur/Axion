@@ -49,8 +49,11 @@ function repair(target: RepairTarget): Task {
       if (!started) {
         started = true;
         agent.facing = 'back';
-        const point = target.kind === 'prop'
-          ? { x: target.prop.x + target.prop.w / 2, y: target.prop.y } : target.door.outside;
+        let point: Point;
+        if (target.kind === 'prop') {
+          const bounds = target.prop.bounds;
+          point = { x: bounds.x + bounds.w / 2, y: bounds.y };
+        } else point = target.door.outside;
         agent.face(point);
         world.log(`${agent.character.name} started repairing the ${targetName(target)} in the ${target.room.name}.`, 'muted');
       }

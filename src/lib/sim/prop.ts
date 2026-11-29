@@ -40,12 +40,25 @@ export interface PlacedProp {
   w: number;
   h: number;
   flip: boolean;
+  /** Visible artwork relative to the unflipped frame. Not written to room.json. */
+  artBounds?: Rect;
   /** Asset-derived power switch for sheets with an off row. Not written to room.json. */
   switchable?: boolean;
   /** Asset-derived broken artwork, including for types without their own entry. */
   brokenLook?: boolean;
   /** Starting state, only where it differs from DEFAULT_PROP_STATE. */
   start?: Partial<PropState>;
+}
+
+/** Visible bounds in room coordinates, with frame padding and mirroring accounted for. */
+export function propBounds(prop: PlacedProp): Rect {
+  const area = prop.artBounds ?? { x: 0, y: 0, w: prop.w, h: prop.h };
+  return {
+    x: prop.x + (prop.flip ? prop.w - area.x - area.w : area.x),
+    y: prop.y + area.y,
+    w: area.w,
+    h: area.h,
+  };
 }
 
 export class Prop implements PlacedProp {
@@ -55,6 +68,7 @@ export class Prop implements PlacedProp {
   y: number;
   readonly w: number;
   readonly h: number;
+  readonly artBounds?: Rect;
   flip: boolean;
   start?: Partial<PropState>;
   on: boolean;
@@ -76,6 +90,7 @@ export class Prop implements PlacedProp {
     this.y = data.y;
     this.w = data.w;
     this.h = data.h;
+    if (data.artBounds) this.artBounds = { ...data.artBounds };
     this.flip = data.flip;
     this.sheetSwitchable = data.switchable === true && !propTypeOf(data.type).switchable;
     if (data.brokenLook === true) this.brokenLook = true;
@@ -182,28 +197,34 @@ export class Prop implements PlacedProp {
     return { x: this.x + x, y: this.y + area.y, w: area.w, h: area.h };
   }
 
+  get bounds(): Rect {
+    return propBounds(this);
+  }
+
   /** Area a tripping agent can hit, in room coordinates. */
   get impactBounds(): Rect {
-    return this.placeArea(this.kind.impactArea ?? { x: 0, y: 0, w: this.w, h: this.h });
+    return this.kind.impactArea ? this.placeArea(this.kind.impactArea) : this.bounds;
   }
 
   /** Particle sets thrown when it breaks, and the room area they come from (null if none). */
   get breakParticles(): { set: string | readonly string[]; area: Rect; depth: number } | null {
     const debris = this.kind.breakParticles;
     if (!debris) return null;
-    const area = debris.area ?? { x: 0, y: 0, w: this.w, h: this.h };
-    return { set: debris.set, area: this.placeArea(area), depth: this.y + this.h };
+    const area = debris.area ? this.placeArea(debris.area) : this.bounds;
+    return { set: debris.set, area, depth: this.y + this.h };
   }
 
   /** Broken electrical equipment sparks from its particle area, or its whole artwork by default. */
   get sparkArea(): Rect | null {
     if (!this.electric || !this.powered || !this.broken) return null;
-    return this.placeArea(this.kind.breakParticles?.area ?? { x: 0, y: 0, w: this.w, h: this.h });
+    const area = this.kind.breakParticles?.area;
+    return area ? this.placeArea(area) : this.bounds;
   }
 
   /** Where someone stands to use the prop from the front. */
   standPoint(room: Room): Point {
-    return room.nearestWalkable({ x: this.x + this.w / 2, y: this.y + this.h + 4 });
+    const bounds = this.bounds;
+    return room.nearestWalkable({ x: bounds.x + bounds.w / 2, y: bounds.y + bounds.h + 4 });
   }
 
   /** Returns whether anything changed. */
@@ -258,6 +279,7 @@ export class Prop implements PlacedProp {
     const { type, asset, x, y, w, h, flip } = this;
     return {
       type, asset, x, y, w, h, flip,
+      ...(this.artBounds ? { artBounds: { ...this.artBounds } } : {}),
       ...(this.sheetSwitchable ? { switchable: true } : {}),
       ...(this.brokenLook ? { brokenLook: true } : {}),
       ...(this.start ? { start: { ...this.start } } : {}),

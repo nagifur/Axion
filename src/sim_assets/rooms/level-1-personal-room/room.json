@@ -3,7 +3,11 @@
   "level": 1,
   "camera": "Room template",
   "cameraGroup": "Personal Rooms",
-  "props": [],
+  "props": [
+  { "type": "light", "x": 179, "y": 21 },
+  { "type": "big_bathtub", "x": -41, "y": 94 },
+  { "type": "big_fake_window", "x": 201, "y": -52 }
+],
   "items": [],
   "instances": [
     { "id": "level-1-personal-room-01", "name": "Room 01", "camera": "CAM 1-11", "exits": { "south": { "room": "level-1-dorms", "door": "east-1" } } },

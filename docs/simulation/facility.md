@@ -408,8 +408,10 @@ type in [`propTypes.ts`](../../src/lib/sim/propTypes.ts) brings its own seats an
 }
 ```
 
-Prop `x`/`y` is the cropped artwork's top-left corner in room pixels, not the padded
-sheet cell's corner. Everything painted in
+Prop `x`/`y` is the displayed frame's top-left corner in room pixels. Explicitly
+cropped sprites use their configured crop; automatic sheets include cell padding.
+The editor and interactions use the visible artwork's tighter bounds without
+changing those coordinates. Everything painted in
 `room.png` is drawn behind characters. Use a prop for depth-sorted objects
 (a railing or pillar that people can walk in front of and behind), or a foreground
 layer for artwork that always covers occupants.

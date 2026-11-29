@@ -1,5 +1,5 @@
 import type { Point, Room } from './room.ts';
-import type { Prop } from './prop.ts';
+import { Prop } from './prop.ts';
 import { Item, type PlacedItem } from './item.ts';
 import type { Particle, ParticleEmissionSampler } from './particles.ts';
 import type { Rect } from './navMap.ts';
@@ -86,9 +86,12 @@ export class PropPicker {
   }
 
   private pick<T extends Prop | Item>(objects: readonly T[], point: Point, time: number): T | null {
+    const bounds = (object: Prop | Item) => object instanceof Prop ? object.bounds : object;
     const front = [...objects].reverse().sort((a, b) => b.y + b.h - (a.y + a.h));
-    const inBox = front.filter((prop) =>
-      point.x >= prop.x && point.x < prop.x + prop.w && point.y >= prop.y && point.y < prop.y + prop.h);
+    const inBox = front.filter((prop) => {
+      const box = bounds(prop);
+      return point.x >= box.x && point.x < box.x + box.w && point.y >= box.y && point.y < box.y + box.h;
+    });
     const solid = inBox.find((prop) => {
       const image = requireAsset(this.assets, prop.asset);
       const visual = prop instanceof Item
