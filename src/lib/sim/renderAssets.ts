@@ -2,17 +2,18 @@ import { isPassageDoorAsset } from './door.ts';
 import type { Rect } from './navMap.ts';
 import { hasPropLook, itemFrame, needsPropCellOccupancy, propCellOccupancy, propFrame, propFrames, type PropLook, type PropSheetImage } from './sprites.ts';
 
-/** Images by name: room, actor and prop sheets, "item:<type>", "particle:<file>" and "remains:<look>". */
+/** Images by name: room, foreground, actor and prop sheets, "item:<type>", "particle:<file>" and "remains:<look>". */
 export type Assets = Record<string, HTMLImageElement>;
 export type Canvas = HTMLCanvasElement;
 export type SizedImage = CanvasImageSource & { width: number; height: number };
 
-type AssetKind = 'room' | 'actor' | 'item' | 'particle' | 'remains' | 'prop' | 'missing-texture';
+type AssetKind = 'room' | 'foreground' | 'actor' | 'item' | 'particle' | 'remains' | 'prop' | 'missing-texture';
 
 function assetKind(name: string): AssetKind {
   if (name === 'missing-texture') return 'missing-texture';
   if (name === 'character' || name === 'creature' || name === 'security') return 'actor';
   if (name.startsWith('room:')) return 'room';
+  if (name.startsWith('foreground:')) return 'foreground';
   if (name.startsWith('item:')) return 'item';
   if (name.startsWith('particle:')) return 'particle';
   if (name.startsWith('remains:')) return 'remains';
@@ -94,9 +95,15 @@ export function visualPropFrame(asset: string, image: SizedImage & PropSheetImag
   return { image, frame };
 }
 
+export interface AlphaMask {
+  alpha: Uint8Array;
+  w: number;
+  h: number;
+}
+
 /** Opacity of each pixel in sprite frames, cached per asset frame. */
 export class FrameAlphaMasks {
-  private readonly masks = new Map<string, { alpha: Uint8Array; w: number; h: number }>();
+  private readonly masks = new Map<string, AlphaMask>();
 
   get(asset: string, image: CanvasImageSource, frame: Rect) {
     const key = `${asset}:${frame.x}:${frame.y}:${frame.w}:${frame.h}`;

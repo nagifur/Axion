@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import sharp from 'sharp';
@@ -17,6 +19,29 @@ import { PROP_TYPES } from '../src/lib/sim/sprites.ts';
 
 const color = (kind) => [...NAV_COLORS.find((entry) => entry.kind === kind).rgb, 255];
 const CLEAR = [0, 0, 0, 0];
+
+test('room foregrounds are discovered automatically and must match the room canvas', async (t) => {
+  const assets = await mkdtemp(path.join(tmpdir(), 'axion-foregrounds-'));
+  t.after(() => rm(assets, { recursive: true, force: true }));
+  const folder = path.join(assets, 'rooms', 'test');
+  await mkdir(folder, { recursive: true });
+  await writeFile(path.join(folder, 'room.json'), JSON.stringify({ name: 'Test', level: 1, camera: 'CAM TEST', props: [] }));
+  const png = (file, width, height, background) =>
+    sharp({ create: { width, height, channels: 4, background } }).png().toFile(path.join(folder, file));
+  await png('room.png', 32, 16, '#000000');
+  await png('nav_map.png', 32, 16, '#00ff00');
+  assert.equal((await loadRoom('test', assets)).foregrounds, undefined, 'layers are optional');
+  await png('fg_wall.png', 32, 16, '#ffffff');
+  await png('fg_ceiling.png', 32, 16, '#ffffff');
+  await png('prototype.png', 5, 5, '#ffffff');
+  const data = await loadRoom('test', assets);
+  assert.deepEqual(data.foregrounds, ['fg_ceiling.png', 'fg_wall.png']);
+  assert.deepEqual(new Room(data).foregrounds, data.foregrounds);
+  await png('fg_wall.png', 31, 16, '#ffffff');
+  await assert.rejects(loadRoom('test', assets), /fg_wall\.png is 31×16 but room\.png is 32×16/);
+  const dorms = await loadRoom('level-1-dorms');
+  assert.ok(dorms.foregrounds.includes('fg_ceiling.png'), 'the supplied ceiling is registered');
+});
 
 // Builds RGBA pixels from rows of characters: g = floor, d = door, e = elevator, . = transparent.
 function paint(rows, extra = {}) {

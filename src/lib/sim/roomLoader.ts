@@ -1,6 +1,6 @@
 // Build-time only: reads room folders from src/sim_assets/rooms/<id>/ and checks them.
 // A room folder holds room.png (the art), nav_map.png (where feet can go) and room.json
-// (name, props, and which room each door leads to).
+// (name, props, and which room each door leads to). Optional fg_*.png layers cover occupants.
 
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -189,6 +189,17 @@ async function readRoom(id: string, assetsDir: string): Promise<LoadedRoom> {
   }
 
   const room = await imageSize(path.join(folder, 'room.png'));
+  const foregrounds = (await readdir(folder, { withFileTypes: true }))
+    .filter((entry) => entry.isFile() && /^fg_.+\.png$/.test(entry.name))
+    .map((entry) => entry.name).sort();
+  for (const file of foregrounds) {
+    const size = await imageSize(path.join(folder, file));
+    if (size.width !== room.width || size.height !== room.height) {
+      throw new NavMapError(
+        `${label}/${file} is ${size.width}×${size.height} but room.png is ${room.width}×${room.height}. They must match pixel for pixel.`,
+      );
+    }
+  }
   const { data, info } = await sharp(path.join(folder, 'nav_map.png')).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   if (info.width !== room.width || info.height !== room.height) {
     throw new NavMapError(
@@ -269,6 +280,7 @@ async function readRoom(id: string, assetsDir: string): Promise<LoadedRoom> {
     data: {
       id, name: json.name, level: json.level, camera: json.camera, width: room.width, height: room.height,
       nav, props, items, links: {}, doors: readDoors(json.doors, id, nav), elevator: readElevator(json.elevators, id, nav),
+      ...(foregrounds.length ? { foregrounds } : {}),
       ...(typeof json.cameraGroup === 'string' ? { cameraGroup: json.cameraGroup } : {}),
       ...(json.containmentCell ? { containmentCell: true } : {}),
       ...(json.restroom ? { restroom: true } : {}),

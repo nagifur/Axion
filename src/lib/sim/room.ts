@@ -37,6 +37,8 @@ export interface RoomData {
   camera: string;
   width: number;
   height: number;
+  /** Room-sized foreground PNG filenames, drawn above the occupants. */
+  foregrounds?: string[];
   nav: NavMapData;
   props: PlacedProp[];
   items?: PlacedItem[];
@@ -130,6 +132,7 @@ export class Room {
   readonly camera: string;
   readonly width: number;
   readonly height: number;
+  readonly foregrounds: readonly string[];
   props: Prop[] = [];
   items: Item[] = [];
   /** Piles that predators left on the floor; see remains.ts. */
@@ -156,6 +159,7 @@ export class Room {
     this.camera = data.camera;
     this.width = data.width;
     this.height = data.height;
+    this.foregrounds = data.foregrounds ?? [];
     this.floor = data.nav.floor;
     this.floorAreas = data.nav.floorAreas;
     this.setProps(data.props);

@@ -7,6 +7,120 @@ import { Prop } from '../src/lib/sim/prop.ts';
 import { Remains } from '../src/lib/sim/remains.ts';
 import { VORE_TYPES } from '../src/lib/sim/vore.ts';
 
+test('foreground images load as room artwork, not 96px prop sheets', async (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'Image');
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'Image', original); else delete globalThis.Image;
+  });
+  Object.defineProperty(globalThis, 'Image', {
+    configurable: true,
+    value: class {
+      width = 1070;
+      height = 795;
+      set src(_url) { this.onload(); }
+    },
+  });
+  const assets = await loadAssets({ 'foreground:dorms:fg_ceiling.png': '/ceiling.png' });
+  assert.equal(assets['foreground:dorms:fg_ceiling.png'].width, 1070);
+});
+
+test('foreground layers reveal only painted pixels on hover or over selected and followed sprites', (t) => {
+  for (const name of ['document', 'window']) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name);
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, name, original); else delete globalThis[name];
+    });
+  }
+  const reads = [];
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { devicePixelRatio: 1 } });
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {
+      createElement() {
+        const draws = [];
+        const stack = [];
+        const ctx = {
+          globalAlpha: 1,
+          setTransform() {}, fillRect() {}, putImageData() {}, translate() {}, scale() {},
+          drawImage(image, ...args) { this.source = image; draws.push({ image, alpha: this.globalAlpha, args }); },
+          getImageData(_x, _y, width, height) {
+            if (this.source.pixels) reads.push(this.source);
+            return { data: this.source.pixels ?? new Uint8ClampedArray(width * height * 4).fill(255) };
+          },
+          save() { stack.push(this.globalAlpha); },
+          restore() { this.globalAlpha = stack.pop(); },
+        };
+        return { width: 200, height: 160, draws, getContext() { return ctx; } };
+      },
+    },
+  });
+  const layer = (x) => {
+    const pixels = new Uint8ClampedArray(200 * 160 * 4);
+    pixels[(80 * 200 + x) * 4 + 3] = 255;
+    return { width: 200, height: 160, pixels };
+  };
+  const left = layer(85);
+  const right = layer(150);
+  const backdrop = {};
+  const room = {
+    id: 'dorm-01', templateId: 'dorm-template', width: 200, height: 160, props: [], doors: [],
+    foregrounds: ['fg_ceiling.png', 'fg_wall.png'],
+  };
+  const canvas = document.createElement('canvas');
+  const renderer = new Renderer(canvas, {
+    character: { width: 576, height: 1152 },
+    'room:dorm-template': backdrop, 'room:other': {},
+    'foreground:dorm-template:fg_ceiling.png': left, 'foreground:dorm-template:fg_wall.png': right,
+  }, room);
+  const agent = new Agent({ scale: 0.5, behavior: { speed: 1, ghost: false } }, room, { x: 100, y: 120 });
+  agent.facing = 'right';
+  const sheet = renderer.sheet(0.5);
+  sheet.alpha.fill(0);
+  const frame = sheet.frames[agent.frame.name];
+  sheet.alpha[((frame.y + 8) * sheet.width + frame.x + 9) * 4 + 3] = 255;
+  const world = {
+    time: 0, actorsIn: (viewed) => viewed === agent.room && !agent.removed ? [agent] : [],
+    elevatorFor() {}, particles: { in: () => [] },
+  };
+  const draw = (reveal = {}) => {
+    canvas.draws.length = 0;
+    renderer.draw(world, new Map(), reveal);
+    assert.equal(canvas.getContext().globalAlpha, 1, 'opacity does not leak into subsequent drawing');
+    return canvas.draws.filter(({ image }) => image === left || image === right).map(({ alpha }) => alpha);
+  };
+  assert.deepEqual(draw(), [1, 1], 'layers are opaque by default');
+  assert.equal(canvas.draws[0].image, backdrop);
+  assert.equal(canvas.draws[1].image, sheet.normal);
+  assert.deepEqual(canvas.draws.slice(2).map(({ image }) => image), [left, right], 'foreground covers occupants in filename order');
+  assert.equal(renderer.hitTest(world, 85, 80), agent, 'an obscured agent remains clickable');
+  assert.deepEqual(draw({ pointer: { x: 85.8, y: 80.9 } }), [0.2, 1]);
+  for (const pointer of [null, { x: 10, y: 10 }, { x: -1, y: 80 }, { x: 200, y: 80 }]) {
+    assert.deepEqual(draw({ pointer }), [1, 1], 'leaving painted pixels restores opacity');
+  }
+  assert.deepEqual(draw({ selected: agent }), [0.2, 1]);
+  assert.deepEqual(draw({ followed: agent }), [0.2, 1], 'following reveals without a selection or pointer');
+  agent.x = 165;
+  assert.deepEqual(draw({ followed: agent }), [1, 0.2], 'following updates as the sprite moves behind another layer');
+  agent.x = 185;
+  assert.deepEqual(draw({ selected: agent }), [1, 1], 'transparent sprite padding does not reveal a layer');
+  agent.x = 100;
+  agent.facing = 'left';
+  assert.deepEqual(draw({ selected: agent }), [1, 1], 'flipped sprites use their mirrored painted pixels');
+  agent.x = 71;
+  assert.deepEqual(draw({ selected: agent }), [0.2, 1]);
+  for (const [property, value] of [['held', true], ['alpha', 0.1], ['removed', true]]) {
+    const before = agent[property];
+    agent[property] = value;
+    assert.deepEqual(draw({ selected: agent }), [1, 1], 'absent or invisible agents do not reveal');
+    agent[property] = before;
+  }
+  renderer.setRoom({ id: 'other', width: 200, height: 160, props: [], doors: [] });
+  assert.deepEqual(draw({ selected: agent }), [], 'a camera without foregrounds is unaffected');
+  renderer.setRoom(room);
+  assert.deepEqual(draw({ followed: agent }), [0.2, 1], 'returning to a template instance restores its layers');
+  assert.deepEqual(reads, [left, right], 'alpha masks are read once and cached across frames and cameras');
+});
+
 test('a room instance draws its shared template image', (t) => {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'document');
   t.after(() => {

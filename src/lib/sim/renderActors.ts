@@ -4,7 +4,7 @@ import type { Remains } from './remains.ts';
 import type { CameraActor, World } from './world.ts';
 import type { Rect } from './navMap.ts';
 import { CHARACTER_FRAMES, TRIP_CYCLE, TRIP_HEAD_OFFSET, frameWithIdleFallback, itemHandAnchor, type Frame, type FrameName } from './sprites.ts';
-import { context, fitCanvas, frameHasPixels, FrameAlphaMasks, makeCanvas, placeholderFrame, recolor, requireAsset, type Assets, type Canvas, type SizedImage } from './renderAssets.ts';
+import { context, fitCanvas, frameHasPixels, FrameAlphaMasks, makeCanvas, placeholderFrame, recolor, requireAsset, type AlphaMask, type Assets, type Canvas, type SizedImage } from './renderAssets.ts';
 import { drawItemSprite, drawSpriteFrame } from './renderSprites.ts';
 
 interface ScaledSheet {
@@ -132,6 +132,22 @@ export abstract class ActorRenderer {
     if (agent.held || agent.room !== this.room || agent.alpha < 0.3) return false;
     if (agent instanceof Creature && !agent.onCamera) return false;
     return agent.layer === 'room' || (world.elevatorFor(this.room)?.open ?? 0) > 0.4;
+  }
+
+  /** Tests painted sprite pixels against a room-sized foreground, not its transparent padding. */
+  protected overlapsForeground(actor: CameraActor, world: World, mask: AlphaMask): boolean {
+    if (!this.isVisible(actor, world)) return false;
+    const agent = this.carrier(actor);
+    if (!world.actorsIn(this.room).includes(agent)) return false;
+    const { sheet, frame, flip, x, y } = this.placement(agent);
+    for (let py = Math.max(0, y); py < Math.min(mask.h, y + frame.h); py++) {
+      for (let px = Math.max(0, x); px < Math.min(mask.w, x + frame.w); px++) {
+        if (!mask.alpha[py * mask.w + px]) continue;
+        const lx = flip ? frame.w - 1 - (px - x) : px - x;
+        if (sheet.alpha[((frame.y + py - y) * sheet.width + frame.x + lx) * 4 + 3]) return true;
+      }
+    }
+    return false;
   }
 
   /** Pixel-accurate picking, with a small tolerance so thin limbs are still easy to click. */

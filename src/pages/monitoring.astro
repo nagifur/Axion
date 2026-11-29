@@ -27,6 +27,7 @@ const profileImages = import.meta.glob<ImageModule>(
   { eager: true },
 );
 const roomImages = import.meta.glob<ImageModule>('../sim_assets/rooms/*/room.png', { eager: true });
+const foregroundImages = import.meta.glob<ImageModule>('../sim_assets/rooms/*/fg_*.png', { eager: true });
 const propImages = import.meta.glob<ImageModule>('../sim_assets/props/*.png', { eager: true });
 const itemImages = import.meta.glob<ImageModule>('../sim_assets/items/*.png', { eager: true });
 const particleImages = import.meta.glob<ImageModule>('../sim_assets/particles/*.png', { eager: true });
@@ -41,6 +42,14 @@ const roomAssets = Object.fromEntries([...new Set(rooms.map((room) => room.templ
   const image = roomImages[`../sim_assets/rooms/${id}/room.png`]?.default;
   if (!image) throw new Error(`Missing src/sim_assets/rooms/${id}/room.png`);
   return [`room:${id}`, image.src];
+}));
+const foregroundAssets = Object.fromEntries(rooms.flatMap((room) => {
+  const id = room.templateId ?? room.id;
+  return (room.foregrounds ?? []).map((file) => {
+    const image = foregroundImages[`../sim_assets/rooms/${id}/${file}`]?.default;
+    if (!image) throw new Error(`Missing src/sim_assets/rooms/${id}/${file}`);
+    return [`foreground:${id}:${file}`, image.src];
+  });
 }));
 
 // Camera buttons are laid out like a floor plan per level: west/east are columns, north is up.
@@ -122,6 +131,7 @@ const config: MonitorConfig = {
   initialRoom: initialRoom.id,
   assets: {
     ...roomAssets,
+    ...foregroundAssets,
     character: characterSheet.src,
     security: securitySheet.src,
     creature: creatureSheet.src,

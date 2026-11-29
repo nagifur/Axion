@@ -257,6 +257,7 @@ rooms/level-1-offices/
 |-- room.png        # The room art. Leave the elevator opening transparent.
 |-- nav_map.png      # Same size as room.png, painted with the colours below.
 |-- room.json       # Name, camera label, and where props are placed.
+|-- fg_ceiling.png  # Optional foreground layer; same canvas size as room.png.
 `-- prototype.png   # Optional mockup; not used by the site.
 ```
 
@@ -409,8 +410,28 @@ type in [`propTypes.ts`](../../src/lib/sim/propTypes.ts) brings its own seats an
 
 Prop `x`/`y` is the cropped artwork's top-left corner in room pixels, not the padded
 sheet cell's corner. Everything painted in
-`room.png` is drawn behind characters; anything that should cover people walking past
-(a railing near the camera, a foreground pillar) must be a prop instead.
+`room.png` is drawn behind characters. Use a prop for depth-sorted objects
+(a railing or pillar that people can walk in front of and behind), or a foreground
+layer for artwork that always covers occupants.
+
+### Foreground Walls and Ceilings
+
+For walls or ceilings that should cover the occupants and become see-through,
+export separate `fg_*.png` files in the room folder, such as `fg_ceiling.png`.
+They are discovered automatically; no `room.json` entry is needed.
+
+Each PNG must have the same dimensions and alignment as `room.png`, with
+transparent pixels outside its artwork. Paint the interior underneath in
+`room.png`, rather than leaving a duplicate opaque wall there. Keep `nav_map.png`
+independent: revealing a ceiling does not change where people can walk.
+
+Foreground layers draw above occupants and doors, before the room's lighting
+effects, in filename order. Each layer stays at its exported opacity normally
+and drops to 20% opacity while the pointer is over its painted pixels or it covers
+the selected or followed actor's painted sprite pixels. Selection and following
+still work through the layer, including via name tags. It returns to its normal
+opacity when neither trigger applies. Export sections as separate PNGs if they
+should reveal independently. Room instances share their template's layers.
 
 Images in [`src/sim_assets/props/`](../../src/sim_assets/props/) can be placed by file
 name (`plant.png` → `"type": "plant"`) as plain decoration, except for the reserved

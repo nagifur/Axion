@@ -4,7 +4,7 @@ import type { EventListeners } from './monitorDom.ts';
 import type { EditorPanel } from './monitorEditor.ts';
 import type { MonitorSelection } from './monitorSelection.ts';
 import { NameTags } from './monitorTags.ts';
-import type { PropPicker, Renderer } from './render.ts';
+import type { ForegroundReveal, PropPicker, Renderer } from './render.ts';
 import type { Remains } from './remains.ts';
 import type { Point, Room } from './room.ts';
 import type { CameraActor, World, LogTone } from './world.ts';
@@ -42,6 +42,7 @@ export function bindFeedInput({
   let showAllTags = true;
   let hovered: CameraActor | null = null;
   let hoveredRemains: Remains | null = null;
+  let pointer: { clientX: number; clientY: number } | null = null;
   let drag: {
     agent: CameraActor; pointerId: number; start: Point; client: Point; offset: Point;
     point: Point; head: Point; origin: Room; active: boolean;
@@ -151,6 +152,7 @@ export function bindFeedInput({
   };
 
   const onPointerMove = (event: PointerEvent) => {
+    pointer = event.pointerType === 'touch' ? null : { clientX: event.clientX, clientY: event.clientY };
     const renderer = getRenderer();
     if (!renderer) return;
     const point = toRoom(event);
@@ -191,6 +193,7 @@ export function bindFeedInput({
       : hoveredRemains ? 'pointer' : '';
   };
   const onPointerLeave = () => {
+    pointer = null;
     if (drag) return;
     hovered = null;
     hoveredRemains = null;
@@ -273,6 +276,7 @@ export function bindFeedInput({
     }
   };
   const onPointerCancel = () => {
+    pointer = null;
     cancelDrag();
     editorPanel.editor?.pointerUp();
   };
@@ -298,6 +302,7 @@ export function bindFeedInput({
     if (editor.key(event)) event.preventDefault();
   };
   listeners.listen(inputSurface, 'pointermove', onPointerMove);
+  listeners.listen(inputSurface, 'pointerenter', onPointerMove);
   listeners.listen(inputSurface, 'pointerleave', onPointerLeave);
   listeners.listen(inputSurface, 'click', onClick, true);
   listeners.listen(inputSurface, 'dblclick', onDoubleClick);
@@ -332,6 +337,14 @@ export function bindFeedInput({
     return highlights;
   }
 
+  function foregroundReveal(): ForegroundReveal {
+    return {
+      pointer: editorPanel.active || !pointer ? null : toRoom(pointer),
+      selected: selection.selected,
+      followed: selection.followed,
+    };
+  }
+
   function drawHeld(renderer: Renderer, navigationHint: string | null) {
     const viewed = currentRoom();
     if (drag?.active) {
@@ -358,7 +371,7 @@ export function bindFeedInput({
 
   return {
     get held() { return drag?.active ? drag.agent : null; },
-    cancelDrag, validatePickup, updateDragCameraHover, highlights, drawHeld, syncTags,
+    cancelDrag, validatePickup, updateDragCameraHover, highlights, foregroundReveal, drawHeld, syncTags,
     clearHover() {
       hovered = null;
       hoveredRemains = null;

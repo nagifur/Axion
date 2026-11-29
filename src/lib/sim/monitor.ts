@@ -270,7 +270,7 @@ function bootMonitor(
     const navigationHint = input.updateDragCameraHover();
     const highlights = input.highlights();
     diagnostics.phase('renderer.draw');
-    renderer.draw(world, highlights);
+    renderer.draw(world, highlights, input.foregroundReveal());
     diagnostics.phase('overlays');
     input.drawHeld(renderer, navigationHint);
     if (editorPanel.editor?.active) editorPanel.editor.draw(renderer.context, renderer.scale, world.time);

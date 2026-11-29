@@ -1,0 +1,17 @@
+{
+  "name": "Personal Room",
+  "level": 1,
+  "camera": "Room template",
+  "cameraGroup": "Personal Rooms",
+  "props": [],
+  "items": [],
+  "instances": [
+    { "id": "level-1-personal-room-06", "name": "Room 06", "camera": "CAM 1-21", "exits": { "north": { "room": "level-1-dorms", "door": "west-1" } } },
+    { "id": "level-1-personal-room-07", "name": "Room 07", "camera": "CAM 1-22", "exits": { "north": { "room": "level-1-dorms", "door": "west-2" } } },
+    { "id": "level-1-personal-room-08", "name": "Room 08", "camera": "CAM 1-23", "exits": { "north": { "room": "level-1-dorms", "door": "west-3" } } },
+    { "id": "level-1-personal-room-09", "name": "Room 09", "camera": "CAM 1-24", "exits": { "north": { "room": "level-1-dorms", "door": "west-4" } } },
+    { "id": "level-1-personal-room-10", "name": "Room 10", "camera": "CAM 1-25", "exits": { "north": { "room": "level-1-dorms", "door": "west-5" } } }
+
+    
+  ]
+}

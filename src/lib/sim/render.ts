@@ -1,12 +1,12 @@
 import { Creature } from './creature.ts';
-import type { Room } from './room.ts';
+import type { Point, Room } from './room.ts';
 import type { Prop } from './prop.ts';
 import type { Item } from './item.ts';
 import type { Remains } from './remains.ts';
 import type { CameraActor, World } from './world.ts';
 import { ELEVATOR_SPRITES, propFrame } from './sprites.ts';
 import { passageDoorFrame, passagePanelFrame } from './door.ts';
-import { context, fitCanvas, makeCanvas, recolor, requireAsset, visualPropFrame, type Assets, type Canvas } from './renderAssets.ts';
+import { context, fitCanvas, FrameAlphaMasks, makeCanvas, recolor, requireAsset, visualPropFrame, type Assets, type Canvas } from './renderAssets.ts';
 import { drawItemSprite, drawParticle, drawPropSprite, drawSpriteFrame } from './renderSprites.ts';
 import { ActorRenderer, actorDepth, remainsDepth } from './renderActors.ts';
 
@@ -26,12 +26,20 @@ const EMERGENCY_TINT = 'rgb(171, 126, 126)';
 const EMERGENCY_GLOW = { radius: 36, stretch: 1.6, alpha: 0.6 };
 /** South doors and their panels sit in front of the room, so they are see-through. */
 const FOREGROUND_DOOR_ALPHA = 0.35;
+const FOREGROUND_REVEAL_ALPHA = 0.2;
+
+export interface ForegroundReveal {
+  pointer?: Point | null;
+  selected?: CameraActor | null;
+  followed?: CameraActor | null;
+}
 
 export class Renderer extends ActorRenderer {
   private readonly canvas: Canvas;
   private readonly litArrows?: Canvas;
   private readonly passageDoorCanvas = makeCanvas(96, 96);
   private readonly emergencySheets = new Map<string, Canvas>();
+  private readonly foregroundMasks = new FrameAlphaMasks();
   private pixelScale = 1;
 
   constructor(canvas: Canvas, assets: Assets, room: Room) {
@@ -235,7 +243,24 @@ export class Renderer extends ActorRenderer {
     ctx.restore();
   }
 
-  draw(world: World, highlights: ReadonlyMap<CameraActor | Remains, string>) {
+  private drawForegrounds(world: World, reveal: ForegroundReveal) {
+    for (const file of this.room.foregrounds ?? []) {
+      const asset = `foreground:${this.room.templateId ?? this.room.id}:${file}`;
+      const image = requireAsset(this.assets, asset);
+      const mask = this.foregroundMasks.get(asset, image, { x: 0, y: 0, w: image.width, h: image.height });
+      const px = reveal.pointer ? Math.floor(reveal.pointer.x) : -1;
+      const py = reveal.pointer ? Math.floor(reveal.pointer.y) : -1;
+      const hovered = px >= 0 && py >= 0 && px < mask.w && py < mask.h && mask.alpha[py * mask.w + px] > 0;
+      const covered = [reveal.selected, reveal.followed].some((actor) =>
+        actor && this.overlapsForeground(actor, world, mask));
+      this.ctx.save();
+      if (hovered || covered) this.ctx.globalAlpha *= FOREGROUND_REVEAL_ALPHA;
+      this.ctx.drawImage(image, 0, 0);
+      this.ctx.restore();
+    }
+  }
+
+  draw(world: World, highlights: ReadonlyMap<CameraActor | Remains, string>, reveal: ForegroundReveal = {}) {
     const ctx = this.ctx;
     const { assets, room } = this;
     ctx.setTransform(this.pixelScale, 0, 0, this.pixelScale, 0, 0);
@@ -268,6 +293,7 @@ export class Renderer extends ActorRenderer {
     }
     drawables.sort((a, b) => a.depth - b.depth).forEach((item) => item.draw());
     this.drawPassageDoors(world, true);
+    this.drawForegrounds(world, reveal);
 
     // Emergency lighting looks as dim as darkness, tinted red, without changing gameplay darkness.
     const emergency = room.power === 'backup' && room.props.some((prop) => prop.emergency);
