@@ -9,7 +9,7 @@ import { NavMapError, parseNavMap } from './navMap.ts';
 import type { PlacedProp, RoomData } from './room.ts';
 import { itemFrame } from './sprites.ts';
 import { propFrame, type PropSheetImage } from './propSprites.ts';
-import { propSheetFeatures, propTypeOf } from './propTypes.ts';
+import { isPropSide, propSheetFeatures, propTypeOf } from './propTypes.ts';
 import { itemAssetType, type PlacedItem } from './item.ts';
 import type { DoorConfig } from './door.ts';
 import { checkShafts, linkRooms, orderRooms, roomJsonPath, type DeclaredExit, type LoadedRoom } from './facilityLayout.ts';
@@ -216,7 +216,7 @@ async function readRoom(id: string, assetsDir: string): Promise<LoadedRoom> {
   const known = entries.length ? await listPropTypes(assetsDir) : [];
   const propImages = new Map<string, PropSheetImage>();
   for (const [index, entry] of entries.entries()) {
-    const { type, x, y, flip, on, broken } = entry ?? {};
+    const { type, x, y, flip, on, broken, interactionSide } = entry ?? {};
     if (typeof type !== 'string' || !known.includes(type)) {
       throw new NavMapError(
         `${label}/room.json: prop ${index + 1} has unknown type "${type}". ` +
@@ -226,7 +226,13 @@ async function readRoom(id: string, assetsDir: string): Promise<LoadedRoom> {
     if (!Number.isInteger(x) || !Number.isInteger(y)) {
       throw new NavMapError(`${label}/room.json: prop ${index + 1} (${type}) needs whole-number "x" and "y".`);
     }
+    if (interactionSide !== undefined && !isPropSide(interactionSide)) {
+      throw new NavMapError(`${label}/room.json: prop ${index + 1} (${type}) "interactionSide" must be "top", "bottom", "left", or "right".`);
+    }
     const baseKind = propTypeOf(type);
+    if (interactionSide !== undefined && baseKind.seats?.length) {
+      throw new NavMapError(`${label}/room.json: prop ${index + 1} (${type}) uses seat positions, not "interactionSide".`);
+    }
     let image = propImages.get(baseKind.asset);
     if (!image) {
       image = await propImage(path.join(assetsDir, 'props', `${baseKind.asset}.png`));
@@ -250,6 +256,7 @@ async function readRoom(id: string, assetsDir: string): Promise<LoadedRoom> {
     const { asset } = kind;
     props.push({
       type, asset, x, y, w: frame.w, h: frame.h, flip: flip === true,
+      ...(interactionSide !== undefined ? { interactionSide } : {}),
       ...propSheetFeatures(type, image),
       ...(Object.keys(start).length ? { start } : {}),
     });

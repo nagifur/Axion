@@ -1,11 +1,11 @@
 // Debug-only tool for placing props and items, then copying them into room.json.
 
 import { drawItemSprite, drawPropSprite, PropPicker, type Assets } from './render.ts';
-import { Prop, propBounds, type PlacedProp } from './prop.ts';
+import { Prop, mirrorPropSide, propBounds, type PlacedProp } from './prop.ts';
 import { Item, type PlacedItem } from './item.ts';
 import type { Door, Point, Room } from './room.ts';
 import type { Rect } from './navMap.ts';
-import { itemFrame, propFrame, propSheetFeatures, propTypeOf } from './sprites.ts';
+import { itemFrame, propFrame, propSheetFeatures, propTypeOf, type PropSide } from './sprites.ts';
 import { passagePartBounds, type PassageDoor, type PassagePart } from './door.ts';
 
 /** A passage door or its panel. Their damage is live only; room.json can't start them broken. */
@@ -30,6 +30,8 @@ const COLORS = {
   outline: 'rgba(255, 255, 255, 0.45)',
   selected: '#f5d970',
   ghost: '#33ff99',
+  interaction: '#7ef5ff',
+  unavailable: '#ff6060',
 };
 
 /** Fresh copies in their starting state. */
@@ -40,6 +42,7 @@ export function propsSnippet(props: PlacedProp[]): string {
   if (!props.length) return '"props": []';
   const lines = props.map((prop) =>
     `  { "type": ${JSON.stringify(prop.type)}, "x": ${prop.x}, "y": ${prop.y}${prop.flip ? ', "flip": true' : ''}` +
+    `${prop.interactionSide ? `, "interactionSide": ${JSON.stringify(prop.interactionSide)}` : ''}` +
     `${prop.start?.on === false ? ', "on": false' : ''}${prop.start?.broken ? ', "broken": true' : ''} }`);
   return `"props": [\n${lines.join(',\n')}\n]`;
 }
@@ -57,6 +60,7 @@ export class PropEditor {
   selectedDoor: DoorSelection | null = null;
   /** Prop type or item:<type> waiting to be placed with the next click. */
   placing: string | null = null;
+  placingSide?: PropSide;
   cursor: Point | null = null;
   private drag: Drag | null = null;
   private readonly picker: PropPicker;
@@ -87,6 +91,7 @@ export class PropEditor {
     this.selected = null;
     this.selectedDoor = null;
     this.placing = null;
+    this.placingSide = undefined;
     this.drag = null;
     this.onChange();
   }
@@ -117,6 +122,7 @@ export class PropEditor {
     this.selected = null;
     this.selectedDoor = null;
     this.placing = null;
+    this.placingSide = undefined;
     this.drag = null;
     this.onChange();
   }
@@ -124,6 +130,7 @@ export class PropEditor {
   /** Starts placing a new prop: it follows the cursor until the next click. */
   add(type: string) {
     this.placing = this.placing === type ? null : type;
+    this.placingSide = undefined;
     this.selected = null;
     this.selectedDoor = null;
     this.onChange();
@@ -133,6 +140,17 @@ export class PropEditor {
     if (!this.selected) return;
     this.selected.flip = !this.selected.flip;
     this.commit();
+  }
+
+  /** Sets the screen-facing side for the selected or as-yet-unplaced prop. */
+  setInteractionSide(side?: PropSide) {
+    if (this.placing && !this.placing.startsWith('item:') && !propTypeOf(this.placing).seats?.length) {
+      this.placingSide = side;
+      this.onChange();
+    } else if (this.selected instanceof Prop && !this.selected.kind.seats?.length) {
+      this.selected.interactionSide = side && this.selected.flip ? mirrorPropSide(side) : side;
+      this.commit();
+    }
   }
 
   /** Whether the selected prop starts broken, or breaks/repairs the selected door part right away. */
@@ -186,6 +204,7 @@ export class PropEditor {
       this.selected = prop;
       this.selectedDoor = null;
       this.placing = null;
+      this.placingSide = undefined;
       this.commit();
       return;
     }
@@ -233,6 +252,7 @@ export class PropEditor {
       case 'Delete': case 'Backspace': this.remove(); return true;
       case 'Escape':
         this.placing = null;
+        this.placingSide = undefined;
         this.selected = null;
         this.selectedDoor = null;
         this.onChange();
@@ -266,6 +286,7 @@ export class PropEditor {
     return {
       type, asset, flip: false, w: frame.w, h: frame.h,
       x: Math.round(at.x - bounds.x - bounds.w / 2), y: Math.round(at.y - bounds.y - bounds.h),
+      ...(this.placingSide ? { interactionSide: this.placingSide } : {}),
       ...features,
     };
   }
@@ -328,6 +349,7 @@ export class PropEditor {
       const { type, x, y } = this.selected;
       const bounds = this.selected instanceof Prop ? this.selected.bounds : this.selected;
       this.outline(ctx, { ...bounds, type }, COLORS.selected, scale, `${type} ${x}, ${y}`);
+      if (this.selected instanceof Prop) this.drawInteraction(ctx, this.selected, scale);
     }
     if (door) this.outline(ctx, door, COLORS.selected, scale, door.type);
 
@@ -339,8 +361,31 @@ export class PropEditor {
       ctx.globalAlpha = 1;
       const bounds = ghost.asset.startsWith('item:') ? ghost : propBounds(ghost);
       this.outline(ctx, { ...bounds, type: ghost.type }, COLORS.ghost, scale, `${ghost.type} ${ghost.x}, ${ghost.y}`);
+      if (!ghost.asset.startsWith('item:')) this.drawInteraction(ctx, new Prop(ghost), scale);
     }
     ctx.restore();
+  }
+
+  private drawInteraction(ctx: CanvasRenderingContext2D, prop: Prop, scale: number) {
+    if (prop.kind.seats?.length) return;
+    const stand = prop.standPoint(this.room);
+    const point = stand ?? prop.interactionPoint;
+    const line = 1 / scale;
+    const color = stand ? COLORS.interaction : COLORS.unavailable;
+    const x = Math.max(2 * line, Math.min(this.room.width - 2 * line, point.x));
+    const y = Math.max(2 * line, Math.min(this.room.height - 2 * line, point.y));
+    ctx.fillStyle = color;
+    ctx.fillRect(x - 2 * line, y - 2 * line, 4 * line, 4 * line);
+    ctx.font = `${10 * line}px ui-monospace, monospace`;
+    const label = stand ? `Use: ${prop.side}` : `No floor: ${prop.side}`;
+    const width = ctx.measureText(label).width + 4 * line;
+    const labelX = Math.max(0, Math.min(this.room.width - width, x + 4 * line));
+    const labelY = Math.max(0, Math.min(this.room.height - 12 * line, y - 12 * line));
+    ctx.fillStyle = 'rgba(5, 8, 13, 0.85)';
+    ctx.fillRect(labelX, labelY, width, 12 * line);
+    ctx.fillStyle = color;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, labelX + 2 * line, labelY + 6 * line);
   }
 
   private outline(ctx: CanvasRenderingContext2D, prop: Outlined, color: string, scale: number, label = `${prop.type} ${prop.x}, ${prop.y}`) {

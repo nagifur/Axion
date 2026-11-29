@@ -6,6 +6,7 @@ import { Room } from '../src/lib/sim/room.ts';
 import { wait, trip } from '../src/lib/sim/tasks.ts';
 import { exitThroughDoor } from '../src/lib/sim/transport.ts';
 import { World } from '../src/lib/sim/world.ts';
+import { PROP_TYPES } from '../src/lib/sim/sprites.ts';
 
 beforeEach((t) => t.mock.method(Math, 'random', () => 0.5));
 
@@ -75,6 +76,31 @@ test('maintenance walks to any broken prop and repairs only after the full durat
     assert.deepEqual(prop.toData(), before, 'starting configuration is unchanged');
     assert.equal(logs.filter(({ tone }) => tone === 'ok').length, 1);
   }
+});
+
+test('maintenance approaches and faces a configured interaction side', (t) => {
+  PROP_TYPES.side_fixture = { asset: 'side_fixture', breakable: true, interactionSide: 'right' };
+  t.after(() => { delete PROP_TYPES.side_fixture; });
+  const { world, room, agent, prop } = setup('side_fixture');
+  arriveForRepair(agent, world);
+  assert.deepEqual({ x: agent.x, y: agent.y }, prop.standPoint(room));
+  assert.equal(agent.facing, 'left');
+  agent.update(world, REPAIR_SECONDS);
+  assert.equal(prop.broken, false);
+});
+
+test('maintenance does not repair from the wrong side when the configured side has no floor', (t) => {
+  PROP_TYPES.side_fixture = { asset: 'side_fixture', breakable: true, interactionSide: 'right' };
+  t.after(() => { delete PROP_TYPES.side_fixture; });
+  const room = new Room({
+    id: 'narrow', name: 'Narrow', level: 1, camera: 'test', width: 200, height: 140,
+    nav: { floor: Array.from({ length: 140 }, () => [0, 100]), exits: [] },
+    props: [{ type: 'side_fixture', asset: 'side_fixture', x: 80, y: 50, w: 16, h: 30, flip: false, start: { broken: true } }],
+    links: {},
+  });
+  const world = new World({ rooms: [room], roster: [] });
+  const agent = world.spawn(staff(), room, { x: 50, y: 100 });
+  assert.equal(planRepair(agent, world), undefined);
 });
 
 test('job title, not clearance, determines eligibility, at any time and on any floor', () => {

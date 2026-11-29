@@ -1,10 +1,10 @@
 import { Creature } from './creature.ts';
 import type { Point, Room } from './room.ts';
-import type { Prop } from './prop.ts';
+import { propDepth, propDepthAt, type Prop } from './prop.ts';
 import type { Item } from './item.ts';
 import type { Remains } from './remains.ts';
 import type { CameraActor, World } from './world.ts';
-import { ELEVATOR_SPRITES, propFrame } from './sprites.ts';
+import { ELEVATOR_SPRITES, propFrame, propTypeOf } from './sprites.ts';
 import { passageDoorFrame, passagePanelFrame } from './door.ts';
 import { context, fitCanvas, FrameAlphaMasks, makeCanvas, recolor, requireAsset, visualPropFrame, type Assets, type Canvas } from './renderAssets.ts';
 import { drawItemSprite, drawParticle, drawPropSprite, drawSpriteFrame } from './renderSprites.ts';
@@ -194,17 +194,10 @@ export class Renderer extends ActorRenderer {
     }
   }
 
-  private drawProp(prop: Prop, time: number) {
+  private propVisual(prop: Prop, time: number) {
     const image = requireAsset(this.assets, prop.asset);
-    if (!prop.emergency) {
-      drawPropSprite(this.ctx, image, prop.asset, prop.x, prop.y, prop.flip, time, prop.look, this.assets['missing-texture']);
-      return;
-    }
     const visual = visualPropFrame(prop.asset, image, time, prop.look, this.assets['missing-texture']);
-    if (visual.image !== image) {
-      drawSpriteFrame(this.ctx, visual.image, visual.frame, prop.x, prop.y, prop.flip);
-      return;
-    }
+    if (!prop.emergency || visual.image !== image) return visual;
     let red = this.emergencySheets.get(prop.asset);
     if (!red) {
       red = makeCanvas(image.width, image.height);
@@ -220,7 +213,12 @@ export class Renderer extends ActorRenderer {
       ctx.putImageData(pixels, 0, 0);
       this.emergencySheets.set(prop.asset, red);
     }
-    drawSpriteFrame(this.ctx, red, visual.frame, prop.x, prop.y, prop.flip);
+    return { image: red, frame: visual.frame };
+  }
+
+  private drawProp(prop: Prop, time: number) {
+    const visual = this.propVisual(prop, time);
+    drawSpriteFrame(this.ctx, visual.image, visual.frame, prop.x, prop.y, prop.flip);
   }
 
   private drawItemLight(item: Item, x: number, y: number, scale = 1, flip = item.flip, alpha = 1) {
@@ -274,10 +272,32 @@ export class Renderer extends ActorRenderer {
     this.drawPassageDoors(world);
 
     // Props and people share one depth-sorted pass, ordered by where they touch the floor.
-    const drawables: { depth: number; draw: () => void }[] = room.props.map((prop) => ({
-      depth: prop.y + prop.h - 0.5,
-      draw: () => this.drawProp(prop, world.time),
-    }));
+    const drawables: { depth: number; draw: () => void }[] = [];
+    for (const prop of room.props) {
+      if (!propTypeOf(prop.type).depthLine) {
+        drawables.push({ depth: propDepth(prop) - 0.5, draw: () => this.drawProp(prop, world.time) });
+        continue;
+      }
+      const visual = this.propVisual(prop, world.time);
+      // Each vertical strip touches the angled floor edge at a different depth.
+      for (let x = 0; x < prop.w;) {
+        const depth = propDepthAt(prop, prop.x + x + 0.5) - 0.5;
+        let next = x + 1;
+        while (next < prop.w && propDepthAt(prop, prop.x + next + 0.5) - 0.5 === depth) next++;
+        const offset = x;
+        const width = next - x;
+        const frame = {
+          ...visual.frame,
+          x: visual.frame.x + (prop.flip ? visual.frame.w - offset - width : offset),
+          w: width,
+        };
+        drawables.push({
+          depth,
+          draw: () => drawSpriteFrame(ctx, visual.image, frame, prop.x + offset, prop.y, prop.flip),
+        });
+        x = next;
+      }
+    }
     for (const item of room.items ?? []) {
       drawables.push({ depth: item.y + item.h - 0.5, draw: () => drawItemSprite(ctx, requireAsset(assets, item.asset), item) });
     }

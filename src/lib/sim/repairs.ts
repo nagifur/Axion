@@ -23,7 +23,7 @@ function needsRepair(target: RepairTarget): boolean {
     : target.room.doors.includes(target.door) && target.state.isBroken(target.part);
 }
 
-function standPoint(target: RepairTarget): Point {
+function standPoint(target: RepairTarget): Point | null {
   if (target.kind === 'prop') return target.prop.standPoint(target.room);
   if (target.part === 'door') return target.door.inside;
   const { panel } = passagePartBounds(target.door.side, target.door.appearance!);
@@ -44,17 +44,17 @@ function repair(target: RepairTarget): Task {
     interruptible: false,
     repairTarget: target,
     update(agent, world, dt) {
-      if (agent.room !== target.room || !needsRepair(target)
-        || Math.hypot(agent.x - standPoint(target).x, agent.y - standPoint(target).y) > 4) return true;
+      if (agent.room !== target.room || !needsRepair(target)) return true;
+      const stand = standPoint(target);
+      if (!stand || Math.hypot(agent.x - stand.x, agent.y - stand.y) > 4) return true;
       if (!started) {
         started = true;
-        agent.facing = 'back';
-        let point: Point;
         if (target.kind === 'prop') {
-          const bounds = target.prop.bounds;
-          point = { x: bounds.x + bounds.w / 2, y: bounds.y };
-        } else point = target.door.outside;
-        agent.face(point);
+          agent.facing = target.prop.interactionFacing;
+        } else {
+          agent.facing = 'back';
+          agent.face(target.door.outside);
+        }
         world.log(`${agent.character.name} started repairing the ${targetName(target)} in the ${target.room.name}.`, 'muted');
       }
       if (dt > 0 && !checkedShock) {
@@ -89,7 +89,8 @@ export function planRepair(agent: Agent, world: World): Task[] | undefined {
     .map((other) => other.repairTarget).filter((target) => target !== undefined);
   const candidates = targets.filter((target) => !claims.some((claim) => sameTarget(target, claim)))
     .map((target) => ({ target, stand: standPoint(target) }))
-    .filter(({ stand }) => room.canReach(agent, stand, agent.ghost))
+    .filter((found): found is { target: RepairTarget; stand: Point } =>
+      !!found.stand && room.canReach(agent, found.stand, agent.ghost))
     .sort((a, b) => Math.hypot(a.stand.x - agent.x, a.stand.y - agent.y)
       - Math.hypot(b.stand.x - agent.x, b.stand.y - agent.y));
   const found = candidates[0];

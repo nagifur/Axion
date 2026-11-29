@@ -133,11 +133,45 @@ off looks.
 
 For both automatic and explicitly cropped sheets, visible pixels across all used
 animation frames and state rows determine a single stable bounding box. The editor
-outlines that box and places it at the cursor; interactions and repairs approach its
-bottom edge. Flipping mirrors the box along with the artwork. Transparent padding
-remains part of the drawn frame, so existing `room.json` positions and frame-relative
-seats, blocked areas, and explicitly configured impact or particle areas do not move.
-An empty or missing expected frame uses the full frame for the placeholder.
+outlines that box and places it at the cursor. Flipping mirrors the box along with
+the artwork. Transparent padding remains part of the drawn frame, so existing
+`room.json` positions and frame-relative seats, blocked areas, and explicitly
+configured impact or particle areas do not move. An empty or missing expected frame
+uses the full frame for the placeholder.
+
+### Interaction sides and angled depth
+
+Standing interactions normally use the bottom of the visible bounds. To choose a
+different default for a prop, add it to `PROP_TYPES` in
+[`propTypes.ts`](../../src/lib/sim/propTypes.ts). For example:
+
+```ts
+big_bathtub: {
+  asset: 'big_bathtub',
+  interactionSide: 'right',
+  depthLine: { from: { x: 94, y: 136 }, to: { x: 146, y: 84 } },
+},
+```
+
+`interactionSide` can be `top`, `bottom`, `left`, or `right`. It is relative to
+the unflipped artwork: flipping swaps left and right. The debug editor's
+**Interact from** menu shows screen-relative sides for a previewed or selected
+prop, and its labelled dot shows the snapped standing point. Red means no
+walkable point exists within 16 pixels on that side. The editor exports overrides
+as `"interactionSide"` in `room.json`; reset the menu to Default to remove one.
+Repairs, dispenser use, and staff dropped on a prop share the same side and face
+toward it. Existing props with no side keep the previous bottom-edge behavior.
+Props with seats use their individually configured seat positions instead.
+
+Normally a prop is depth-sorted at the bottom of its visible bounds. Long angled
+artwork can instead declare `depthLine`: two points on its front floor edge,
+measured in pixels from the top-left of the **displayed frame**, before flipping.
+The renderer sorts vertical strips using the interpolated edge depth at each x,
+clamped to the endpoints. This lets a character pass in front of the shallow end
+without always appearing in front of the deeper end. Pixel picking uses the same
+edge, while seated occupants and emitted particles use the frontmost depth.
+The line mirrors with the sprite and is independent of interaction-side overrides.
+It is not a collision area; configure `blocks` separately where floor must be blocked.
 
 ## Carryable Items
 
@@ -277,7 +311,7 @@ room empties. `prop.dispensing` is the item type while the prop is not broken an
 switchable) is on, otherwise `null`.
 
 - **Planner:** agents with an empty hand in a room with a working dispenser sometimes walk
-  to its stand point (`prop.standPoint(room)`, just below the artwork), face it and run
+  to its configured stand point (`prop.standPoint(room)`), face it and run
   the `getFromDispenser` task (2.5 s). It puts a fresh `Item.create(type)` straight into
   their hand and logs "Ana got a can from the vending machine in the Lobby." Drinking is
   then a normal item action. If the hand filled up or the machine broke or went off
@@ -294,6 +328,7 @@ Instead of working out pixels by hand, open `/monitoring?debug`, go to the room'
 camera and press **Edit props / items**:
 
 1. Pick a prop or item from its palette and click the feed to place it (it stands where you click).
+   For a standing-use prop, choose **Interact from** and check its labelled standing-point preview.
 2. Drag props to move them. Arrow keys nudge the selected prop by 1px (Shift: 10px),
    **F** flips it, **B** makes it start broken, **O** makes a light start off,
    **Delete** removes it, **Esc** cancels.

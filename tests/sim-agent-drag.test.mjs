@@ -364,7 +364,7 @@ test('lights toggle on task start and other props are inspected without changing
   assert.equal(table.broken, false);
 });
 
-test('dropping staff on padded normal and big props places them at the visible bottom edge', async () => {
+test('dropping staff on padded props uses their visible interaction side', async () => {
   const { world, room, agent } = await setup();
   for (const [type, x, y] of [['glass', 252, 120], ['big_bathtub', 204, 50]]) {
     const image = await propImage(`src/sim_assets/props/${type}.png`);
@@ -373,11 +373,29 @@ test('dropping staff on padded normal and big props places them at the visible b
     const bounds = prop.bounds;
     const target = dropTarget(world, agent, { x: bounds.x + 1, y: bounds.y + 1 }, null, prop);
     assert.equal(target.kind, 'prop');
-    assert.deepEqual(target.point, room.nearestWalkable({ x: bounds.x + bounds.w / 2, y: bounds.y + bounds.h + 4 }));
+    assert.deepEqual(target.point, prop.standPoint(room));
+    if (type === 'glass') assert.equal(target.point.y, bounds.y + bounds.h + 4);
+    else assert.ok(target.point.x >= bounds.x + bounds.w, 'the bathtub is used from the right');
     assert.equal(placeAgent(world, agent, target), true);
     assert.deepEqual({ x: agent.x, y: agent.y }, target.point);
     assert.ok(agent.y < prop.y + prop.h, `${type} interaction does not stand at the padded frame edge`);
   }
+});
+
+test('a configured interaction side without nearby floor rejects a drop', () => {
+  const room = new Room({
+    id: 'narrow', name: 'Narrow', level: 1, camera: 'test', width: 200, height: 140,
+    nav: { floor: Array.from({ length: 140 }, () => [0, 100]), exits: [] },
+    props: [{ type: 'fixture', asset: 'fixture', x: 80, y: 50, w: 16, h: 30, flip: false, interactionSide: 'right' }],
+    links: {},
+  });
+  const world = new World({ roster: [], rooms: [room] });
+  const agent = world.spawn(character('a'), room, { x: 50, y: 100 });
+  const prop = room.props[0];
+  assert.equal(prop.standPoint(room), null);
+  const target = dropTarget(world, agent, { x: 85, y: 60 }, null, prop);
+  assert.equal(target.kind, 'invalid');
+  assert.match(target.label, /Cannot reach/);
 });
 
 function cellSetup(t, linked = true) {

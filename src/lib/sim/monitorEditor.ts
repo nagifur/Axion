@@ -1,6 +1,7 @@
-import { Prop } from './prop.ts';
+import { Prop, mirrorPropSide } from './prop.ts';
 import type { PropEditor } from './propEditor.ts';
 import type { Point } from './room.ts';
+import { isPropSide, propTypeOf } from './propTypes.ts';
 
 const COPIED_MS = 1500;
 
@@ -17,6 +18,7 @@ export class EditorPanel {
     this.snippet = root.querySelector<HTMLTextAreaElement>('[data-editor-snippet]');
     this.copy = root.querySelector<HTMLButtonElement>('[data-editor-copy]');
     panel?.addEventListener('click', this.onClick);
+    panel?.addEventListener('change', this.onSideChange);
   }
 
   get active() {
@@ -55,6 +57,15 @@ export class EditorPanel {
           `${prop?.start?.broken ? ' · broken' : ''}${prop?.start?.on === false ? ' · starts off' : ''}`
         : 'Nothing selected';
     panel.querySelector<HTMLButtonElement>('[data-editor-flip]')!.disabled = !selected;
+    const side = panel.querySelector<HTMLSelectElement>('[data-editor-side]')!;
+    const placingKind = placing && !placing.startsWith('item:') ? propTypeOf(placing) : null;
+    side.disabled = placing ? !placingKind || !!placingKind.seats?.length : !prop || !!prop.kind.seats?.length;
+    const override = placing ? editor.placingSide
+      : prop?.interactionSide && prop.flip ? mirrorPropSide(prop.interactionSide) : prop?.interactionSide;
+    side.value = override ?? '';
+    const defaultSide = placingKind?.interactionSide ?? (prop?.flip
+      ? mirrorPropSide(prop.kind.interactionSide ?? 'bottom') : prop?.kind.interactionSide ?? 'bottom');
+    side.options[0].textContent = `Default (${defaultSide})`;
     const broken = panel.querySelector<HTMLButtonElement>('[data-editor-broken]')!;
     broken.disabled = !prop?.breakable && !selectedDoor;
     broken.setAttribute('aria-pressed', String(selectedDoor ? selectedDoor.state.isBroken(selectedDoor.part) : !!prop?.start?.broken));
@@ -71,6 +82,7 @@ export class EditorPanel {
   dispose() {
     window.clearTimeout(this.copyTimer);
     this.panel?.removeEventListener('click', this.onClick);
+    this.panel?.removeEventListener('change', this.onSideChange);
   }
 
   private readonly onClick = (event: MouseEvent) => {
@@ -85,6 +97,15 @@ export class EditorPanel {
     else if (target.hasAttribute('data-editor-delete')) editor.remove();
     else if (target.hasAttribute('data-editor-reset')) editor.reset();
     else if (target.hasAttribute('data-editor-copy')) this.copySnippet();
+  };
+
+  private readonly onSideChange = (event: Event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLSelectElement) || !target.hasAttribute('data-editor-side')) return;
+    const side = target.value;
+    if (!side) this.editor?.setInteractionSide(undefined);
+    else if (isPropSide(side)) this.editor?.setInteractionSide(side);
+    else throw new Error(`Unknown prop interaction side "${side}".`);
   };
 
   private copySnippet() {

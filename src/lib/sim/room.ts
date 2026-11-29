@@ -232,7 +232,7 @@ export class Room {
         spot.x = prop.x + (prop.flip ? prop.w - 1 - seat.x : seat.x);
         spot.y = prop.y + seat.y;
         spot.facing = prop.flip ? FLIPPED[seat.facing] : seat.facing;
-        spot.propDepth = prop.y + prop.h;
+        spot.propDepth = prop.depth;
         this.spots.push(spot);
       });
     });
@@ -335,6 +335,24 @@ export class Room {
     }
     if (cell < 0) throw new Error(`${this.id}: no walkable standing point.`);
     return this.grid.center(cell);
+  }
+
+  /** Closest walkable point near a target, restricted to the same floor and an optional side. */
+  nearbyWalkable(point: Point, distance: number, accepts: (candidate: Point) => boolean): Point | null {
+    const area = this.floorArea(point);
+    const allowed = (candidate: Point) => Math.hypot(candidate.x - point.x, candidate.y - point.y) <= distance &&
+      (area < 0 || this.floorArea(candidate) === area) && accepts(candidate);
+    const rounded = { x: Math.round(point.x), y: Math.round(point.y) };
+    if (this.isWalkable(rounded) && allowed(rounded)) return rounded;
+    let best: Point | null = null;
+    let bestDistance = Infinity;
+    for (const cell of this.openCells) {
+      const candidate = this.grid.center(cell);
+      if (!allowed(candidate)) continue;
+      const d = Math.hypot(candidate.x - point.x, candidate.y - point.y);
+      if (d < bestDistance) { best = candidate; bestDistance = d; }
+    }
+    return best;
   }
 
   randomFloorPoint(rand: () => number = random, from?: Point): Point {

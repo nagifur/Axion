@@ -51,6 +51,24 @@ test('the lobby vending machine dispenses cans only while it is on and working',
   assert.throws(() => getFromDispenser(room.props.find((prop) => prop.type === 'bench')), /does not dispense/);
 });
 
+test('a side-configured dispenser puts the agent on that side and faces the machine', () => {
+  const room = new Room({
+    id: 'test', name: 'Test', level: 1, camera: 'test', width: 240, height: 180,
+    nav: { floor: Array.from({ length: 180 }, () => [0, 240]), exits: [] },
+    props: [{ type: 'vending_machine', asset: 'vending_machine', x: 40, y: 20, w: 96, h: 96, flip: false, interactionSide: 'right' }],
+    links: {},
+  });
+  const world = new World({ roster: [], rooms: [room] });
+  const agent = world.spawn(character('a'), room, { x: 30, y: 130 });
+  const machine = room.props[0];
+  const target = dropTarget(world, agent, { x: 80, y: 80 }, null, machine);
+  assert.equal(target.kind, 'prop');
+  assert.deepEqual(target.point, { x: 140, y: 68 });
+  placeAgent(world, agent, target);
+  agent.update(world, 0);
+  assert.equal(agent.facing, 'left');
+});
+
 test('an agent walks to the machine, gets a fresh can, then drinks it until it is destroyed', async () => {
   const { world, room, machine, stand, logs } = await setup();
   const agent = world.spawn(character('a'), room, { x: 300, y: 170 });

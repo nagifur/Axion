@@ -128,7 +128,7 @@ test('runtime breakage emits once per break in the correct room, including share
   const first = world.particles.in(room)[0];
   assert.ok(first.x >= pane.x + 3 && first.x <= pane.x + 94);
   assert.ok(first.y >= pane.y + 30 && first.y <= pane.y + 67);
-  assert.ok(first.depth >= pane.y + pane.h, 'shards draw in front of the pane, not its transparent padding');
+  assert.ok(first.depth >= pane.depth, 'shards draw in front of the pane using its visible depth anchor');
   assert.equal(world.particles.in(room)[13].set, PARTICLE_SETS.glass);
   world.update(0);
   assert.equal(world.particles.in(room).length, 26, 'events are consumed');
@@ -176,7 +176,7 @@ test('vending machine breakage throws glass once and keeps sparking until repair
   assert.ok(debris.every((particle) =>
     particle.x >= machine.x && particle.x <= machine.x + machine.w
     && particle.y >= machine.y && particle.y <= machine.y + machine.h
-    && particle.depth >= machine.y + machine.h));
+    && particle.depth >= machine.depth));
   world.update(0);
   assert.equal(world.particles.in(room).length, 19, 'paused updates do not repeat emissions');
   world.update(0.9);

@@ -1,4 +1,4 @@
-import type { Rect } from './navMap.ts';
+import type { Point, Rect } from './navMap.ts';
 import { isPassageDoorAsset } from './door.ts';
 import type { Facing } from './sprites.ts';
 import { ELEVATOR_SPRITES, hasPropLook, type PropSheetImage } from './propSprites.ts';
@@ -10,6 +10,11 @@ export interface Seat {
   facing: Facing;
 }
 
+export const PROP_SIDES = ['top', 'bottom', 'left', 'right'] as const;
+export type PropSide = (typeof PROP_SIDES)[number];
+export const isPropSide = (side: unknown): side is PropSide =>
+  typeof side === 'string' && PROP_SIDES.some((value) => value === side);
+
 export interface PropType {
   /** File name in src/sim_assets/props/ without ".png". */
   asset: string;
@@ -17,6 +22,10 @@ export interface PropType {
   seats?: Seat[];
   /** Floor area under the prop that people walk around. */
   blocks?: Rect;
+  /** Side used for standing interactions, relative to the unflipped artwork. Defaults to bottom. */
+  interactionSide?: PropSide;
+  /** Sloped floor edge, in unflipped frame coordinates, for depth-sorting angled artwork. */
+  depthLine?: { from: Point; to: Point };
   /** Can be switched on and off. */
   switchable?: boolean;
   /** Electrical equipment emits sparks while broken, independently of its power switch. */
@@ -76,6 +85,11 @@ export const PROP_TYPES: Record<string, PropType> = {
   glass: { asset: 'glass', ...glassPane({ x: 3, y: 30, w: 91, h: 37 }) },
   glass_half: { asset: 'glass_half', ...glassPane({ x: 25, y: 30, w: 46, h: 37 }) },
   glass_angle: { asset: 'glass_angle', ...glassPane({ x: 28, y: 12, w: 40, h: 74 }) },
+  big_bathtub: {
+    asset: 'big_bathtub',
+    interactionSide: 'right',
+    depthLine: { from: { x: 94, y: 136 }, to: { x: 146, y: 84 } },
+  },
 };
 
 /**

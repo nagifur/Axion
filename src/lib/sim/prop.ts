@@ -1,7 +1,7 @@
 // A prop placed in a room, with state that can change while the simulation runs
 // (lights switching on and off, furniture breaking). room.json only stores how it starts.
 
-import { propTypeOf, type PropLook, type PropType } from './sprites.ts';
+import { propTypeOf, type PropLook, type PropSide, type PropType } from './sprites.ts';
 import type { Point, Room } from './room.ts';
 import type { Rect } from './navMap.ts';
 import { chance, range } from './random.ts';
@@ -17,6 +17,8 @@ export interface PropState {
 /** How a prop starts unless room.json says otherwise. */
 export const DEFAULT_PROP_STATE: Readonly<PropState> = { on: true, broken: false };
 export const PROP_BREAK_CHANCE = 0.01;
+const INTERACTION_GAP = 4;
+const INTERACTION_SNAP_DISTANCE = 16;
 
 /**
  * Old-fluorescent flicker: every working light has a small chance per second to strobe
@@ -40,6 +42,8 @@ export interface PlacedProp {
   w: number;
   h: number;
   flip: boolean;
+  /** Optional interaction-side override, relative to the unflipped artwork. */
+  interactionSide?: PropSide;
   /** Visible artwork relative to the unflipped frame. Not written to room.json. */
   artBounds?: Rect;
   /** Asset-derived power switch for sheets with an off row. Not written to room.json. */
@@ -61,6 +65,40 @@ export function propBounds(prop: PlacedProp): Rect {
   };
 }
 
+function depthLine(prop: PlacedProp): PropType['depthLine'] {
+  const line = propTypeOf(prop.type).depthLine;
+  if (line && ![line.from.x, line.from.y, line.to.x, line.to.y].every(Number.isFinite)) {
+    throw new Error(`${prop.type}: depthLine endpoints must have finite coordinates.`);
+  }
+  if (line && line.from.x === line.to.x) {
+    throw new Error(`${prop.type}: depthLine endpoints must have different x coordinates.`);
+  }
+  return line;
+}
+
+/** Frontmost depth used for seated occupants and emitted particles. */
+export function propDepth(prop: PlacedProp): number {
+  const bounds = propBounds(prop);
+  const line = depthLine(prop);
+  return line
+    ? Math.max(bounds.y + bounds.h, prop.y + line.from.y, prop.y + line.to.y)
+    : bounds.y + bounds.h;
+}
+
+/** Floor depth at a screen x coordinate; an angled edge is clamped at its endpoints. */
+export function propDepthAt(prop: PlacedProp, x: number): number {
+  const line = depthLine(prop);
+  if (!line) return propDepth(prop);
+  const fromX = prop.x + (prop.flip ? prop.w - line.from.x : line.from.x);
+  const toX = prop.x + (prop.flip ? prop.w - line.to.x : line.to.x);
+  const t = Math.max(0, Math.min(1, (x - fromX) / (toX - fromX)));
+  return prop.y + line.from.y + (line.to.y - line.from.y) * t;
+}
+
+export function mirrorPropSide(side: PropSide): PropSide {
+  return side === 'left' ? 'right' : side === 'right' ? 'left' : side;
+}
+
 export class Prop implements PlacedProp {
   readonly type: string;
   readonly asset: string;
@@ -70,6 +108,7 @@ export class Prop implements PlacedProp {
   readonly h: number;
   readonly artBounds?: Rect;
   flip: boolean;
+  interactionSide?: PropSide;
   start?: Partial<PropState>;
   on: boolean;
   readonly statuses = new StatusEffects({ kind: 'prop', entity: this }, (id, active) => {
@@ -92,6 +131,7 @@ export class Prop implements PlacedProp {
     this.h = data.h;
     if (data.artBounds) this.artBounds = { ...data.artBounds };
     this.flip = data.flip;
+    this.interactionSide = data.interactionSide;
     this.sheetSwitchable = data.switchable === true && !propTypeOf(data.type).switchable;
     if (data.brokenLook === true) this.brokenLook = true;
     if (data.start && Object.keys(data.start).length) this.start = { ...data.start };
@@ -201,6 +241,10 @@ export class Prop implements PlacedProp {
     return propBounds(this);
   }
 
+  get depth(): number {
+    return propDepth(this);
+  }
+
   /** Area a tripping agent can hit, in room coordinates. */
   get impactBounds(): Rect {
     return this.kind.impactArea ? this.placeArea(this.kind.impactArea) : this.bounds;
@@ -211,7 +255,7 @@ export class Prop implements PlacedProp {
     const debris = this.kind.breakParticles;
     if (!debris) return null;
     const area = debris.area ? this.placeArea(debris.area) : this.bounds;
-    return { set: debris.set, area, depth: this.y + this.h };
+    return { set: debris.set, area, depth: this.depth };
   }
 
   /** Broken electrical equipment sparks from its particle area, or its whole artwork by default. */
@@ -221,10 +265,43 @@ export class Prop implements PlacedProp {
     return area ? this.placeArea(area) : this.bounds;
   }
 
-  /** Where someone stands to use the prop from the front. */
-  standPoint(room: Room): Point {
+  /** Interaction side in room coordinates, including mirroring. */
+  get side(): PropSide {
+    const side = this.interactionSide ?? this.kind.interactionSide ?? 'bottom';
+    return this.flip ? mirrorPropSide(side) : side;
+  }
+
+  /** Preferred standing point before snapping to the walkable floor. */
+  get interactionPoint(): Point {
     const bounds = this.bounds;
-    return room.nearestWalkable({ x: bounds.x + bounds.w / 2, y: bounds.y + bounds.h + 4 });
+    const center = { x: bounds.x + bounds.w / 2, y: bounds.y + bounds.h / 2 };
+    switch (this.side) {
+      case 'top': return { x: center.x, y: bounds.y - INTERACTION_GAP };
+      case 'bottom': return { x: center.x, y: bounds.y + bounds.h + INTERACTION_GAP };
+      case 'left': return { x: bounds.x - INTERACTION_GAP, y: center.y };
+      case 'right': return { x: bounds.x + bounds.w + INTERACTION_GAP, y: center.y };
+    }
+  }
+
+  get interactionFacing(): 'front' | 'back' | 'left' | 'right' {
+    const facing = { top: 'front', bottom: 'back', left: 'right', right: 'left' } as const;
+    return facing[this.side];
+  }
+
+  /** Where someone stands to use or repair the prop, or null if its configured side is inaccessible. */
+  standPoint(room: Room): Point | null {
+    const point = this.interactionPoint;
+    if (!this.interactionSide && !this.kind.interactionSide) return room.nearestWalkable(point);
+    const bounds = this.bounds;
+    const onSide = (candidate: Point) => {
+      switch (this.side) {
+        case 'top': return candidate.y <= bounds.y;
+        case 'bottom': return candidate.y >= bounds.y + bounds.h;
+        case 'left': return candidate.x <= bounds.x;
+        case 'right': return candidate.x >= bounds.x + bounds.w;
+      }
+    };
+    return room.nearbyWalkable(point, INTERACTION_SNAP_DISTANCE, onSide);
   }
 
   /** Returns whether anything changed. */
@@ -279,6 +356,7 @@ export class Prop implements PlacedProp {
     const { type, asset, x, y, w, h, flip } = this;
     return {
       type, asset, x, y, w, h, flip,
+      ...(this.interactionSide ? { interactionSide: this.interactionSide } : {}),
       ...(this.artBounds ? { artBounds: { ...this.artBounds } } : {}),
       ...(this.sheetSwitchable ? { switchable: true } : {}),
       ...(this.brokenLook ? { brokenLook: true } : {}),

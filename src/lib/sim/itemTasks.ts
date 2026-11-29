@@ -138,7 +138,7 @@ export function getFromDispenser(prop: Prop, seconds = 2.5): Task {
     activity: `Using the ${prop.type.replaceAll('_', ' ')}`,
     interruptible: false,
     start(agent) {
-      agent.facing = 'back';
+      agent.facing = prop.interactionFacing;
     },
     update(agent, world, dt) {
       if (dt > 0 && prop.broken && !checkedShock) {

@@ -104,7 +104,8 @@ function planningContext(agent: Agent, world: World) {
   const dispensers = agent.item ? [] : room.props
     .filter((prop) => prop.dispensing)
     .map((prop) => ({ prop, stand: prop.standPoint(room) }))
-    .filter(({ stand }) => room.canReach(agent, stand, agent.ghost));
+    .filter((found): found is { prop: typeof found.prop; stand: Point } =>
+      !!found.stand && room.canReach(agent, found.stand, agent.ghost));
   // Loose items nobody else is already heading for.
   const claimed = new Set(room.items.length ? world.agentsIn(room).map((other) => other.curiousAbout) : []);
   const looseItems = agent.item || agent.impostor ? [] : room.items

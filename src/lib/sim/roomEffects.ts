@@ -25,7 +25,7 @@ export class RoomEffects {
             }
           }
         }
-        this.updateSparks(world, prop, room, prop.sparkArea, dt, prop.y + prop.h, prop);
+        this.updateSparks(world, prop, room, prop.sparkArea, dt, prop.depth, prop);
       }
       for (const door of room.doors) {
         const art = door.appearance;

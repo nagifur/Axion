@@ -290,6 +290,18 @@ test('configured big props use 192px cells with independent animation and state 
   assert.equal(picker.at(room, { x: 110, y: 58 }), prop);
   editor.reset();
   assert.deepEqual(room.props[0].bounds, prop.bounds, 'reset preserves artwork bounds');
+  json.props[0].interactionSide = 'right';
+  json.props[0].flip = true;
+  await writeFile(path.join(roomDir, 'room.json'), JSON.stringify(json));
+  const reloaded = new Room(await loadRoom('test-room', assetsDir)).props[0];
+  assert.equal(reloaded.interactionSide, 'right');
+  assert.equal(reloaded.side, 'left', 'the saved side mirrors with the artwork');
+  json.props[0].interactionSide = 'diagonal';
+  await writeFile(path.join(roomDir, 'room.json'), JSON.stringify(json));
+  await assert.rejects(loadRoom('test-room', assetsDir), /interactionSide.*top.*bottom.*left.*right/);
+  json.props = [{ type: 'chair', x: 100, y: 50, interactionSide: 'right' }];
+  await writeFile(path.join(roomDir, 'room.json'), JSON.stringify(json));
+  await assert.rejects(loadRoom('test-room', assetsDir), /seat positions, not "interactionSide"/);
 });
 
 test('big bathtub and fake window use the complete supplied artwork', async () => {

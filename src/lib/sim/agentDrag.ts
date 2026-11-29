@@ -86,7 +86,7 @@ export function dropTarget(
         : { kind: 'invalid', label: `The ${prop.type} is occupied` };
     }
     const stand = prop.standPoint(room);
-    if (!room.isWalkable(stand)) {
+    if (!stand || !room.isWalkable(stand)) {
       return { kind: 'invalid', label: `Cannot reach the ${prop.type}` };
     }
     if (prop.broken) {
@@ -165,9 +165,7 @@ export function placeActor(world: World, agent: CameraActor, target: DropTarget)
     let attempted = false;
     let checkedShock = false;
     const task = wait(3, target.label);
-    agent.facing = 'back';
-    const bounds = target.prop.bounds;
-    agent.face({ x: bounds.x + bounds.w / 2, y: bounds.y });
+    agent.facing = target.prop.interactionFacing;
     agent.setPlan(world, [{
       ...task,
       start() {

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { loadAssets, Renderer } from '../src/lib/sim/render.ts';
+import { loadAssets, PropPicker, Renderer } from '../src/lib/sim/render.ts';
 import { Agent } from '../src/lib/sim/agent.ts';
-import { CHARACTER_FRAMES } from '../src/lib/sim/sprites.ts';
-import { Prop } from '../src/lib/sim/prop.ts';
+import { CHARACTER_FRAMES, PROP_TYPES } from '../src/lib/sim/sprites.ts';
+import { Prop, propDepthAt } from '../src/lib/sim/prop.ts';
+import { Room } from '../src/lib/sim/room.ts';
 import { Remains } from '../src/lib/sim/remains.ts';
 import { VORE_TYPES } from '../src/lib/sim/vore.ts';
 
@@ -335,6 +336,162 @@ test('scaled sheets crop each frame before resizing to prevent neighboring-row b
     agent.held = true;
     assert.equal(renderer.headPosition(agent).x, 200, 'a dragged character uses the standing head position');
   }
+});
+
+test('normal and big prop depth follows artwork rather than transparent frame padding', (t) => {
+  const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  t.after(() => {
+    if (originalDocument) Object.defineProperty(globalThis, 'document', originalDocument);
+    else delete globalThis.document;
+    delete PROP_TYPES.depth_fixture;
+  });
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {
+      createElement() {
+        const draws = [];
+        const ctx = {
+          drawImage(...args) { draws.push(args); },
+          getImageData(_x, _y, width, height) { return { data: new Uint8ClampedArray(width * height * 4).fill(255) }; },
+          putImageData() {}, setTransform() {}, fillRect() {}, save() {}, restore() {},
+          translate() {}, scale() {}, clearRect() {},
+        };
+        return { width: 0, height: 0, draws, getContext() { return ctx; } };
+      },
+    },
+  });
+  const smallImage = { width: 96, height: 96 };
+  const bigImage = { width: 192, height: 192 };
+  const backdrop = {};
+  const assets = { character: { width: 576, height: 1152 }, depth_fixture: smallImage, big_bathtub: bigImage, 'room:room': backdrop };
+  for (const [asset, size, image] of [['depth_fixture', 96, smallImage], ['big_bathtub', 192, bigImage]]) {
+    PROP_TYPES.depth_fixture = { asset, seats: [{ x: 30, y: 40, facing: 'front' }] };
+    const prop = new Prop({
+      type: 'depth_fixture', asset, x: 100, y: 80, w: size, h: size, flip: false,
+      artBounds: { x: 20, y: 20, w: 40, h: 40 },
+    });
+    const room = new Room({
+      id: 'room', name: 'Room', level: 1, camera: 'test', width: 400, height: 400,
+      nav: { floor: Array.from({ length: 400 }, () => [0, 400]), exits: [] }, props: [prop], links: {},
+    });
+    assert.equal(room.spots[0].propDepth, 140, 'seated occupants share the visible depth anchor');
+    const canvas = document.createElement('canvas');
+    const renderer = new Renderer(canvas, assets, room);
+    const agent = new Agent({ scale: 1, behavior: { speed: 1 } }, room, { x: 140, y: 139 });
+    const world = { time: 0, actorsIn() { return [agent]; }, elevatorFor() {}, particles: { in() { return []; } } };
+    const sheet = renderer.sheet(1);
+    for (const [y, expected] of [
+      [139, [backdrop, sheet.normal, image]],
+      [140, [backdrop, image, sheet.normal]],
+      [144, [backdrop, image, sheet.normal]],
+    ]) {
+      agent.y = y;
+      canvas.draws.length = 0;
+      renderer.draw(world, new Map());
+      assert.deepEqual(canvas.draws.map((draw) => draw[0]), expected, `${asset}: character feet at ${y}`);
+    }
+    prop.flip = true;
+    canvas.draws.length = 0;
+    renderer.draw(world, new Map());
+    assert.deepEqual(canvas.draws.map((draw) => draw[0]), [backdrop, image, sheet.normal], 'mirroring preserves depth');
+  }
+
+  const front = new Prop({
+    type: 'depth_fixture', asset: 'depth_fixture', x: 100, y: 100, w: 96, h: 96, flip: false,
+    artBounds: { x: 0, y: 0, w: 80, h: 40 },
+  });
+  const back = new Prop({
+    type: 'depth_fixture', asset: 'big_bathtub', x: 100, y: 80, w: 192, h: 192, flip: false,
+    artBounds: { x: 0, y: 20, w: 80, h: 30 },
+  });
+  assert.equal(new PropPicker(assets).at({ props: [front, back] }, { x: 110, y: 110 }), front,
+    'overlapping props are picked by visible depth even when the rear prop has a taller padded frame');
+});
+
+test('sloped prop edges sort at each artwork column, including mirrored sprites and picking', (t) => {
+  const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  t.after(() => {
+    if (originalDocument) Object.defineProperty(globalThis, 'document', originalDocument);
+    else delete globalThis.document;
+    delete PROP_TYPES.depth_slope;
+  });
+  PROP_TYPES.depth_slope = {
+    asset: 'depth_slope',
+    depthLine: { from: { x: 20, y: 80 }, to: { x: 80, y: 30 } },
+  };
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {
+      createElement() {
+        const draws = [];
+        const stack = [];
+        let translation = 0;
+        const ctx = {
+          drawImage(...args) { draws.push({ args, translation }); },
+          getImageData(_x, _y, width, height) { return { data: new Uint8ClampedArray(width * height * 4).fill(255) }; },
+          putImageData() {}, setTransform() {}, fillRect() {}, scale() {}, clearRect() {},
+          save() { stack.push(translation); },
+          restore() { translation = stack.pop(); },
+          translate(x) { translation += x; },
+        };
+        return { width: 0, height: 0, draws, getContext() { return ctx; } };
+      },
+    },
+  });
+  const image = { width: 96, height: 96 };
+  const backdrop = {};
+  const assets = { character: { width: 576, height: 1152 }, depth_slope: image, flat: image, 'room:room': backdrop };
+  const prop = new Prop({
+    type: 'depth_slope', asset: 'depth_slope', x: 100, y: 80, w: 96, h: 96, flip: false,
+    artBounds: { x: 20, y: 20, w: 60, h: 60 },
+  });
+  const room = { id: 'room', width: 300, height: 220, props: [prop], doors: [], items: [] };
+  const canvas = document.createElement('canvas');
+  const renderer = new Renderer(canvas, assets, room);
+  const agent = new Agent({ scale: 1, behavior: { speed: 1 } }, room, { x: 150, y: 140 });
+  const world = { time: 0, actorsIn: () => [agent], elevatorFor() {}, particles: { in: () => [] } };
+  const sheet = renderer.sheet(1);
+  const drawAt = (x) => canvas.draws.findIndex(({ args, translation }) => {
+    if (args[0] !== image) return false;
+    const left = prop.flip ? translation - args[7] : args[5];
+    return x >= left && x < left + args[7];
+  });
+  for (const [flip, rearX, frontX] of [[false, 120, 179], [true, 175, 116]]) {
+    prop.flip = flip;
+    canvas.draws.length = 0;
+    renderer.draw(world, new Map());
+    const actor = canvas.draws.findIndex(({ args }) => args[0] === sheet.normal);
+    assert.ok(drawAt(rearX) > actor, 'the deep end is in front of the actor');
+    assert.ok(drawAt(frontX) < actor, 'the shallow end is behind the same actor');
+    const slices = canvas.draws.filter(({ args }) => args[0] === image);
+    assert.equal(slices.reduce((sum, { args }) => sum + args[3], 0), 96, 'each frame column is drawn once');
+    if (flip) {
+      const { args, translation } = slices[0];
+      const screenOffset = translation - args[7] - prop.x;
+      assert.equal(args[1], prop.w - screenOffset - args[3], 'flipped slices sample the mirrored source');
+    }
+  }
+  prop.flip = false;
+  assert.equal(propDepthAt(prop, 120), 160);
+  assert.equal(propDepthAt(prop, 180), 110);
+  PROP_TYPES.depth_slope.depthLine.to.x = 20;
+  assert.throws(() => propDepthAt(prop, 150), /endpoints must have different x/);
+  PROP_TYPES.depth_slope.depthLine.to.x = 80;
+  const flat = new Prop({
+    type: 'flat', asset: 'flat', x: 100, y: 120, w: 96, h: 96, flip: false,
+    artBounds: { x: 20, y: 20, w: 60, h: 10 },
+  });
+  const picker = new PropPicker(assets);
+  assert.equal(picker.at({ props: [prop, flat] }, { x: 125, y: 145 }), prop);
+  assert.equal(picker.at({ props: [prop, flat] }, { x: 175, y: 145 }), flat);
+
+  assets['missing-texture'] = { width: 8, height: 8 };
+  prop.broken = true;
+  canvas.draws.length = 0;
+  renderer.draw(world, new Map());
+  const placeholderSlices = canvas.draws.filter(({ args }) => args[0] !== backdrop && args[0] !== sheet.normal);
+  assert.equal(placeholderSlices.reduce((sum, { args }) => sum + args[3], 0), 96,
+    'a missing-state placeholder retains the full frame, including artwork padding');
 });
 
 test('a seated character is drawn and picked in front of their chair', (t) => {
