@@ -29,6 +29,7 @@ export const PROP_FRAME_SECONDS = 0.6;
 export const PROP_SHEET_OPTIONS: Record<string, { big?: boolean }> = {
   big_bathtub: { big: true },
   big_fake_window: { big: true },
+  big_sink_f: { big: true }
 };
 
 export const propCellSize = (asset: string): number => PROP_SHEET_OPTIONS[asset]?.big ? 192 : 96;

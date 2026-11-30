@@ -66,8 +66,8 @@ export class PropEditor {
   private readonly picker: PropPicker;
   /** Original room layouts, for change detection and reset. */
   private readonly original = new Map<Room, Prop[]>();
-  private readonly originalItems = new Map<Room, Item[]>();
-  private readonly authoredItems = new Map<Room, Set<Item>>();
+  private readonly originalItems = new Map<Room, Map<Item, Item>>();
+  private readonly authoredItems = new Map<Room, Map<Item, PlacedItem>>();
   private readonly assets: Assets;
   private readonly onChange: () => void;
   private readonly doorState: (door: Door) => PassageDoor | undefined;
@@ -84,8 +84,9 @@ export class PropEditor {
   setRoom(room: Room) {
     if (!this.original.has(room)) this.original.set(room, clone(room.props));
     if (!this.originalItems.has(room)) {
-      this.originalItems.set(room, room.items.map((item) => new Item(item.toData())));
-      this.authoredItems.set(room, new Set(room.items));
+      const originalItems = new Map([...room.authoredItems].map((item) => [item, new Item(item.toData())]));
+      this.originalItems.set(room, originalItems);
+      this.authoredItems.set(room, new Map([...originalItems.keys()].map((item) => [item, item.toData()])));
     }
     this.room = room;
     this.selected = null;
@@ -101,12 +102,12 @@ export class PropEditor {
     const items = this.originalItems.get(room);
     const authoredItems = this.authoredItems.get(room);
     return !!original && (propsSnippet(original) !== propsSnippet(room.props) ||
-      itemsSnippet(items ?? []) !== itemsSnippet(room.items.filter((item) => authoredItems?.has(item))));
+      itemsSnippet([...(items?.values() ?? [])]) !== itemsSnippet([...(authoredItems?.values() ?? [])]));
   }
 
   snippet() {
     const authoredItems = this.authoredItems.get(this.room);
-    return `${propsSnippet(this.room.props)},\n${itemsSnippet(this.room.items.filter((item) => authoredItems?.has(item)))}`;
+    return `${propsSnippet(this.room.props)},\n${itemsSnippet([...(authoredItems?.values() ?? [])])}`;
   }
 
   /** Puts the room back the way room.json has it. */
@@ -114,11 +115,29 @@ export class PropEditor {
     const original = this.original.get(this.room);
     if (!original) return;
     this.room.setProps(clone(original));
-    const authoredItems = this.authoredItems.get(this.room);
-    const runtimeItems = this.room.items.filter((item) => !authoredItems?.has(item));
-    const restoredItems = (this.originalItems.get(this.room) ?? []).map((item) => new Item(item.toData()));
-    this.room.items = [...runtimeItems, ...restoredItems];
-    this.authoredItems.set(this.room, new Set(restoredItems));
+    const originalItems = this.originalItems.get(this.room) ?? new Map();
+    const authoredItems = this.authoredItems.get(this.room) ?? new Map();
+    const currentItems = this.room.items;
+    const runtimeItems = currentItems.filter((item) => !authoredItems.has(item));
+    const originalOnFloor: Item[] = [];
+    const restoredItems: Item[] = [];
+    const restoredAuthoredItems = new Map<Item, PlacedItem>();
+    for (const [item, originalItem] of originalItems) {
+      const data = originalItem.toData();
+      if (authoredItems.has(item)) {
+        Object.assign(item, { x: data.x, y: data.y, flip: data.flip });
+        if (currentItems.includes(item)) originalOnFloor.push(item);
+        restoredAuthoredItems.set(item, data);
+      } else {
+        const restored = new Item(data);
+        restoredItems.push(restored);
+        restoredAuthoredItems.set(restored, data);
+      }
+    }
+    this.room.items = [...runtimeItems, ...originalOnFloor, ...restoredItems];
+    this.room.authoredItems.clear();
+    for (const item of restoredAuthoredItems.keys()) this.room.authoredItems.add(item);
+    this.authoredItems.set(this.room, restoredAuthoredItems);
     this.selected = null;
     this.selectedDoor = null;
     this.placing = null;
@@ -178,6 +197,7 @@ export class PropEditor {
     if (this.selected instanceof Item) {
       this.room.items = this.room.items.filter((item) => item !== this.selected);
       this.authoredItems.get(this.room)?.delete(this.selected);
+      this.room.authoredItems.delete(this.selected);
     }
     else this.room.props = this.room.props.filter((prop) => prop !== this.selected);
     this.selected = null;
@@ -198,7 +218,8 @@ export class PropEditor {
       const prop = this.placing.startsWith('item:') ? new Item(data) : new Prop(data);
       if (prop instanceof Item) {
         this.room.items.push(prop);
-        this.authoredItems.get(this.room)?.add(prop);
+        this.authoredItems.get(this.room)?.set(prop, prop.toData());
+        this.room.authoredItems.add(prop);
       }
       else this.room.props = [...this.room.props, prop];
       this.selected = prop;
@@ -262,6 +283,7 @@ export class PropEditor {
   }
 
   private commit() {
+    if (this.selected instanceof Item) this.authoredItems.get(this.room)?.set(this.selected, this.selected.toData());
     this.room.setProps(this.room.props);
     this.onChange();
   }

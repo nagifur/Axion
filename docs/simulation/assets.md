@@ -342,7 +342,8 @@ camera and press **Edit props / items**:
    **Delete** removes it, **Esc** cancels.
 3. Press **Copy** and replace the `"props"` and `"items"` lists in the room's `room.json` with it.
    The editor supports moving, nudging, flipping, deleting and resetting both; power
-   and broken-state controls apply only to props.
+   and broken-state controls apply only to props. The copied item list reflects the
+   room's authored layout, not live inventory: runtime drops and pickups do not change it.
 4. To test passage damage, click a door or its panel (dashed outlines) and press **B**
    to break or repair it immediately. This changes only the running simulation, is
    shared by both camera views, and is not part of the copied snippet or the room reset.

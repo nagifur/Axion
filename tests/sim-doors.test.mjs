@@ -178,6 +178,7 @@ test('public restroom doors share unrestricted access, left-sliding artwork and 
   const facility = await loadFacility();
   const corridor = new Room(facility.find((room) => room.id === 'level-1-east-corridor'));
   const restroom = new Room(facility.find((room) => room.id === 'public-restroom'));
+  assert.equal(restroom.restroom, true, 'the facility restroom is available to privacy-seeking staff');
   const world = new World({ rooms: [corridor, restroom], roster: [] });
   world.arrive = () => undefined;
   const entrance = corridor.doors.find((door) => door.id === 'north-2');

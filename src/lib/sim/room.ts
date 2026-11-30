@@ -132,6 +132,8 @@ export class Room {
   readonly foregrounds: readonly string[];
   props: Prop[] = [];
   items: Item[] = [];
+  /** Items placed by room data, kept separate from runtime drops and inventory changes. */
+  readonly authoredItems = new Set<Item>();
   /** Piles that predators left on the floor; see remains.ts. */
   remains: Remains[] = [];
   readonly spots: Spot[] = [];
@@ -161,6 +163,7 @@ export class Room {
     this.floorAreas = data.nav.floorAreas;
     this.setProps(data.props);
     this.items = (data.items ?? []).map((item) => new Item(item));
+    this.items.forEach((item) => this.authoredItems.add(item));
 
     for (const exit of data.nav.exits) {
       if (exit.kind === 'door') {

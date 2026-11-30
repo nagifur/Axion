@@ -506,6 +506,52 @@ test('runtime items do not change authored editor state or appear in its export'
   assert.equal(editor.isEdited(), false);
 });
 
+test('authored items stay in the layout when picked up and reset does not duplicate them', () => {
+  const room = new Room({
+    id: 'authored-item', name: 'Authored item', level: 1, camera: 'test', width: 100, height: 100,
+    nav: { floor: Array.from({ length: 100 }, () => [0, 100]), exits: [] },
+    props: [], items: [can(47, 40).toData()], links: {},
+  });
+  const editor = new PropEditor({}, room, () => {});
+  const agent = new Agent(character, room, { x: 50, y: 50 });
+  const item = room.items[0];
+  agent.pickUpItem(item);
+
+  assert.equal(editor.isEdited(), false);
+  assert.deepEqual(JSON.parse(`{${editor.snippet()}}`).items, [{ type: 'can', x: 47, y: 40 }]);
+  editor.reset();
+  assert.equal(agent.item, item);
+  assert.deepEqual(room.items, []);
+});
+
+test('reset restores authored items explicitly removed in the editor', () => {
+  const room = new Room({
+    id: 'authored-item', name: 'Authored item', level: 1, camera: 'test', width: 100, height: 100,
+    nav: { floor: Array.from({ length: 100 }, () => [0, 100]), exits: [] },
+    props: [], items: [can(47, 40).toData()], links: {},
+  });
+  const editor = new PropEditor({}, room, () => {});
+  editor.selected = room.items[0];
+  editor.remove();
+  assert.deepEqual(room.items, []);
+
+  editor.reset();
+  assert.deepEqual(room.items.map((item) => item.toData()), [can(47, 40).toData()]);
+  assert.equal(editor.isEdited(), false);
+});
+
+test('runtime items dropped before a room is first opened stay out of its authored layout', async () => {
+  const data = await loadRoom('level-1-offices');
+  const room = new Room(data);
+  const agent = new Agent(character, room, { x: 200, y: 140 });
+  agent.receiveItem(can());
+  agent.dropItem();
+
+  const editor = new PropEditor({ 'item:can': { width: 96, height: 96 } }, room, () => {});
+  assert.equal(editor.isEdited(), false);
+  assert.deepEqual(JSON.parse(`{${editor.snippet()}}`).items, []);
+});
+
 test('elevator travel retains the carried item and leaving takes it off camera', async () => {
   const data = await loadRoom('level-1-offices');
   const source = new Room(data);

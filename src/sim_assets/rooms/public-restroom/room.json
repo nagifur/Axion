@@ -2,12 +2,20 @@
   "name": "Restroom",
   "level": 1,
   "camera": "CAM 1-33",
+  "restroom": true,
   "doors": {
     "south": { "clearance": 0, "style": "public_restroom" }
   },
   
-  
-  "items": []
+ "props": [
+  { "type": "stall", "x": 213, "y": 27 },
+  { "type": "stall", "x": 162, "y": 27 },
+  { "type": "stall", "x": 110, "y": 27 },
+  { "type": "light", "x": 314, "y": 23 },
+  { "type": "big_sink_f", "x": 247, "y": -5 }
+],
+"items": []
+
 
  
 }

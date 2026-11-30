@@ -7,8 +7,9 @@ import { MonitorFile } from '../src/lib/sim/monitorFile.ts';
 import { followCameraRoom } from '../src/lib/sim/monitorFollow.ts';
 import { setRandomSource } from '../src/lib/sim/random.ts';
 import { Remains } from '../src/lib/sim/remains.ts';
-import { planRemainsDisposal } from '../src/lib/sim/remainsDisposal.ts';
+import { planDisposal, planRemainsDisposal } from '../src/lib/sim/remainsDisposal.ts';
 import { Renderer } from '../src/lib/sim/render.ts';
+import { stepTowardRoom } from '../src/lib/sim/routing.ts';
 import { toSimCharacter, toSimCreature } from '../src/lib/sim/roster.ts';
 import { Room } from '../src/lib/sim/room.ts';
 import { loadFacility, loadRoom } from '../src/lib/sim/roomLoader.ts';
@@ -953,6 +954,21 @@ test('staff and creatures seek an accessible empty restroom before a private cur
     assert.ok(washroom.remains.includes(remains), kind);
     assert.equal(hall.remains.length, 0, kind);
   }
+});
+
+test('facility restroom metadata makes disposal prefer the connected restroom', async () => {
+  const facility = await loadFacility();
+  const hall = new Room(facility.find((room) => room.id === 'level-1-east-corridor'));
+  const restroom = new Room(facility.find((room) => room.id === 'public-restroom'));
+  const world = new World({ rooms: [hall, restroom], roster: [], creatureRoster: [] });
+  world.arrive = () => undefined;
+  const entrance = hall.doors.find((door) => door.id === 'north-2');
+  const predator = standing(world, hall, person('pred', ['Predator']), entrance.inside);
+  holdRemains(predator, person('meal', ['Prey']));
+
+  const destination = planDisposal(predator, world, (room) => stepTowardRoom(world, predator, room));
+  assert.equal(destination.kind, 'travel');
+  assert.equal(destination.step.id, 'north-2');
 });
 
 test('disposal relief shakes staff and creatures only during the stationary activity', () => {
