@@ -1,11 +1,11 @@
 ---
 title: R3VI
 syntheticID: 0009
-position: Rescue Android
+position: Rescue android
 type: Robot
 nickname: Revie
 gender: Neutral
-height: "{{2inch up to 7ft |5cm up to 2.1m}}"
+height: "{{2 inches up to 7 ft | 5 cm up to 2.1 m}}"
 age: 1
 accessLevel: "4"
 colorTint: "#12dc63"
@@ -27,13 +27,13 @@ gallery:
   - file: 4.gif
     caption: Crawling through creature's intestines looking for survivors
 ---
-R3VI is a robot that specializes in rescue operations and providing assistance in emergency situations. Designed by elite robotics researcher Skye with collaboration with Dr. Mages.
+R3VI is a rescue robot designed to provide assistance during emergency situations. It was created by elite robotics researcher Skye in collaboration with Dr. Mages.
 
-Their main directives are Rescue, Recovery and Return. They are programmed to prioritize the safety of Axion personnel even if it means putting themselves at risk.
+Its primary directives are Rescue, Recovery, and Return. R3VI is programmed to prioritize the safety of Axion personnel, even if doing so puts itself at risk.
 
-R3VI's bodies are disposable and modular, allowing them to be easily repaired or replaced in the field. Their AI brain is saved in Level 1 data servers, ensuring that their consciousness and memories are preserved even if their physical body is destroyed.
+R3VI's bodies are disposable and modular, allowing them to be repaired or replaced easily in the field. Its AI core is backed up on Level 1 data servers, preserving its consciousness and memories even if its physical body is destroyed.
 
-While using a local AI model, disconnected from the main server is possible, its way less efficient and limits the robot's capabilities significantly. As well as reducing their battery life.
+Using a local AI model while disconnected from the main server is possible, but significantly less efficient. It limits the robot's capabilities and reduces its battery life.
 
 >Warning: If their body gets destroyed while in local AI mode, the data is lost permanently.
 

@@ -1,7 +1,7 @@
 ---
 title: Snowy
 syntheticID: 0001
-position: Personnal Assistant
+position: Personal assistant
 type: Living
 nickname: Magic Bunny
 gender: Neutral
@@ -27,12 +27,12 @@ gallery:
   - file: 4.gif
     caption: Impressed with their creator's clumsiness
 ---
-Snowy is a magical bunny creature created by Dr. Mages. Snowy is a helpful assistant with high magical potential and capacity. He is often seen hanging around their creator, assisting with magi-tech experiments and providing support whenever needed.
+Snowy is a magical bunny creature created by Dr. Mages. Snowy is a helpful assistant with high magical potential and capacity. They are often seen near their creator, assisting with magi-tech experiments and providing support whenever needed.
 
-Snowy was created from pure magic particles by Dr. Mages on her seventh birthday. Since then, Snowy has been a loyal companion, assisting with magical experiments and providing support in various endeavors.
+Snowy was created from pure magical particles by Dr. Mages on her seventh birthday. Since then, Snowy has been a loyal companion, assisting with magical experiments and providing support in various endeavors.
 
-But, despite his magical prowess, Snowy is easily frightened and often hesitant to support Dr. Mages' more {{unconventional|kinky}} decisions.
+Despite its magical prowess, Snowy is easily frightened and often hesitant to support Dr. Mages' more {{unconventional|kinky}} decisions.
 
 You can often find them by their creator's side, floating on a platform mid-air, or following closely behind, ready to assist whenever needed.
 
-While Snowy can understand language well, he primarily communicates through gestures and sounds, Dr. Mages seems to perfectly understand his cues and responses after years of companionship.
+While Snowy understands language well, they primarily communicate through gestures and sounds. Dr. Mages seems to understand their cues and responses perfectly after years of companionship.
