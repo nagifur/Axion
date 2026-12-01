@@ -46,9 +46,10 @@ and a vending machine that breaks dispenses nothing. Runtime breakage lasts unti
 
 Staff occasionally choose a free reachable occupiable prop, including in another
 room or on another accessible floor. They can also be dragged onto one. The actor
-remains in the room but is hidden, unavailable to other actors, and cannot be
-dragged until the interaction ends. The prop is claimed on arrival, not while
-travelling; others choose another if it becomes occupied. Its fourth sprite row
+remains in the room but its sprite is hidden, it is unavailable to other actors,
+and it cannot be dragged until the interaction ends. Its name tag remains visible
+and selectable at the prop, including in hover-only mode. The prop is claimed on
+arrival, not while travelling; others choose another if it becomes occupied. Its fourth sprite row
 shows while occupied. Interruptions, death, breakage, and live removal release it.
 Stall use lasts 8–18 seconds and does not roll for breakage on entry.
 [`propUse.ts`](../../src/lib/sim/propUse.ts) shares the entrance and occupation rules.

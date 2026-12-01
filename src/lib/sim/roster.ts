@@ -114,7 +114,7 @@ export const SIM_OVERRIDES: Record<string, SimOverride> = {
   mellisa: { exclude: true },
   // "Very few people have seen him in person."
   sypher: { weight: 0.15 },
-  reef: { trespassResponse: { swallowChance: 0.1, sizeRatio: 1 } },
+  reef: { trespassResponse: { swallowChance: 1, sizeRatio: 1 } },
 };
 
 export const DEFAULT_TINT = '#7ef5ff';

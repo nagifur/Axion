@@ -13,6 +13,8 @@ export interface TagBox {
   height: number;
   /** Larger depth is nearer the camera and is placed first. */
   depth: number;
+  /** Keep tags for hidden prop occupants on the feed. */
+  keepInView?: boolean;
 }
 
 const TAG_GAP = 2;
@@ -20,7 +22,8 @@ const TAG_MAX_NUDGES = 8;
 const TAG_MIN_HEAD_Y = 8;
 
 /**
- * Places tags front to back above their heads; any tag that would overlap one already placed moves up.
+ * Places tags front to back, moving overlaps upward. Hidden occupants stay on the feed,
+ * moving down instead when there is no room above.
  * Returns each tag's centre-bottom anchor in layer pixels, in input order.
  */
 export function layoutTags(tags: TagBox[], room: { width: number; height: number }, layer: { width: number; height: number }): Point[] {
@@ -29,14 +32,27 @@ export function layoutTags(tags: TagBox[], room: { width: number; height: number
   const order = tags.map((_, index) => index).sort((a, b) => tags[b].depth - tags[a].depth);
   for (const index of order) {
     const tag = tags[index];
-    const x = (tag.head.x / room.width) * layer.width;
+    let x = (tag.head.x / room.width) * layer.width;
     let bottom = (Math.max(TAG_MIN_HEAD_Y, tag.head.y - 1) / room.height) * layer.height;
+    if (tag.keepInView) {
+      const halfWidth = Math.min(tag.width, layer.width) / 2;
+      x = Math.max(halfWidth, Math.min(layer.width - halfWidth, x));
+      bottom = Math.max(Math.min(tag.height, layer.height), Math.min(layer.height, bottom));
+    }
     const left = x - tag.width / 2;
     const right = x + tag.width / 2;
+    let movingDown = false;
     for (let attempt = 0; attempt < TAG_MAX_NUDGES; attempt++) {
       const hit = placed.find((box) => left < box.right + TAG_GAP && right > box.left - TAG_GAP && bottom - tag.height < box.bottom && bottom > box.top);
       if (!hit) break;
-      bottom = hit.top - 1;
+      const above = hit.top - 1;
+      if (!tag.keepInView || (!movingDown && above >= tag.height)) bottom = above;
+      else {
+        movingDown = true;
+        const below = hit.bottom + 1 + tag.height;
+        if (below > layer.height) break;
+        bottom = below;
+      }
     }
     placed.push({ left, right, top: bottom - tag.height, bottom });
     positions[index] = { x, y: bottom };
@@ -110,7 +126,7 @@ export class NameTags {
       }
     }
 
-    const visible: { agent: CameraActor; button: HTMLButtonElement; head: Point }[] = [];
+    const visible: { agent: CameraActor; button: HTMLButtonElement; head: Point; insideProp: boolean }[] = [];
     for (const agent of actors) {
       const tag = this.tags.get(agent) ?? this.create(agent);
       const creature = agent instanceof Creature;
@@ -146,20 +162,24 @@ export class NameTags {
       if (tag.bubble.textContent !== bubble) tag.bubble.textContent = bubble;
 
       const held = agent.held;
-      const shown = renderer.isVisible(agent, world) || (held && agent.room === state.viewed);
+      const insideProp = !!renderer.tagProp(agent);
+      const shown = renderer.isTagVisible(agent, world) || (held && agent.room === state.viewed);
       const highlighted = agent === state.hovered || agent === state.selected;
       tag.button.hidden = !shown;
       tag.button.classList.toggle('is-held', held);
-      tag.button.classList.toggle('is-quiet', !state.showAll && !highlighted);
+      tag.button.classList.toggle('is-occupant', insideProp);
+      tag.button.classList.toggle('is-quiet', !state.showAll && !highlighted && !insideProp);
       tag.button.classList.toggle('is-active', highlighted);
       if (shown) {
         const head = held && state.heldHead?.agent === agent ? state.heldHead.head : renderer.headPosition(agent);
-        visible.push({ agent, button: tag.button, head });
+        visible.push({ agent, button: tag.button, head, insideProp });
       }
     }
 
     const positions = layoutTags(
-      visible.map(({ agent, button, head }) => ({ head, width: button.offsetWidth, height: button.offsetHeight, depth: agent.y })),
+      visible.map(({ agent, button, head, insideProp }) => ({
+        head, width: button.offsetWidth, height: button.offsetHeight, depth: agent.y, keepInView: insideProp,
+      })),
       state.viewed,
       { width: this.layer.clientWidth, height: this.layer.clientHeight },
     );

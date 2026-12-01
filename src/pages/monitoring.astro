@@ -543,6 +543,7 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
   }
   .monitor-tag[hidden]{ display:none }
   .monitor-tag.is-held{ visibility:hidden; pointer-events:none }
+  .monitor-tag.is-occupant{ cursor:pointer }
   .monitor-tag-name{
     padding:1px 5px; border-radius:2px; letter-spacing:0.08em; text-transform:uppercase;
     background:rgba(5, 8, 13, 0.78); border:1px solid color-mix(in srgb, var(--tag-tint, #7ef5ff) 55%, transparent);

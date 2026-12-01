@@ -118,9 +118,18 @@ export abstract class ActorRenderer {
     return actor.vore.inside?.predator ?? actor;
   }
 
-  /** Point just above an agent's head, in room pixels (for name tags). */
+  /** The prop containing the actor or the predator carrying them. */
+  tagProp(actor: CameraActor) {
+    return this.carrier(actor).insideProp;
+  }
+
+  /** Name-tag anchor above the actor, or above the prop hiding them. */
   headPosition(actor: CameraActor) {
     const agent = this.carrier(actor);
+    if (agent.insideProp) {
+      const bounds = agent.insideProp.bounds;
+      return { x: bounds.x + bounds.w / 2, y: bounds.y, height: bounds.h };
+    }
     const { name, frame, flip, y } = this.placement(agent);
     const offset = TRIP_CYCLE.includes(name) ? TRIP_HEAD_OFFSET : undefined;
     const x = agent.x + (offset ? Math.round(offset.x * agent.character.scale) * (flip ? -1 : 1) : 0);
@@ -128,8 +137,13 @@ export abstract class ActorRenderer {
   }
 
   isVisible(actor: CameraActor, world: World) {
+    return !this.tagProp(actor) && this.isTagVisible(actor, world);
+  }
+
+  /** Prop occupants have no sprite, but their tags remain on the camera. */
+  isTagVisible(actor: CameraActor, world: World) {
     const agent = this.carrier(actor);
-    if (agent.held || agent.insideProp || agent.room !== this.room || agent.alpha < 0.3) return false;
+    if (agent.held || agent.room !== this.room || agent.alpha < 0.3) return false;
     if (agent instanceof Creature && !agent.onCamera) return false;
     return agent.layer === 'room' || (world.elevatorFor(this.room)?.open ?? 0) > 0.4;
   }

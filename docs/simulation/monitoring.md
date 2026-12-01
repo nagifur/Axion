@@ -17,8 +17,10 @@ giants cannot overwhelm a room. Unknown heights and generated staff use 85%.
 This leaves more visible separation between very short and very tall profiles.
 
 Double-click a sprite or name tag to follow that specific agent, security guard, or
-creature between cameras. The **Follow selected** control also starts
-following; **Stop following**, double-clicking the same actor again, Esc, or manually
+creature between cameras. An actor inside a prop still has a visible, selectable name
+tag, even in hover-only mode, although their sprite is hidden and they cannot be dragged.
+Swallowed passengers' tags follow their carrier at the prop. The **Follow selected**
+control also starts following; **Stop following**, double-clicking the same actor again, Esc, or manually
 choosing a camera or floor stops it. Following waits on the last feed while the actor
 is off camera (including elevator rides), then resumes when they return. It stops when
 an agent leaves the facility, but not when they are absorbed: following tracks their

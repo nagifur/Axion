@@ -4,9 +4,13 @@ import { access, readFile } from 'node:fs/promises';
 import sharp from 'sharp';
 import { Agent } from '../src/lib/sim/agent.ts';
 import { Creature } from '../src/lib/sim/creature.ts';
+import { bindFeedInput } from '../src/lib/sim/monitorInput.ts';
+import { Renderer } from '../src/lib/sim/render.ts';
+import { toSimCharacter, toSimCreature } from '../src/lib/sim/roster.ts';
 import { Room } from '../src/lib/sim/room.ts';
-import { NameTags } from '../src/lib/sim/monitorTags.ts';
+import { layoutTags, NameTags } from '../src/lib/sim/monitorTags.ts';
 import { STATUS_EFFECTS } from '../src/lib/sim/statusEffects.ts';
+import { World } from '../src/lib/sim/world.ts';
 
 function setup(t) {
   const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
@@ -15,9 +19,11 @@ function setup(t) {
     else delete globalThis.document;
   });
   const createElement = () => ({
-    children: [], attributes: new Map(), properties: new Map(), classes: new Set(),
+    children: [], attributes: new Map(), properties: new Map(), classes: new Set(), listeners: new Map(),
     textContent: '', hidden: false, offsetWidth: 80, offsetHeight: 40,
     classList: {
+      add(name) { this.owner.classes.add(name); },
+      remove(name) { this.owner.classes.delete(name); },
       toggle(name, enabled) {
         if (enabled) this.owner.classes.add(name);
         else this.owner.classes.delete(name);
@@ -26,7 +32,9 @@ function setup(t) {
     style: { setProperty(name, value) { this.owner.properties.set(name, value); } },
     append(...children) { this.children.push(...children); },
     replaceChildren(...children) { this.children = children; },
-    addEventListener() {},
+    addEventListener(type, handler) { this.listeners.set(type, handler); },
+    fire(type, event = {}) { this.listeners.get(type)?.(event); },
+    contains(element) { return this === element || this.children.some((child) => child.contains(element)); },
     setAttribute(name, value) { this.attributes.set(name, value); },
     getAttribute(name) { return this.attributes.get(name) ?? null; },
     remove() { this.removed = true; },
@@ -49,18 +57,181 @@ function setup(t) {
   }, room, { x: 200, y: 120 });
   const world = { agents: [agent], actorsIn() { return this.agents; }, swallowedIn() { return []; } };
   let visible = true;
-  const renderer = { isVisible: () => visible, headPosition: () => ({ x: 200, y: 50 }) };
+  const renderer = {
+    isTagVisible: () => visible,
+    tagProp: (actor) => (actor.vore.inside?.predator ?? actor).insideProp,
+    headPosition: () => ({ x: 200, y: 50 }),
+  };
   const state = { viewed: room, showAll: false, hovered: null, selected: null };
-  const tags = new NameTags(layer, { select() {}, hover() {}, hovered: () => null });
+  let selected = null;
+  const tags = new NameTags(layer, { select: (actor) => { selected = actor; }, hover() {}, hovered: () => null });
   const sync = () => tags.sync(world, renderer, state);
   sync();
   const button = layer.children[0];
   return {
-    agent, world, button, sync, state, layer,
+    agent, world, button, sync, state, layer, tags,
     statuses: button.children[0], bubble: button.children[1],
     hide: () => { visible = false; },
+    selected: () => selected,
   };
 }
+
+function propFixture() {
+  const room = new Room({
+    id: 'washroom', name: 'Washroom', camera: 'washroom', level: 0, width: 240, height: 160,
+    nav: { floor: Array.from({ length: 160 }, () => [0, 240]), exits: [] },
+    props: [{ type: 'stall', asset: 'stall', x: 5, y: 1, w: 48, h: 48, flip: true,
+      artBounds: { x: 3, y: 4, w: 30, h: 40 } }], links: {},
+  });
+  const world = new World({ rooms: [room], roster: [], creatureRoster: [] });
+  world.arrive = () => undefined;
+  const renderer = Object.assign(Object.create(Renderer.prototype), {
+    room,
+    placement: (actor) => ({ name: 'idleRight1', frame: { h: 48 }, flip: false, y: actor.y - 48 }),
+  });
+  return { room, world, renderer, prop: room.props[0] };
+}
+
+const staff = (id, vore, height) => toSimCharacter({ id, data: {
+  title: id, position: 'Researcher', species: 'Human', height, accessLevel: 3, employeeID: 1,
+  positiveTraits: [], negativeTraits: [], vorePreference: vore,
+} });
+
+test('prop occupants and swallowed passengers keep selectable tags until they leave', (t) => {
+  const { tags, layer, state, selected } = setup(t);
+  const { room, world, renderer, prop } = propFixture();
+  const predator = world.spawn(staff('Predator', ['Predator'], '6 m'), room, { x: 60, y: 100 });
+  const prey = world.spawn(staff('Prey', ['Prey'], '1.7 m'), room, { x: 65, y: 100 });
+  assert.equal(world.vore.swallow(predator, prey, 'oral'), true);
+  assert.equal(prop.enter(predator), true);
+  state.viewed = room;
+  const sync = () => tags.sync(world, renderer, state);
+  sync();
+
+  const [predatorTag, preyTag] = layer.children.slice(-2);
+  const bounds = prop.bounds;
+  assert.deepEqual(renderer.headPosition(predator), { x: bounds.x + bounds.w / 2, y: bounds.y, height: bounds.h });
+  assert.deepEqual(renderer.headPosition(prey), renderer.headPosition(predator));
+  assert.equal(renderer.isVisible(predator, world), false);
+  assert.equal(renderer.isVisible(prey, world), false);
+  assert.equal(renderer.hitTest(world, predator.x, predator.y), null);
+  assert.equal(predator.draggable, false);
+  for (const [actor, button] of [[predator, predatorTag], [prey, preyTag]]) {
+    assert.equal(button.hidden, false);
+    assert.equal(button.classes.has('is-occupant'), true);
+    assert.equal(button.classes.has('is-quiet'), false, 'hover-only mode must not hide the name');
+    assert.equal(tags.actorFor(button.children[2]), actor);
+    button.fire('click');
+    assert.equal(selected(), actor);
+    assert.ok(parseFloat(button.style.top) >= button.offsetHeight, 'the entire tag stays in the feed');
+    assert.ok(parseFloat(button.style.left) >= button.offsetWidth / 2, 'the tag stays inside the left edge');
+  }
+  assert.notEqual(predatorTag.style.top, preyTag.style.top, 'overlapping tags remain separately selectable');
+
+  predator.alpha = 0.1;
+  sync();
+  assert.equal(predatorTag.hidden, true);
+  assert.equal(preyTag.hidden, true);
+  assert.equal(tags.actorFor(predatorTag.children[2]), null);
+  predator.alpha = 1;
+  prop.leave(predator);
+  sync();
+  assert.equal(renderer.isVisible(predator, world), true);
+  assert.equal(predatorTag.classes.has('is-occupant'), false);
+  assert.equal(predatorTag.classes.has('is-quiet'), true);
+  assert.equal(preyTag.classes.has('is-quiet'), true);
+  world.agents = [];
+  sync();
+  assert.equal(predatorTag.removed, true);
+  assert.equal(preyTag.removed, true);
+});
+
+test('a creature inside a prop has a selectable tag but no visible or draggable sprite', (t) => {
+  const { tags, layer, state } = setup(t);
+  const { room, world, renderer, prop } = propFixture();
+  const profile = toSimCreature({ id: 'creature', data: {
+    title: 'Creature', nickname: 'Resident', containmentClass: 'Safe', type: 'Creature', species: 'Lizard',
+  } });
+  const creature = new Creature(profile, room);
+  world.creatures.push(creature);
+  assert.equal(prop.enter(creature), true);
+  state.viewed = room;
+  tags.sync(world, renderer, state);
+  const button = layer.children.at(-1);
+  assert.equal(renderer.isVisible(creature, world), false);
+  assert.equal(renderer.isTagVisible(creature, world), true);
+  assert.equal(creature.draggable, false);
+  assert.equal(button.hidden, false);
+  assert.equal(button.classes.has('is-quiet'), false);
+  assert.equal(tags.actorFor(button.children[2]), creature);
+  creature.away = true;
+  assert.equal(renderer.isTagVisible(creature, world), false);
+  tags.sync(world, renderer, state);
+  assert.equal(button.removed, true);
+});
+
+test('prop tags at the top and sides of a feed stay visible without overlapping', () => {
+  const tags = Array.from({ length: 3 }, (_, depth) => ({
+    head: { x: 0, y: 0 }, width: 60, height: 18, depth, keepInView: true,
+  }));
+  const positions = layoutTags(tags, { width: 200, height: 100 }, { width: 200, height: 100 });
+  assert.deepEqual(positions.map(({ x }) => x), [30, 30, 30]);
+  assert.deepEqual(positions.map(({ y }) => y), [56, 37, 18]);
+  const [right] = layoutTags([{ ...tags[0], head: { x: 200, y: 100 } }],
+    { width: 200, height: 100 }, { width: 200, height: 100 });
+  assert.equal(right.x, 170);
+  assert.ok(right.y <= 100);
+});
+
+test('pointer selection and following work on a non-draggable prop occupant tag', (t) => {
+  const { layer } = setup(t);
+  const { room, world, renderer, prop } = propFixture();
+  const agent = world.spawn(staff('Occupant', ['None'], '1.7 m'), room, { x: 60, y: 100 });
+  assert.equal(prop.enter(agent), true);
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  t.after(() => {
+    if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow);
+    else delete globalThis.window;
+  });
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: {
+    addEventListener() {}, clearTimeout() {},
+  } });
+  const root = document.createElement('div');
+  const toggle = document.createElement('button');
+  root.querySelector = (selector) => selector === '[data-monitor-toggle-tags]' ? toggle : null;
+  const surface = document.createElement('div');
+  surface.setPointerCapture = () => {};
+  surface.hasPointerCapture = () => true;
+  surface.releasePointerCapture = () => {};
+  const canvas = document.createElement('canvas');
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: room.width, height: room.height });
+  let selected = null;
+  let followed = null;
+  const selection = {
+    select: (actor) => { selected = actor; },
+    toggleFollowing: (actor) => { followed = actor; },
+  };
+  const input = bindFeedInput({
+    root, canvas, inputSurface: surface, tagLayer: layer, world, selection,
+    listeners: { listen: (target, type, listener) => target.addEventListener(type, listener) },
+    editorPanel: { active: false, editor: null }, currentRoom: () => room,
+    getRenderer: () => renderer, getPropPicker: () => null,
+    cameraOnLevel: () => undefined, switchCamera() {}, updateCameraCounts() {}, log() {},
+  });
+  toggle.fire('click');
+  input.syncTags(renderer);
+  const button = layer.children.at(-1);
+  assert.equal(button.classes.has('is-quiet'), false);
+  document.elementFromPoint = () => button.children[2];
+  const event = { clientX: 20, clientY: 20, pointerId: 1, button: 0, isPrimary: true, detail: 1, preventDefault() {} };
+  surface.fire('pointerdown', event);
+  surface.fire('pointerup', event);
+  assert.equal(selected, agent);
+  surface.fire('dblclick', event);
+  assert.equal(followed, agent);
+  assert.equal(agent.held, false);
+  assert.equal(agent.insideProp, prop);
+});
 
 test('shocked artwork exists and its popup follows refresh, pause, removal and expiry', async (t) => {
   await access(new URL(STATUS_EFFECTS.shocked.popup.icon));

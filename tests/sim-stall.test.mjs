@@ -150,7 +150,7 @@ test('dragging staff onto a free stall uses it and occupied stalls reject anothe
   assert.equal(agent.insideProp, undefined);
 });
 
-test('a hidden occupant and swallowed passengers cannot be seen or targeted', () => {
+test('a hidden occupant and swallowed passengers have no sprites and cannot be targeted by actors', () => {
   const washroom = room('washroom', [stall(40)]);
   const world = setup(washroom);
   const predator = world.spawn(person('pred', ['Predator'], '6 m'), washroom, { x: 64, y: 100 });
