@@ -17,6 +17,7 @@ from its `PROP_TYPES` entry, or automatically detected power-off and broken artw
 | `impactArea` | Optional frame-relative rectangle used to measure distance from a tripping agent; defaults to the visible artwork's bounding box and is mirrored for flipped props. |
 | `dispenses` | Item type agents can get from the prop while it works and, if switchable, is on (see [Dispensers](assets.md#dispensers-vending-machines)). |
 | `occupancy` | Allows one actor inside, hiding them until they leave; defines an activity, duration range, and optional `flushRemains`. Stalls opt in. |
+| `standingUse` | Visible staff use: an activity, duration range, normalized `positions` along the interaction side, and optional status IDs to refresh during use. Each position is one reserved slot. |
 | `breakParticles` | One or more particle sets and optional artwork-relative emission area to use when the prop breaks (see [Breakage Particles](assets.md#breakage-particles)). |
 
 `room.json` can set how a prop starts. Only props whose type allows it may use these:
@@ -53,6 +54,15 @@ arrival, not while travelling; others choose another if it becomes occupied. Its
 shows while occupied. Interruptions, death, breakage, and live removal release it.
 Stall use lasts 8–18 seconds and does not roll for breakage on entry.
 [`propUse.ts`](../../src/lib/sim/propUse.ts) shares the entrance and occupation rules.
+
+Standing-use props share voluntary trip planning, including travel between rooms and
+floors, and accept drag/drop use. Staff reserve a distinct reachable slot when their
+approach starts and remain visible while using it. Completion, cancellation, death,
+breakage or removal releases the slot. Points respect artwork bounds, mirroring,
+the configured interaction side and walkable floor; inaccessible slots are excluded.
+`big_sink_f` provides three bottom-side slots. Washing hands takes 3–5 simulation
+seconds and refreshes `wet` while washing, leaving it active briefly afterward.
+This does not use a stall's hidden occupancy or change its disposal behavior.
 
 Staff with the `Maintenance` job title (case-insensitive, at any clearance level)
 prioritize the nearest reachable broken prop, passage door, or door panel in their
@@ -101,6 +111,12 @@ colour. Most built-in effects are `negative`, while `napping` is `neutral`. A de
 - `replaces`: effect ids that applying this one removes, for stages
   that supersede earlier ones: `absorbing` replaces `acid`, remains forms replace both,
   and `dead`/`acid` clear `napping`.
+- `interactions`: rules with `with` (an already-active status ID), optional positive
+  `durationMultiplier`, and optional `onApply(target)` callback. Matching is captured
+  before replacements; multipliers compose in definition order and affect duration
+  overrides too. Callbacks run after application, including timed refreshes, but not
+  rejected applications or permanent no-ops. Rules only affect incoming effects,
+  never retroactively change existing ones, and cannot multiply an untimed effect.
 - `remains: { look }`: makes it a [remains status](#remains-statuses); whoever has it
   becomes that pile.
 - `blocksActions`: pauses an agent's or creature's current task, movement, and autonomous
@@ -119,8 +135,8 @@ colour. Most built-in effects are `negative`, while `napping` is `neutral`. A de
   (`expired`). Use it to undo any persistent changes made by `onApply`.
 
 The target contains `kind` and `entity`; narrow by `kind` before accessing
-entity-specific fields. Definitions need no sprite or other art. No wet, fire or
-bleeding gameplay is enabled yet.
+entity-specific fields. Definitions need no sprite or other art. Fire and bleeding
+gameplay are not enabled yet.
 
 For an overhead character popup, add `popup: { icon?, color, background? }` to the
 definition. Use an asset URL for `icon` (for example,
@@ -198,7 +214,11 @@ idle artwork, shaking and a yellow-bordered popup using
 and optional background are configured in the effect's `popup` definition.
 The popup does not overwrite speech bubbles, and coexists with `napping`.
 The same task resumes afterward, including a maintenance repair and its claim.
-Shock does not currently damage HP or spread to other agents/items.
+Dry shocks do not damage HP. While `wet` is active, an incoming shock lasts three
+times as long (six seconds by default) and immediately removes 40% of maximum HP,
+potentially killing the actor through the normal death system. This rule lives in
+`shocked.interactions`; it also applies to scripted shocks and timed refreshes.
+Shock does not spread to other agents/items.
 
 [`electrical.ts`](../../src/lib/sim/electrical.ts) controls exposure:
 
@@ -210,7 +230,7 @@ Shock does not currently damage HP or spread to other agents/items.
   once per interaction attempt. Drag/drop previews and paused updates never roll.
   Broken electrical props remain inspectable through drag/drop with a
   **shock risk** warning; broken non-electrical props remain unavailable.
-- A successful shock gives four seconds of grace after its normal two-second
+- A successful shock gives four seconds of grace after its actual
   stun, and exposure cannot refresh a shock that is still active.
 - Only broken props explicitly marked `electric` qualify, even when switched off,
   matching their existing spark behavior. Removed, distant and other-room props
@@ -223,6 +243,14 @@ The reach, chances and grace duration are exported constants in
 [`electrical.ts`](../../src/lib/sim/electrical.ts). Use
 `agent.statuses.apply('shocked')` for scripted shocks; normal electrical exposure
 also logs a warning and applies the recovery grace.
+
+### Wet
+
+`wet` applies to agents and creatures, uses
+[`wet.svg`](../../src/sim_assets/icons/wet.svg), and lasts six simulation seconds
+(`WET_SECONDS`). Sink use refreshes it until washing ends. It does not block actions.
+Applying it after a shock has started does not extend that shock or deal damage;
+the interaction is evaluated when `shocked` is applied.
 
 ### Scared
 

@@ -10,7 +10,7 @@ import type { CameraActor, World } from './world.ts';
 import { tryElectricalShock } from './electrical.ts';
 import { passagePartBounds } from './door.ts';
 import { openPassageDoor } from './transport.ts';
-import { useProp } from './propUse.ts';
+import { freeStandingSlots, useProp, useStandingProp } from './propUse.ts';
 import { range } from './random.ts';
 
 export type DropTarget =
@@ -87,7 +87,9 @@ export function dropTarget(
         ? { kind: 'seat', room, point: free[0], label: `Sit on ${prop.type}` }
         : { kind: 'invalid', label: `The ${prop.type} is occupied` };
     }
-    const stand = prop.standPoint(room);
+    const standing = !prop.broken && prop.kind.standingUse ? freeStandingSlots(prop, room) : undefined;
+    if (standing && !standing.length) return { kind: 'invalid', label: `The ${prop.type} has no free reachable slots` };
+    const stand = standing?.[0]?.point ?? prop.standPoint(room);
     if (!stand || !room.isWalkable(stand)) {
       return { kind: 'invalid', label: `Cannot reach the ${prop.type}` };
     }
@@ -99,6 +101,7 @@ export function dropTarget(
         ? { kind: 'invalid', label: `The ${prop.type} is occupied` }
         : { kind: 'prop', room, point: stand, prop, label: `Use ${prop.type}` };
     }
+    if (standing) return { kind: 'prop', room, point: stand, prop, label: `Use ${prop.type}` };
     const dispensed = prop.dispensing;
     if (dispensed) {
       return agent.item
@@ -168,6 +171,8 @@ export function placeActor(world: World, agent: CameraActor, target: DropTarget)
     agent.setPlan(world, [openPassageDoor(target.door)]);
   } else if (target.kind === 'prop' && target.prop.dispensing) {
     agent.setPlan(world, [getFromDispenser(target.prop)]);
+  } else if (target.kind === 'prop' && target.prop.kind.standingUse && !target.prop.broken) {
+    agent.setPlan(world, [useStandingProp(target.prop)]);
   } else if (target.kind === 'prop' && target.prop.kind.occupancy) {
     const { activity, seconds } = target.prop.kind.occupancy;
     agent.setPlan(world, [useProp(target.prop, range(seconds.min, seconds.max), activity)]);

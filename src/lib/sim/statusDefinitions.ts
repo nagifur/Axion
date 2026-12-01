@@ -25,6 +25,14 @@ export const STATUS_POLARITIES: Readonly<Record<StatusPolarity, { label: string;
   neutral: { label: 'Neutral', color: '#7ef5ff' },
 };
 
+export interface StatusInteraction {
+  /** Matches an effect already active when this effect is applied, before replacements. */
+  with: string;
+  durationMultiplier?: number;
+  /** Runs on each successful application, including timed refreshes. */
+  onApply?(target: StatusTarget): void;
+}
+
 export interface StatusEffectDefinition {
   label: string;
   polarity: StatusPolarity;
@@ -35,6 +43,8 @@ export interface StatusEffectDefinition {
   hidesPopups?: readonly string[];
   /** Applying this removes these effects: a later stage superseding earlier ones, like acid → absorbing. */
   replaces?: readonly string[];
+  /** Matching rules compose in definition order; they do not retroactively change active effects. */
+  interactions?: readonly StatusInteraction[];
   /**
    * The target becomes a remains pile with this artwork (src/sim_assets/remains/<look>.png) while this is active.
    * The vore system turns anyone with such a status into the pile; VORE_TYPES outcomes name which one prey become.
@@ -65,6 +75,7 @@ export interface StatusEffectDefinition {
 }
 
 export const SHOCK_SECONDS = 2;
+export const WET_SECONDS = 6;
 export const SCARED_SECONDS = 10;
 export const EXHAUSTED_SECONDS = 5;
 export const NAP_SECONDS = 20;
@@ -167,6 +178,13 @@ export const STATUS_EFFECTS: Record<string, StatusEffectDefinition> = {
     polarity: 'negative',
     targets: ['agent'],
     duration: SHOCK_SECONDS,
+    interactions: [{
+      with: 'wet',
+      durationMultiplier: 3,
+      onApply(target) {
+        if (isActor(target)) target.entity.stats.hp.current -= target.entity.stats.hp.max * 0.4;
+      },
+    }],
     blocksActions: true,
     activity: { label: 'Shocked', priority: 60 },
     popup: {
@@ -176,7 +194,17 @@ export const STATUS_EFFECTS: Record<string, StatusEffectDefinition> = {
     onApply(target) {
       if (target.kind !== 'agent') return;
       target.entity.moving = false;
-      target.entity.shake = SHOCK_SECONDS;
+      target.entity.shake = target.entity.statuses.get('shocked')?.remaining ?? SHOCK_SECONDS;
+    },
+  },
+  wet: {
+    label: 'Wet',
+    polarity: 'negative',
+    targets: ['agent', 'creature'],
+    duration: WET_SECONDS,
+    popup: {
+      icon: new URL('../../sim_assets/icons/wet.svg', import.meta.url).href,
+      color: '#67cfff',
     },
   },
   scared: {

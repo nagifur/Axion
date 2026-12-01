@@ -138,17 +138,26 @@ export class StatusEffects {
     if (definition.permanent && (duration !== undefined || definition.duration !== undefined)) {
       throw new Error(`Status effect "${id}" is permanent and cannot have a duration.`);
     }
-    const seconds = duration ?? definition.duration;
+    let seconds = duration ?? definition.duration;
     validateDuration(seconds);
     if (!definition.targets.includes(this.target.kind) || definition.canApply?.(this.target) === false) return false;
     const existing = this.effects.get(id);
     if (existing && existing.remaining === null && seconds === undefined) return false;
+    const interactions = definition.interactions?.filter((rule) => this.has(rule.with)) ?? [];
+    for (const { durationMultiplier } of interactions) {
+      if (durationMultiplier === undefined) continue;
+      validateDuration(durationMultiplier);
+      if (seconds === undefined) throw new Error(`Cannot multiply the duration of permanent status effect "${id}".`);
+      seconds *= durationMultiplier;
+      validateDuration(seconds);
+    }
     for (const replaced of definition.replaces ?? []) this.remove(replaced);
     this.effects.set(id, { definition, remaining: seconds ?? null, duration: seconds ?? null });
     if (!existing) {
       this.changed?.(id, true);
       definition.onApply?.(this.target);
     }
+    for (const interaction of interactions) interaction.onApply?.(this.target);
     return true;
   }
 

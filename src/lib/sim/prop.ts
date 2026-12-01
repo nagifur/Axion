@@ -304,8 +304,18 @@ export class Prop implements PlacedProp {
 
   /** Preferred standing point before snapping to the walkable floor. */
   get interactionPoint(): Point {
+    return this.interactionPointAt(0.5);
+  }
+
+  private interactionPointAt(position: number): Point {
+    if (!Number.isFinite(position) || position < 0 || position > 1) {
+      throw new Error(`${this.type}: interaction position must be between 0 and 1.`);
+    }
     const bounds = this.bounds;
-    const center = { x: bounds.x + bounds.w / 2, y: bounds.y + bounds.h / 2 };
+    const center = {
+      x: bounds.x + bounds.w * (this.flip ? 1 - position : position),
+      y: bounds.y + bounds.h * position,
+    };
     switch (this.side) {
       case 'top': return { x: center.x, y: bounds.y - INTERACTION_GAP };
       case 'bottom': return { x: center.x, y: bounds.y + bounds.h + INTERACTION_GAP };
@@ -320,8 +330,8 @@ export class Prop implements PlacedProp {
   }
 
   /** Where someone stands to use or repair the prop, or null if its configured side is inaccessible. */
-  standPoint(room: Room): Point | null {
-    const point = this.interactionPoint;
+  standPoint(room: Room, position = 0.5): Point | null {
+    const point = this.interactionPointAt(position);
     if (!this.interactionSide && !this.kind.interactionSide) return room.nearestWalkable(point);
     const bounds = this.bounds;
     const onSide = (candidate: Point) => {

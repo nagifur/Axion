@@ -15,7 +15,7 @@ import { planDisposalResponse, planSecurity } from './security.ts';
 import { planEscortedStaff, planStaffEscort } from './trespass.ts';
 import { DEFAULT_BEHAVIOR } from './roster.ts';
 import { planRemainsDisposal } from './remainsDisposal.ts';
-import { planPropTrip } from './propUse.ts';
+import { freeStandingSlots, planPropTrip } from './propUse.ts';
 
 // Decision making: what an idle agent does next.
 
@@ -134,7 +134,8 @@ function planningContext(agent: Agent, world: World) {
   const storedItems = agent.item || agent.impostor ? [] : agent.inventory
     .filter((item) => accessCardLevel(item) === undefined);
   const occupiableProps = world.rooms.some((candidate) => (candidate === room || !candidate.cell) &&
-    candidate.props.some((prop) => prop.kind.occupancy && !prop.broken && !prop.occupant));
+    candidate.props.some((prop) => !prop.broken &&
+      ((prop.kind.occupancy && !prop.occupant) || freeStandingSlots(prop, candidate).length > 0)));
 
   return {
     agent, world, room, darkness, stayed, inRoom, crowded, period, working, workRooms, workStep, wandering,

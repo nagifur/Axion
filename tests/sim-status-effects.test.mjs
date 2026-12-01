@@ -123,6 +123,49 @@ test('permanent definitions never expire but can be removed, replaced and cleare
   assert.deepEqual(removals, ['removed', 'removed', 'removed']);
 });
 
+test('data-defined interactions compose before replacement and run on successful timed refreshes', (t) => {
+  const { statuses } = new Item(placed('test'));
+  const calls = [];
+  const first = register(t, 'test-catalyst', {});
+  const second = register(t, 'test-second-catalyst', {});
+  const incoming = register(t, 'test-reactive', {
+    duration: 2,
+    replaces: [first],
+    interactions: [
+      { with: first, durationMultiplier: 3, onApply: (target) => calls.push(target.kind) },
+      { with: second, durationMultiplier: 2 },
+    ],
+  });
+  statuses.apply(first);
+  statuses.apply(second);
+  statuses.apply(incoming, 4);
+  assert.equal(statuses.get(incoming).duration, 24, 'multipliers also affect explicit duration overrides');
+  assert.equal(statuses.has(first), false);
+  assert.deepEqual(calls, ['item'], 'the replaced catalyst still triggers its rule');
+  statuses.apply(first);
+  statuses.apply(incoming);
+  assert.equal(statuses.get(incoming).duration, 12);
+  assert.deepEqual(calls, ['item', 'item']);
+  statuses.remove(second);
+  statuses.apply(incoming);
+  assert.equal(statuses.get(incoming).duration, 2, 'missing catalysts do not trigger rules');
+});
+
+test('invalid interaction multipliers fail without changing active effects', (t) => {
+  const { statuses } = new Item(placed('test'));
+  const catalyst = register(t, 'test-catalyst', {});
+  statuses.apply(catalyst);
+  for (const multiplier of [0, -1, NaN, Infinity]) {
+    const id = register(t, `test-multiplier-${multiplier}`, {
+      duration: 2, replaces: [catalyst],
+      interactions: [{ with: catalyst, durationMultiplier: multiplier }],
+    });
+    assert.throws(() => statuses.apply(id), /duration/);
+    assert.equal(statuses.has(id), false);
+    assert.equal(statuses.has(catalyst), true);
+  }
+});
+
 test('DEBUG removes permanent death and remains statuses from the selected actor', (t) => {
   const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
   Object.defineProperty(globalThis, 'document', {

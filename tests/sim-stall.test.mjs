@@ -4,7 +4,7 @@ import { dropTarget, placeActor } from '../src/lib/sim/agentDrag.ts';
 import { Creature } from '../src/lib/sim/creature.ts';
 import { Item } from '../src/lib/sim/item.ts';
 import { AGENT_ACTIVITIES } from '../src/lib/sim/planning.ts';
-import { planPropTrip, useProp } from '../src/lib/sim/propUse.ts';
+import { freeStandingSlots, planPropTrip, useProp, useStandingProp } from '../src/lib/sim/propUse.ts';
 import { setRandomSource } from '../src/lib/sim/random.ts';
 import { Remains } from '../src/lib/sim/remains.ts';
 import { planDisposal } from '../src/lib/sim/remainsDisposal.ts';
@@ -15,6 +15,7 @@ import { loadFacility } from '../src/lib/sim/roomLoader.ts';
 import { stepTowardCreatureRoom, stepTowardRoom } from '../src/lib/sim/routing.ts';
 import { propFrame, propCellOccupancy } from '../src/lib/sim/sprites.ts';
 import { wait } from '../src/lib/sim/tasks.ts';
+import { WET_SECONDS } from '../src/lib/sim/statusEffects.ts';
 import { VORE_TYPES } from '../src/lib/sim/vore.ts';
 import { World } from '../src/lib/sim/world.ts';
 import sharp from 'sharp';
@@ -148,6 +149,103 @@ test('dragging staff onto a free stall uses it and occupied stalls reject anothe
   world.update(0.1);
   assert.equal(prop.occupant, undefined);
   assert.equal(agent.insideProp, undefined);
+});
+
+test('three staff visibly use distinct bottom-side sink slots; a fourth cannot claim one', () => {
+  const washroom = room('washroom', [{
+    type: 'big_sink_f', asset: 'big_sink_f', x: 25, y: 10, w: 192, h: 96, flip: true, brokenLook: true,
+    artBounds: { x: 16, y: 12, w: 150, h: 55 },
+  }]);
+  const world = setup(washroom);
+  const prop = washroom.props[0];
+  const users = Array.from({ length: 4 }, (_, i) =>
+    world.spawn(person(`staff-${i}`), washroom, { x: 110, y: 125 }));
+  users[3].setPlan(world, [{ ...wait(100, 'Waiting'), interruptible: false }]);
+  const slots = freeStandingSlots(prop, washroom);
+  assert.equal(slots.length, 3);
+  for (const user of users.slice(0, 3)) {
+    user.setPlan(world, planPropTrip(user, world, { room: washroom, prop }));
+  }
+  world.update(0.1);
+  assert.deepEqual(freeStandingSlots(prop, washroom), []);
+  assert.equal(planPropTrip(users[3], world), undefined);
+  const target = dropTarget(world, users[3], prop.bounds, null, prop);
+  assert.equal(target.kind, 'invalid');
+  advanceUntil(world, () => users.slice(0, 3).every((user) => user.statuses.has('wet')));
+  const renderer = Object.assign(Object.create(Renderer.prototype), { room: washroom });
+  assert.equal(new Set(users.slice(0, 3).map((user) => user.x)).size, 3);
+  for (const user of users.slice(0, 3)) {
+    assert.ok(user.y >= prop.bounds.y + prop.bounds.h);
+    assert.equal(user.facing, 'back');
+    assert.equal(user.insideProp, undefined);
+    assert.equal(renderer.isVisible(user, world), true);
+  }
+  for (const user of users) user.setPlan(world, [wait(100, 'Finished')]);
+  assert.equal(freeStandingSlots(prop, washroom).length, 3);
+  world.update(WET_SECONDS - 0.01);
+  assert.equal(users[0].statuses.has('wet'), true);
+  world.update(0.01);
+  assert.equal(users[0].statuses.has('wet'), false);
+});
+
+test('sink approach reservations survive a temporary interruption and release when the plan is cancelled', () => {
+  const washroom = room('washroom', [{
+    type: 'big_sink_f', asset: 'big_sink_f', x: 25, y: 10, w: 192, h: 96, flip: false,
+  }]);
+  const world = setup(washroom);
+  const prop = washroom.props[0];
+  const agent = world.spawn(person('staff'), washroom, { x: 100, y: 150 });
+  agent.setPlan(world, [useStandingProp(prop)]);
+  assert.equal(freeStandingSlots(prop, washroom).length, 3, 'queued use does not reserve a slot');
+  world.update(0.1);
+  const available = freeStandingSlots(prop, washroom);
+  assert.equal(available.length, 2);
+  assert.equal(agent.statuses.has('wet'), false, 'walking toward a sink does not wet the actor');
+  agent.interrupt(world, wait(0.1, 'Interrupted'));
+  world.update(0.1);
+  world.update(0.1);
+  assert.deepEqual(freeStandingSlots(prop, washroom), available, 'resuming reuses the same reservation');
+  agent.interrupt(world, wait(5, 'Interrupted again'));
+  agent.setPlan(world, [wait(100)]);
+  assert.equal(freeStandingSlots(prop, washroom).length, 3, 'cancelling suspended use releases its slot too');
+});
+
+test('sink drops wash hands and release slots on completion, death, breakage or removal', () => {
+  for (const ending of ['completion', 'death', 'breakage', 'removal', 'interruption']) {
+    const washroom = room('washroom', [{
+      type: 'big_sink_f', asset: 'big_sink_f', x: 25, y: 10, w: 192, h: 96, flip: false, brokenLook: true,
+    }]);
+    const world = setup(washroom);
+    const prop = washroom.props[0];
+    const agent = world.spawn(person('staff'), washroom, { x: 100, y: 125 });
+    const target = dropTarget(world, agent, { x: 100, y: 50 }, null, prop);
+    assert.equal(target.label, 'Use big_sink_f');
+    assert.equal(placeActor(world, agent, target), true);
+    world.update(0.1);
+    assert.equal(agent.statuses.has('wet'), true);
+    assert.equal(freeStandingSlots(prop, washroom).length, 2);
+    if (ending === 'completion') world.update(5);
+    if (ending === 'death') agent.statuses.apply('dead');
+    if (ending === 'breakage') prop.break();
+    if (ending === 'removal') washroom.setProps([]);
+    if (ending === 'interruption') agent.setPlan(world, [wait(100)]);
+    world.update(0.1);
+    prop.repair();
+    if (ending === 'removal') washroom.props.push(prop);
+    assert.equal(freeStandingSlots(prop, washroom).length, 3, ending);
+  }
+});
+
+test('real restroom sink exposes three reachable bottom-side slots', async () => {
+  const facility = await loadFacility();
+  const washroom = new Room(facility.find(({ id }) => id === 'public-restroom'));
+  const prop = washroom.props.find(({ type }) => type === 'big_sink_f');
+  const slots = freeStandingSlots(prop, washroom);
+  assert.equal(slots.length, 3);
+  for (const { point } of slots) {
+    assert.ok(point.y >= prop.bounds.y + prop.bounds.h);
+    assert.equal(washroom.canReach(washroom.doors[0].inside, point), true);
+  }
 });
 
 test('a hidden occupant and swallowed passengers have no sprites and cannot be targeted by actors', () => {

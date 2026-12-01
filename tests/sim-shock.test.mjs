@@ -12,7 +12,7 @@ import { distanceToRect, segmentDistanceToRect } from '../src/lib/sim/navMap.ts'
 import { planRepair, REPAIR_SECONDS } from '../src/lib/sim/repairs.ts';
 import { Room } from '../src/lib/sim/room.ts';
 import { PROP_TYPES } from '../src/lib/sim/sprites.ts';
-import { SHOCK_SECONDS, STATUS_EFFECTS } from '../src/lib/sim/statusEffects.ts';
+import { SHOCK_SECONDS, STATUS_EFFECTS, WET_SECONDS } from '../src/lib/sim/statusEffects.ts';
 import { wait, walkTo } from '../src/lib/sim/tasks.ts';
 import { World } from '../src/lib/sim/world.ts';
 
@@ -199,6 +199,46 @@ test('electrical exposure cannot shock again until the full post-stun recovery g
   assert.equal(tryElectricalShock(agent, world, prop), false);
   world.update(0.25);
   assert.equal(tryElectricalShock(agent, world, prop), true, 'exposure is eligible again at the exact grace boundary');
+});
+
+test('wet shock triples paralysis, damages maximum HP, and preserves the full recovery grace', (t) => {
+  const { world, agent, prop } = setup();
+  t.mock.method(Math, 'random', () => 0);
+  agent.x = 90;
+  agent.statuses.apply('wet');
+  const hp = agent.stats.hp;
+  hp.current = hp.max * 0.8;
+  assert.equal(tryElectricalShock(agent, world, prop), true);
+  assert.equal(hp.current, hp.max * 0.4);
+  assert.equal(agent.statuses.get('shocked').duration, 6);
+  assert.equal(agent.shake, 6);
+  world.update(SHOCK_SECONDS);
+  assert.equal(agent.incapacitated, true, 'wet paralysis outlasts a normal shock');
+  world.update(6 - SHOCK_SECONDS);
+  assert.equal(agent.incapacitated, false);
+  assert.equal(tryElectricalShock(agent, world, prop), false);
+  world.update(SHOCK_RECOVERY_SECONDS - 0.25);
+  assert.equal(tryElectricalShock(agent, world, prop), false);
+  world.update(0.25);
+  assert.equal(tryElectricalShock(agent, world, prop), true);
+  assert.equal(hp.current, hp.max * 0.4, 'dry shocks still deal no damage');
+});
+
+test('Wet expires exactly, does not retroactively alter shock, and amplified damage can kill', () => {
+  const { world, agent } = setup(null);
+  agent.statuses.apply('shocked');
+  agent.statuses.apply('wet');
+  assert.equal(agent.statuses.get('shocked').duration, SHOCK_SECONDS);
+  agent.statuses.update(world, WET_SECONDS);
+  assert.equal(agent.statuses.has('wet'), false);
+  agent.statuses.apply('shocked');
+  assert.equal(agent.statuses.get('shocked').duration, SHOCK_SECONDS);
+  assert.equal(agent.stats.hp.current, agent.stats.hp.max);
+  agent.statuses.apply('wet');
+  agent.stats.hp.current = agent.stats.hp.max * 0.3;
+  agent.statuses.apply('shocked');
+  assert.equal(agent.dead, true);
+  assert.equal(agent.stats.hp.current, 0);
 });
 
 test('shock reach uses visible impact bounds and mirrors them for flipped props', (t) => {

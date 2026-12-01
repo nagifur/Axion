@@ -15,6 +15,12 @@ export type PropSide = (typeof PROP_SIDES)[number];
 export const isPropSide = (side: unknown): side is PropSide =>
   typeof side === 'string' && PROP_SIDES.some((value) => value === side);
 
+export interface PropActivity {
+  activity: string;
+  seconds: { min: number; max: number };
+  flushRemains?: boolean;
+}
+
 export interface PropType {
   /** File name in src/sim_assets/props/ without ".png". */
   asset: string;
@@ -39,10 +45,12 @@ export interface PropType {
   /** Item type (src/sim_assets/items/) agents can get from it while it is working and on. */
   dispenses?: string;
   /** One actor can enter this prop at a time; the actor is hidden until they leave. */
-  occupancy?: {
-    activity: string;
-    seconds: { min: number; max: number };
-    flushRemains?: boolean;
+  occupancy?: PropActivity;
+  /** Visible standing use; each fraction along the interaction side is one reservable slot. */
+  standingUse?: PropActivity & {
+    positions: readonly number[];
+    /** Refreshed while using the prop; the effect's default duration controls drying afterward. */
+    statuses?: readonly string[];
   };
   /** Particles thrown when it breaks at runtime. */
   breakParticles?: BreakParticles;
@@ -91,6 +99,16 @@ export const PROP_TYPES: Record<string, PropType> = {
     asset: 'stall',
     interactionSide: 'bottom',
     occupancy: { activity: 'Using the bathroom', seconds: { min: 8, max: 18 }, flushRemains: true },
+  },
+  big_sink_f: {
+    asset: 'big_sink_f',
+    interactionSide: 'bottom',
+    standingUse: {
+      activity: 'Washing hands',
+      seconds: { min: 3, max: 5 },
+      positions: [0.2, 0.5, 0.8],
+      statuses: ['wet'],
+    },
   },
   // Breakable through the broken row of their sheets.
   glass: { asset: 'glass', ...glassPane({ x: 3, y: 30, w: 91, h: 37 }) },

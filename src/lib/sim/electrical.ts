@@ -2,7 +2,6 @@ import type { Agent } from './agent.ts';
 import { distanceToRect, segmentDistanceToRect, type Point } from './navMap.ts';
 import type { Prop } from './prop.ts';
 import { chance } from './random.ts';
-import { SHOCK_SECONDS } from './statusEffects.ts';
 import type { World } from './world.ts';
 
 export const SHOCK_REACH = 10;
@@ -28,7 +27,7 @@ function shock(agent: Agent, world: World, prop: Prop, probability: number): boo
   if (!exposed(agent) || !prop.electric || !prop.powered || !prop.broken || !agent.room.props.includes(prop)
     || world.time < (nextShockAt.get(agent) ?? 0) || !chance(probability)) return false;
   if (!agent.statuses.apply('shocked')) return false;
-  nextShockAt.set(agent, world.time + SHOCK_SECONDS + SHOCK_RECOVERY_SECONDS);
+  nextShockAt.set(agent, world.time + agent.statuses.actionBlockRemaining + SHOCK_RECOVERY_SECONDS);
   world.log(`${agent.character.name} was shocked by the broken ${prop.type.replaceAll('_', ' ')} in the ${agent.room.name}.`, 'warn');
   return true;
 }
