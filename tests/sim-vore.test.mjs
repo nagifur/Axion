@@ -762,6 +762,41 @@ test('monitor files show the actual remains for agents and creatures, both held 
     'departed staff who were not absorbed remain off camera');
 });
 
+test('monitor files only rewrite status and stat text that changed between frames', (t) => {
+  const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  t.after(() => {
+    if (originalDocument) Object.defineProperty(globalThis, 'document', originalDocument);
+    else delete globalThis.document;
+  });
+  let writes = 0;
+  const createElement = (tagName) => {
+    let text = '';
+    return {
+      tagName, children: [], style: { setProperty() {} },
+      get textContent() { return text; },
+      set textContent(value) { writes++; text = value; },
+      append(...children) { this.children.push(...children); },
+      replaceChildren(...children) { this.children = children; },
+      addEventListener() {},
+    };
+  };
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement } });
+
+  const { world, hall, meal } = duel();
+  const node = createElement('div');
+  const file = new MonitorFile(node, world, () => {});
+  file.render(meal, hall);
+  writes = 0;
+  file.render(meal, hall);
+  assert.equal(writes, 0, 'an unchanged file leaves the DOM alone');
+  meal.stats.hp.current -= 5;
+  file.render(meal, hall);
+  assert.equal(writes, 1, 'only the HP line is rewritten');
+  const stats = node.children.find((child) => child.tagName === 'dl');
+  assert.equal(stats.children.find((row) => row.children[0].textContent === 'HP').children[1].textContent,
+    `${Math.round(meal.stats.hp.current)} / ${meal.stats.hp.max}`);
+});
+
 test('predators plan a timed disposal and drop the remains with everything the prey carried', () => {
   const { world, hall, logs, pred, meal } = duel();
   Object.assign(VORE_TUNING, { acidDps: 200, absorbSeconds: 1, disposalDelay: { min: 5, max: 5 } });

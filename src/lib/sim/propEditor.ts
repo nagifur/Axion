@@ -193,14 +193,17 @@ export class PropEditor {
   }
 
   remove() {
-    if (!this.selected) return;
-    if (this.selected instanceof Item) {
-      this.room.items = this.room.items.filter((item) => item !== this.selected);
-      this.authoredItems.get(this.room)?.delete(this.selected);
-      this.room.authoredItems.delete(this.selected);
-    }
-    else this.room.props = this.room.props.filter((prop) => prop !== this.selected);
+    const removed = this.selected;
+    if (!removed) return;
     this.selected = null;
+    if (removed instanceof Item) {
+      this.room.items = this.room.items.filter((item) => item !== removed);
+      this.authoredItems.get(this.room)?.delete(removed);
+      this.room.authoredItems.delete(removed);
+      this.onChange();
+      return;
+    }
+    this.room.props = this.room.props.filter((prop) => prop !== removed);
     this.commit();
   }
 
@@ -282,9 +285,10 @@ export class PropEditor {
     }
   }
 
+  /** Items don't affect navigation, so only prop edits rebuild the room layout (which resets plans). */
   private commit() {
     if (this.selected instanceof Item) this.authoredItems.get(this.room)?.set(this.selected, this.selected.toData());
-    this.room.setProps(this.room.props);
+    else this.room.setProps(this.room.props);
     this.onChange();
   }
 

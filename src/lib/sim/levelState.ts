@@ -1,10 +1,9 @@
 import type { Room } from './room.ts';
 import type { World } from './world.ts';
-import { EventState, type ActiveEvent, type ActiveEventAlert, type EventDefinition, type EventEndReason } from './eventState.ts';
+import { EventState, type ActiveEvent, type ActiveEventAlert, type EventDefinition } from './eventState.ts';
 
 export type LevelVariable = boolean | number | string | null;
 export type LevelPower = 'normal' | 'off' | 'backup';
-export type LevelEventEndReason = EventEndReason;
 export type LevelEventDefinition = EventDefinition<LevelState>;
 
 export interface LevelDefinition {

@@ -12,6 +12,12 @@ function distanceToDoorway(point: Point, door: Door): number {
   return Math.hypot(point.x - (door.inside.x + t * dx), point.y - (door.inside.y + t * dy));
 }
 
+function append<T>(buckets: Map<Room, T[]>, room: Room, value: T) {
+  const bucket = buckets.get(room);
+  if (bucket) bucket.push(value);
+  else buckets.set(room, [value]);
+}
+
 /** How close to the doorway line a fading agent counts as standing in it. */
 const DOORWAY_OCCUPIED = 4;
 
@@ -64,13 +70,32 @@ export class PassageNetwork {
 
   /** Cell doors require an intentional crossing; other doors open for authorized agents nearby. */
   update(world: World, dt: number) {
+    // Bucket once per update so each door only looks at the rooms it connects.
+    const standing = new Map<Room, Agent[]>();
+    const fading = new Map<Room, Point[]>();
+    const order = new Map<Agent, number>();
+    world.agents.forEach((agent, index) => {
+      if (agent.removed || agent.held || agent.layer !== 'room') return;
+      order.set(agent, index);
+      append(standing, agent.room, agent);
+      if (agent.alpha < 1) append(fading, agent.room, agent);
+    });
+    for (const creature of world.creatures) {
+      if (creature.onCamera && creature.alpha < 1) append(fading, creature.room, creature);
+    }
+
     for (const [state, endpoints] of this.endpoints) {
       const cell = endpoints.some(({ door }) => door.cell);
-      const users = new Set(world.agents.filter((agent) =>
-        !agent.removed && !agent.held && agent.layer === 'room' &&
-        endpoints.some(({ room, door }) => agent.room === room && world.canAgentUsePassage(agent, door) &&
-          (!cell || agent.passageDoor === door) &&
-          distanceToDoorway(agent, door) <= PASSAGE_DOOR_RANGE)));
+      const nearby: Agent[] = [];
+      for (const { room, door } of endpoints) {
+        for (const agent of standing.get(room) ?? []) {
+          if (world.canAgentUsePassage(agent, door) && (!cell || agent.passageDoor === door) &&
+            distanceToDoorway(agent, door) <= PASSAGE_DOOR_RANGE) nearby.push(agent);
+        }
+      }
+      // Facility order decides who rolls for breakage first, as before bucketing.
+      if (endpoints.length > 1) nearby.sort((a, b) => order.get(a)! - order.get(b)!);
+      const users = new Set(nearby);
       const previous = this.users.get(state);
       for (const agent of users) {
         if (previous?.has(agent)) continue;
@@ -81,9 +106,8 @@ export class PassageNetwork {
         }
       }
       this.users.set(state, users);
-      const occupied = [...world.agents.filter((agent) => !agent.removed && !agent.held && agent.layer === 'room'),
-        ...world.creatures.filter((creature) => creature.onCamera)].some((body) => body.alpha < 1 &&
-        endpoints.some(({ room, door }) => body.room === room && distanceToDoorway(body, door) <= DOORWAY_OCCUPIED));
+      const occupied = endpoints.some(({ room, door }) =>
+        (fading.get(room) ?? []).some((body) => distanceToDoorway(body, door) <= DOORWAY_OCCUPIED));
       state.update(users.size > 0, dt, occupied);
     }
   }

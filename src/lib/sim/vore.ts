@@ -25,8 +25,6 @@ export interface VoreProfile {
   capacity: number;
 }
 
-export const NO_VORE: VoreProfile = Object.freeze({ role: 'none', anySize: false, capacity: 0 });
-
 /** What the rules need to know about one character. */
 export interface VoreFighter {
   vore?: VoreProfile;

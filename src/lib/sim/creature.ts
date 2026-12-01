@@ -48,6 +48,16 @@ export function escapeChance(containmentClass: string): number {
   return ESCAPE_CHANCE[containmentTier(containmentClass)];
 }
 
+/** How a pursuit closes in; see Creature.closeIn. */
+type ChaseRules = { reach: number; rerouteSeconds: number; live: boolean; giveUp: boolean };
+// Built per call because tuning tables are live-editable.
+const attackChase = (): ChaseRules => ({
+  reach: CREATURE_TUNING.attack.reach, rerouteSeconds: CREATURE_TUNING.attack.rerouteSeconds, live: true, giveUp: false,
+});
+const swallowChase = (): ChaseRules => ({
+  reach: VORE_TUNING.reach, rerouteSeconds: VORE_TUNING.rerouteSeconds.creature, live: false, giveUp: true,
+});
+
 export class Creature {
   readonly statuses = new StatusEffects({ kind: 'creature', entity: this });
   readonly character: SimCreature;
@@ -282,17 +292,7 @@ export class Creature {
       this.plan = { action: 'watch', remaining: 2 };
       return;
     }
-    if (distance(this, plan.target) > CREATURE_TUNING.attack.reach) {
-      plan.reroute -= dt;
-      if (!plan.path.length || plan.reroute <= 0) {
-        plan.path = this.room.route(this, plan.target) ?? [];
-        plan.reroute = CREATURE_TUNING.attack.rerouteSeconds;
-      }
-      if (!this.motion.follow(this, plan.path, this.dashSpeed(dt), dt)) plan.path = [];
-    }
-    if (distance(this, plan.target) <= CREATURE_TUNING.attack.reach) {
-      this.motion.face(this, plan.target.x - this.x, plan.target.y - this.y);
-      this.motion.walking = false;
+    if (this.closeIn(plan, plan.target, attackChase(), dt) === 'reached') {
       this.injure(world, plan.target);
       world.log(`${this.character.name} attacked ${plan.target.character.name} in the ${this.room.name}, causing ${CREATURE_TUNING.attack.damage} HP damage!`, 'alert');
       world.incidents.record('attacked', { creature: this, other: plan.target, room: this.room });
@@ -313,24 +313,36 @@ export class Creature {
       this.plan = { action: 'watch', remaining: 2 };
       return;
     }
-    if (distance(this, target) > VORE_TUNING.reach) {
-      plan.reroute -= dt;
-      if (!plan.path.length || plan.reroute <= 0) {
-        plan.path = this.room.route(this, { x: target.x, y: target.y }) ?? [];
-        plan.reroute = VORE_TUNING.rerouteSeconds.creature;
-        if (!plan.path.length) {
-          this.plan = { action: 'watch', remaining: 2 };
-          return;
-        }
-      }
-      if (!this.motion.follow(this, plan.path, this.dashSpeed(dt), dt)) plan.path = [];
-    }
-    if (distance(this, target) <= VORE_TUNING.reach) {
-      this.motion.face(this, target.x - this.x, target.y - this.y);
-      this.motion.walking = false;
+    const step = this.closeIn(plan, target, swallowChase(), dt);
+    if (step === 'unreachable') {
+      this.plan = { action: 'watch', remaining: 2 };
+    } else if (step === 'reached') {
       world.vore.swallow(this, target, plan.type);
       this.plan = { action: 'watch', remaining: 2 };
     }
+  }
+
+  /**
+   * Dashes along a periodically refreshed route toward `target`, stopping to face it once
+   * within reach. `live` routes to the target itself, so a clear-line path keeps homing in
+   * between reroutes; otherwise it heads for where the target was. With `giveUp`, an empty
+   * fresh route ends the chase ('unreachable'); without it the creature keeps retrying.
+   */
+  private closeIn(chase: { path: Point[]; reroute: number }, target: Point, rules: ChaseRules,
+    dt: number): 'reached' | 'chasing' | 'unreachable' {
+    if (distance(this, target) > rules.reach) {
+      chase.reroute -= dt;
+      if (!chase.path.length || chase.reroute <= 0) {
+        chase.path = this.room.route(this, rules.live ? target : { x: target.x, y: target.y }) ?? [];
+        chase.reroute = rules.rerouteSeconds;
+        if (!chase.path.length && rules.giveUp) return 'unreachable';
+      }
+      if (!this.motion.follow(this, chase.path, this.dashSpeed(dt), dt)) chase.path = [];
+    }
+    if (distance(this, target) > rules.reach) return 'chasing';
+    this.motion.face(this, target.x - this.x, target.y - this.y);
+    this.motion.walking = false;
+    return 'reached';
   }
 
   /** Spat back out into `room` at `point` (VoreSystem clears the swallowed state first). */
@@ -432,10 +444,7 @@ export class Creature {
       this.motion.walking = false;
       return;
     }
-    // Walk alongside on open floor; share the guard's position in thresholds and elevator cars.
-    const beside = { x: guard.x - 14, y: guard.y + 2 };
-    const point = guard.layer === 'room' && guard.alpha === 1 && this.room.isWalkable(beside) &&
-      this.room.sameFloorArea(guard, beside) ? beside : guard;
+    const point = this.room.escortSpot(guard);
     this.x = point.x;
     this.y = point.y;
     this.alpha = guard.alpha;

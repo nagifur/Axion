@@ -7,6 +7,8 @@ import { placeablePropTypes, propTypeOf } from '../src/lib/sim/sprites.ts';
 import { World } from '../src/lib/sim/world.ts';
 import { wait } from '../src/lib/sim/tasks.ts';
 import { Prop } from '../src/lib/sim/prop.ts';
+import { toSimCharacter, toSimCreature } from '../src/lib/sim/roster.ts';
+import { setRandomSource } from '../src/lib/sim/random.ts';
 
 const prop = (type, x, y, flip = false) => ({ type, asset: type, x, y, w: 10, h: 10, flip });
 
@@ -240,4 +242,39 @@ test('seat reservations survive layout rebuilds and are released when the seat i
   world.update(0.1);
   assert.notEqual(agent.spot, seat, 'removing the seat releases the stale reservation');
   assert.ok(!agent.spot || room.spots.includes(agent.spot), 'an immediate new reservation belongs to the rebuilt room');
+});
+
+test('editing items keeps the room layout, so creatures keep their current plans', (t) => {
+  const room = new Room({
+    id: 'lab', name: 'Lab', camera: 'lab', level: 1, width: 240, height: 160, containmentCell: true,
+    nav: { floor: Array.from({ length: 160 }, () => [0, 240]), exits: [] }, props: [],
+    items: [{ type: 'card_level1', asset: 'item:card_level1', x: 50, y: 105, w: 12, h: 12, flip: false }], links: {},
+  });
+  const world = new World({ rooms: [room], roster: [], creatureRoster: [toSimCreature({ id: 'observer', data: {
+    title: 'Observer', nickname: 'Echo', containmentClass: 'M', type: 'Creature', species: 'Lizard',
+  } })] });
+  const [creature] = world.creatures;
+  Object.assign(creature, { x: 40, y: 80 });
+  world.spawn(toSimCharacter({ id: 'target', data: {
+    title: 'Target', position: 'Researcher', species: 'Human', accessLevel: 1, employeeID: 1, positiveTraits: [], negativeTraits: [],
+  } }), room, { x: 160, y: 80 });
+  const editor = new PropEditor({}, room, () => {});
+  t.after(() => setRandomSource(null));
+  setRandomSource(() => 0);
+  creature.update(world, 0.1);
+  assert.equal(creature.activity, 'Attacking Target');
+
+  const props = room.props;
+  setRandomSource(() => 0.5);
+  editor.selected = room.items[0];
+  editor.nudge(1, 0);
+  editor.flip();
+  assert.equal(room.props, props, 'item edits do not rebuild the prop layout');
+  creature.update(world, 0.1);
+  assert.equal(creature.activity, 'Attacking Target');
+  assert.match(editor.snippet(), /"x": 51, "y": 105, "flip": true/);
+
+  editor.remove();
+  assert.equal(room.items.length, 0);
+  assert.equal(room.props, props);
 });

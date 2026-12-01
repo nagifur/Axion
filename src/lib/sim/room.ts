@@ -386,6 +386,13 @@ export class Room {
     return area >= 0 && area === this.floorArea(to);
   }
 
+  /** Where an escorted follower stands: beside `leader` on open floor, else on the leader (thresholds, elevator cars). */
+  escortSpot(leader: Point & { alpha: number; layer: string }): Point {
+    const beside = { x: leader.x - 14, y: leader.y + 2 };
+    return leader.layer === 'room' && leader.alpha === 1 && this.isWalkable(beside) &&
+      this.sameFloorArea(leader, beside) ? beside : leader;
+  }
+
   /** Top edge of the floor in a column: where the back wall meets the floor. */
   topFloorY(x: number): number | null {
     for (let y = 0; y < this.height; y++) {
@@ -411,7 +418,7 @@ export class Room {
     if (ghost) return true;
     if (!this.sameFloorArea(from, to)) return false;
     const start = this.isWalkable(from) ? from : this.nearestWalkable(from);
-    return this.lineClear(start, to) || this.grid.findPath(start, to) !== null;
+    return this.lineClear(start, to) || this.grid.connected(start, to);
   }
 
   /** Waypoints around walls and furniture; a seat's final step enters its prop. Ghosts go straight. */

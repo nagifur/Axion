@@ -12,8 +12,10 @@ export class RoomEffects {
   private readonly sparkDelays = new WeakMap<object, number>();
 
   update(world: World, dt: number) {
+    const occupied = new Set<Room>(world.agents.map((agent) => agent.room));
+    for (const creature of world.creatures) if (creature.onCamera) occupied.add(creature.room);
     for (const room of world.rooms) {
-      room.updateLights(world.actorsIn(room).length > 0, dt);
+      room.updateLights(occupied.has(room), dt);
       for (const prop of room.props) {
         prop.updateFlicker(dt);
         const breaks = prop.takeBreaks();

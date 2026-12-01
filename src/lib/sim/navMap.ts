@@ -92,7 +92,6 @@ const EXIT_BASE_ROWS = 6;
  * and the front edge (south) has floor above it.
  */
 export type DoorSide = 'west' | 'east' | 'north' | 'south';
-export const DOOR_SIDES: DoorSide[] = ['west', 'east', 'north', 'south'];
 
 type TouchSide = 'left' | 'right' | 'above' | 'below';
 /** Directions from which floor on the room side of a door touches it. */

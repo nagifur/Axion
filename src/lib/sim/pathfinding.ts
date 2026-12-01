@@ -112,9 +112,24 @@ export class NavGrid {
   /** Cached cells in the endpoint's walkable component, using the same edges as A*. */
   reachableCells(from: Point): readonly number[] {
     const start = this.nearest(from, (point) => this.canConnect(from, point));
-    if (start < 0) return [];
+    return start < 0 ? [] : this.components[this.componentFrom(start)];
+  }
+
+  /**
+   * Whether findPath(from, to) would succeed, without searching: edges are symmetric
+   * (canConnect is), so both cells share a component exactly when a path exists.
+   */
+  connected(from: Point, to: Point): boolean {
+    const start = this.nearest(from, (point) => this.canConnect(from, point));
+    if (start < 0) return false;
+    const goal = this.nearest(to, (point) => this.canConnect(point, to));
+    return goal >= 0 && (goal === start || this.componentFrom(start) === this.componentOf[goal]);
+  }
+
+  /** Labels the start cell's component on first use. */
+  private componentFrom(start: number): number {
     const known = this.componentOf[start];
-    if (known >= 0) return this.components[known];
+    if (known >= 0) return known;
     const component = this.components.length;
     const cells = [start];
     this.components.push(cells);
@@ -126,7 +141,8 @@ export class NavGrid {
         cells.push(next);
       }
     }
-    return cells.sort((a, b) => a - b);
+    cells.sort((a, b) => a - b);
+    return component;
   }
 
   /** Closest accepted open cell on the first available ring; -1 if no cell qualifies. */

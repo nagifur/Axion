@@ -163,9 +163,7 @@ export function syncStaffEscorts(world: World) {
     }
     if (target.room !== leader.room) target.enteredRoomAt = world.time;
     target.room = leader.room;
-    const beside = { x: leader.x - 14, y: leader.y + 2 };
-    const point = leader.alpha === 1 && leader.layer === 'room' && leader.room.isWalkable(beside) &&
-      leader.room.sameFloorArea(leader, beside) ? beside : leader;
+    const point = leader.room.escortSpot(leader);
     target.x = point.x;
     target.y = point.y;
     target.alpha = leader.alpha;

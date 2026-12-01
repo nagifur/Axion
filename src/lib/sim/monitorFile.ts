@@ -1,6 +1,6 @@
 import type { Agent } from './agent.ts';
 import { Creature } from './creature.ts';
-import { el } from './monitorDom.ts';
+import { el, setText } from './monitorDom.ts';
 import type { Room } from './room.ts';
 import { entityDisplayName } from './roster.ts';
 import { scheduleFor } from './schedule.ts';
@@ -57,7 +57,7 @@ export class MonitorFile {
     const key = creature ? `resident|${creature.character.id}|${onScreen}|${creature.contained}|${creature.away}|${creature.escaped}|${creature.room.id}|${voreKey(world, creature)}` :
       agent ? `${agent.uid}|${agent.revealed}|${agent.removed}|${twin}|${agent.room.id}|${onScreen}|${period}|${agent.item?.type ?? ''}|${agent.inventory.map((item) => item.type).join(',')}|${voreKey(world, agent)}` : '';
     if (key === this.key) {
-      if (actor && this.activityNode) this.activityNode.textContent = this.statusText(actor);
+      if (actor && this.activityNode) setText(this.activityNode, this.statusText(actor));
       if (actor) this.updateStats(actor);
       return;
     }
@@ -168,7 +168,7 @@ export class MonitorFile {
   private updateStats(actor: CameraActor) {
     for (const [key, node] of this.statNodes) {
       const { current, max } = actor.stats[key];
-      node.textContent = key === 'magic' && !actor.hasMagic ? 'None' : `${Math.round(current)} / ${max}`;
+      setText(node, key === 'magic' && !actor.hasMagic ? 'None' : `${Math.round(current)} / ${max}`);
     }
   }
 }
