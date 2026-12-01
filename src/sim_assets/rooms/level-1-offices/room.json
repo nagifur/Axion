@@ -1,5 +1,6 @@
 {
   "name": "Offices",
+  "roomType": "work",
   "level": 1,
   "camera": "CAM 1-01",
   "elevators": { "shaft": "side" },

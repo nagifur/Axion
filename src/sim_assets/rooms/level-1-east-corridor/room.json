@@ -1,5 +1,6 @@
 {
   "name": "East Corridor",
+  "roomType": "corridor",
   "level": 1,
   "camera": "CAM 1-02",
   "doors": {

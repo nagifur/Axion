@@ -3,6 +3,7 @@ import { canVisitLevel, type SimCharacter } from './roster.ts';
 import type { Door, Point, Room } from './room.ts';
 import type { World } from './world.ts';
 import type { Creature } from './creature.ts';
+import { roomTypeDefinition } from './roomTypes.ts';
 
 // Where people may go. Two policies live here side by side so they stay consistent:
 // - routing (work trips and exits) only takes passages the character is cleared for;
@@ -55,12 +56,14 @@ export function elevatorStops(world: World, room: Room): Room[] {
   return world.rooms.filter((other) => other !== room && other.elevator?.shaft === shaft).sort((a, b) => a.level - b.level);
 }
 
-/** Numeric staff work on their highest available floor; Admin has no floor preference. */
+/** Prefer authored work rooms, then the legacy work-floor policy when none are available. */
 export function workRooms(world: World, character: SimCharacter): Room[] {
   const allowed = world.rooms.filter((room) => !room.cell && canVisitLevel(character, room.level));
-  if (!allowed.length || /^admin$/i.test(character.accessLevel.trim())) return allowed;
-  const level = Math.max(...allowed.map((room) => room.level));
-  return allowed.filter((room) => room.level === level);
+  const authored = allowed.filter((room) => roomTypeDefinition(room).work);
+  const candidates = authored.length ? authored : allowed;
+  if (!candidates.length || /^admin$/i.test(character.accessLevel.trim())) return candidates;
+  const level = Math.max(...candidates.map((room) => room.level));
+  return candidates.filter((room) => room.level === level);
 }
 
 /** First door or elevator stop on a clearance-safe route to a work floor. */

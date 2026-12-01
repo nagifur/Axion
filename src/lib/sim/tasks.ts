@@ -7,6 +7,7 @@ import { GRAVITY } from './particles.ts';
 import { chance, range } from './random.ts';
 import { distanceToRect } from './navMap.ts';
 import { tryElectricalShock } from './electrical.ts';
+import { roomTypeDefinition } from './roomTypes.ts';
 
 // General-purpose tasks: walking, waiting, resting, falling and tripping.
 
@@ -153,7 +154,8 @@ function breakNearbyProp(agent: Agent, world: World, cause: TripCause) {
 
 export function rest(agent: Agent, spot: Spot, world: World, period: SchedulePeriod): Task {
   const nightOwl = world.isNight() ? 1.4 : 1;
-  const sleeping = chance(agent.character.behavior.napChance * nightOwl * (period === 'work' ? 0.15 : 1));
+  const sleeping = chance(agent.character.behavior.napChance * nightOwl * (period === 'work' ? 0.15 : 1) *
+    (roomTypeDefinition(agent.room).napMultiplier ?? 1));
   const onChair = spot.kind === 'chair';
   const activity = period === 'lunch' ? 'Having lunch'
     : period === 'work' && onChair ? 'Working at the table'

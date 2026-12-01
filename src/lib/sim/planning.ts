@@ -9,13 +9,14 @@ import { rest, wait, walkTo } from './tasks.ts';
 import { getFromDispenser, itemPickupPoint, pickUp, retrieveItem, setDownItem, storeItem, useItem } from './itemTasks.ts';
 import { startConversation } from './conversation.ts';
 import { headToNextRoom, leaveFacility, rideElevatorOut } from './transport.ts';
-import { canSlipOut, isStranded, wanderDoors, wanderFloors } from './routing.ts';
+import { canSlipOut, isStranded, stepTowardRoom, wanderDoors, wanderFloors } from './routing.ts';
 import { planRepair } from './repairs.ts';
 import { planDisposalResponse, planSecurity } from './security.ts';
 import { planEscortedStaff, planStaffEscort } from './trespass.ts';
 import { DEFAULT_BEHAVIOR } from './roster.ts';
 import { planRemainsDisposal } from './remainsDisposal.ts';
 import { freeStandingSlots, planPropTrip } from './propUse.ts';
+import { roomPreference, roomTypeDefinition } from './roomTypes.ts';
 
 // Decision making: what an idle agent does next.
 
@@ -90,9 +91,12 @@ export function planNext(agent: Agent, world: World): Task[] {
   }
 
   const context = planningContext(agent, world);
-  const options = AGENT_ACTIVITIES.flatMap((activity): readonly ActivityOption[] =>
-    'options' in activity ? activity.options(context)
-      : [{ weight: activity.weight(context), build: () => activity.build(context) }]);
+  const activityWeights = roomTypeDefinition(agent.room).activityWeights;
+  const options = AGENT_ACTIVITIES.flatMap((activity): readonly ActivityOption[] => {
+    const choices = 'options' in activity ? activity.options(context)
+      : [{ weight: activity.weight(context), build: () => activity.build(context) }];
+    return choices.map((choice) => ({ ...choice, weight: choice.weight * (activityWeights?.[activity.id] ?? 1) }));
+  });
   return weightedPick(options)?.build() ?? [wait(2, 'Standing around')];
 }
 
@@ -109,6 +113,14 @@ function planningContext(agent: Agent, world: World) {
   const workRooms = working ? new Set(world.workRooms(agent.character)) : new Set<Room>();
   const workStep = working ? world.stepTowardWork(agent.character, room, agent) : undefined;
   const wandering = working ? 0.15 : period === 'free' ? 2 : 1;
+  const appeal = roomPreference(room, period, world.isNight());
+  const roomTrips = working || agent.impostor || darkness ? [] : world.rooms.flatMap((candidate) => {
+    if (candidate === room || candidate.cell) return [];
+    const weight = roomPreference(candidate, period, world.isNight()) - appeal;
+    if (weight <= 0) return [];
+    const step = stepTowardRoom(world, agent, candidate);
+    return step ? [{ weight, step }] : [];
+  });
 
   const benchSpot = world.freeSpot(room, 'bench', agent);
   const chairSpot = world.freeSpot(room, 'chair', agent);
@@ -139,7 +151,7 @@ function planningContext(agent: Agent, world: World) {
 
   return {
     agent, world, room, darkness, stayed, inRoom, crowded, period, working, workRooms, workStep, wandering,
-    benchSpot, chairSpot, partner, linked, floors, dispensers, looseItems, slipOut, watchedDoors, storedItems, occupiableProps,
+    benchSpot, chairSpot, partner, linked, floors, dispensers, looseItems, slipOut, watchedDoors, storedItems, occupiableProps, roomTrips,
   };
 }
 
@@ -150,6 +162,26 @@ export const AGENT_ACTIVITIES: AgentActivity[] = [
     weight: ({ workStep, darkness }) => workStep && !darkness ? 12 : 0,
     build: ({ workStep, world }) => !workStep ? null
       : 'inside' in workStep ? [headToNextRoom(world, workStep)] : [rideElevatorOut(workStep)],
+  },
+  {
+    id: 'follow-room-routine',
+    weight: ({ roomTrips }) => roomTrips.length ? 10 : 0,
+    build: ({ roomTrips, world }) => {
+      const trip = weightedPick(roomTrips);
+      return !trip ? null : ['inside' in trip.step ? headToNextRoom(world, trip.step) : rideElevatorOut(trip.step)];
+    },
+  },
+  {
+    id: 'take-nap',
+    weight: ({ room, agent, period, darkness }) => period === 'free' && !agent.impostor && !darkness
+      ? (roomTypeDefinition(room).napWeight ?? 0) * (0.25 + agent.character.behavior.napChance) : 0,
+    build: () => [{
+      activity: 'Settling down to sleep',
+      interruptible: false,
+      start(agent) { agent.statuses.apply('napping', range(25, 50)); },
+      update(agent) { return !agent.napping; },
+      end(agent) { agent.statuses.remove('napping'); },
+    }],
   },
   {
     id: 'slip-out',

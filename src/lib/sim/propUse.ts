@@ -8,6 +8,7 @@ import { walkTo } from './tasks.ts';
 import { exitThroughDoor, rideElevatorOut } from './transport.ts';
 import type { VoreActor } from './vore.ts';
 import type { World } from './world.ts';
+import { roomTypeDefinition } from './roomTypes.ts';
 
 const standingUsers = new WeakMap<Prop, Map<Agent, number>>();
 
@@ -34,7 +35,9 @@ export function findPropDestination<Step extends Door | Room>(
   actor: VoreActor, world: World, accepts: (occupancy: PropActivity) => boolean,
   routeTo: (room: Room, point: Point) => Step | undefined, target?: PropTarget,
 ): PropDestination<Step> | undefined {
-  const rooms = target ? [target.room] : [...world.rooms].sort((a, b) => Number(b === actor.room) - Number(a === actor.room));
+  const rooms = target ? [target.room] : [...world.rooms].sort((a, b) =>
+    (roomTypeDefinition(b).propUsePriority ?? 1) - (roomTypeDefinition(a).propUsePriority ?? 1) ||
+    Number(b === actor.room) - Number(a === actor.room));
   for (const room of rooms) {
     if (room !== actor.room && room.cell) continue;
     for (const prop of target ? [target.prop] : room.props) {

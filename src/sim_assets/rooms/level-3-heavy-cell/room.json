@@ -1,5 +1,6 @@
 {
   "name": "Heavy Containment Cell",
+  "roomType": "corridor",
   "level": 3,
   "camera": "Cell template",
   "cameraGroup": "Heavy Containment Cells",

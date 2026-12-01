@@ -1,5 +1,6 @@
 {
   "name": "Gallery",
+  "roomType": "recreation",
   "level": 4,
   "camera": "CAM 4-01",
   "elevators": { "shaft": "side" },

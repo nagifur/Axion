@@ -11,6 +11,7 @@ import type { Facing } from './sprites.ts';
 import { random } from './random.ts';
 import { doorAppearance, type DoorAppearance, type DoorConfig } from './door.ts';
 import type { LevelPower } from './levelState.ts';
+import { roomTypeDefinition, type RoomType } from './roomTypes.ts';
 
 export type { DoorSide, Point } from './navMap.ts';
 export type { PlacedProp } from './prop.ts';
@@ -30,6 +31,8 @@ export interface RoomData {
   /** Camera group displayed separately from the floor-plan grid. */
   cameraGroup?: string;
   containmentCell?: boolean;
+  /** Behavioral role; omitted rooms retain neutral corridor behavior. */
+  roomType?: RoomType;
   /** A private restroom that characters can seek out. */
   restroom?: boolean;
   name: string;
@@ -124,6 +127,7 @@ export class Room {
   /** Assigned per session; stays reserved while a shapeshifter is away. */
   readonly cell?: { creatureId: string | null };
   readonly restroom: boolean;
+  readonly roomType: RoomType;
   readonly name: string;
   readonly level: number;
   readonly camera: string;
@@ -152,7 +156,8 @@ export class Room {
     this.id = data.id;
     this.templateId = data.templateId;
     if (data.containmentCell) this.cell = { creatureId: null };
-    this.restroom = data.restroom ?? false;
+    this.roomType = data.roomType ?? (data.restroom ? 'restroom' : 'corridor');
+    this.restroom = roomTypeDefinition(this).restroom === true || data.restroom === true;
     this.name = data.name;
     this.level = data.level;
     this.camera = data.camera;

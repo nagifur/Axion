@@ -1,5 +1,6 @@
 {
   "name": "Personal Room",
+  "roomType": "dorm",
   "level": 1,
   "camera": "Room template",
   "cameraGroup": "Personal Rooms",

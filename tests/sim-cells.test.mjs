@@ -97,6 +97,7 @@ test('instance configuration rejects duplicates and misplaced exits', async (t) 
   const json = {
     name: 'Cell', level: 3, camera: 'Template', cameraGroup: 'Cells',
     restroom: true,
+    roomType: 'dorm',
     instances: [{ id: 'cell-01', name: 'Cell 01', camera: 'CAM 1' }],
   };
   const write = () => writeFile(path.join(folder, 'room.json'), JSON.stringify(json));
@@ -104,6 +105,16 @@ test('instance configuration rejects duplicates and misplaced exits', async (t) 
   const data = await loadFacility(assets);
   assert.deepEqual(data.map((room) => room.id), ['cell-01']);
   assert.equal(new Room(data[0]).restroom, true);
+  assert.equal(new Room(data[0]).roomType, 'dorm', 'instances inherit the template role');
+  for (const roomType of ['sleeping', 'constructor', '__proto__', null, 42]) {
+    json.roomType = roomType;
+    await write();
+    await assert.rejects(loadFacility(assets), /"roomType" must be one of:/);
+  }
+  json.roomType = 'restroom';
+  delete json.restroom;
+  await write();
+  assert.equal(new Room((await loadFacility(assets))[0]).restroom, true, 'the room type supplies restroom privacy');
   json.restroom = 'yes';
   await write();
   await assert.rejects(loadFacility(assets), /"restroom" must be true or false/);

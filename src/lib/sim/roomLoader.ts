@@ -14,11 +14,13 @@ import { itemAssetType, type PlacedItem } from './item.ts';
 import { DOOR_STYLES, isDoorStyle, type DoorConfig } from './door.ts';
 import { checkShafts, linkRooms, orderRooms, roomJsonPath, type DeclaredExit, type LoadedRoom } from './facilityLayout.ts';
 import { SIM_ASSETS_DIR, checkDoorAssets, imageSize, listPropTypes, propImage } from './roomAssets.ts';
+import { isRoomType, ROOM_TYPES } from './roomTypes.ts';
 
 export { checkShafts, linkRooms, orderRooms, type LoadedRoom } from './facilityLayout.ts';
 export { SIM_ASSETS_DIR, itemPreview, listPropTypes, propPreview } from './roomAssets.ts';
 
 interface RoomJson {
+  roomType?: unknown;
   name?: unknown;
   level?: unknown;
   camera?: unknown;
@@ -159,6 +161,9 @@ async function readRoom(id: string, assetsDir: string): Promise<LoadedRoom> {
   if (json.cameraGroup !== undefined && (typeof json.cameraGroup !== 'string' || !json.cameraGroup.trim())) {
     throw new NavMapError(`${label}/room.json: "cameraGroup" needs a non-empty name.`);
   }
+  if (json.roomType !== undefined && !isRoomType(json.roomType)) {
+    throw new NavMapError(`${label}/room.json: "roomType" must be one of: ${Object.keys(ROOM_TYPES).join(', ')}.`);
+  }
   for (const flag of ['containmentCell', 'restroom'] as const) {
     const value = json[flag];
     if (value !== undefined && typeof value !== 'boolean') {
@@ -294,6 +299,7 @@ async function readRoom(id: string, assetsDir: string): Promise<LoadedRoom> {
       ...(typeof json.cameraGroup === 'string' ? { cameraGroup: json.cameraGroup } : {}),
       ...(json.containmentCell ? { containmentCell: true } : {}),
       ...(json.restroom ? { restroom: true } : {}),
+      ...(json.roomType !== undefined ? { roomType: json.roomType } : {}),
     },
     exits: readExits(json.exits, id),
     instances,

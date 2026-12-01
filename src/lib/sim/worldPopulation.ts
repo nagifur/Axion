@@ -5,6 +5,7 @@ import { canVisitLevel, type SimCharacter, type SimImpostor } from './roster.ts'
 import { scheduleFor, securitySchedule } from './schedule.ts';
 import { postPoint } from './security.ts';
 import type { World } from './world.ts';
+import { roomPreference, roomTypeDefinition } from './roomTypes.ts';
 
 const RETURN_DELAY_SECONDS = { min: 45, max: 165 };
 const ARRIVAL_INTERVAL_SECONDS = { min: 4, max: 12 };
@@ -55,9 +56,10 @@ export class WorldPopulation {
         world.log(`No rooms within ${character.name}'s clearance are available.`, 'warn');
         break;
       }
-      const working = scheduleFor(character, world.now()) === 'work';
+      const period = scheduleFor(character, world.now());
       const workRooms = world.workRooms(character);
-      const room = pick(working && workRooms.length && chance(0.85) ? workRooms : rooms);
+      const room = period === 'work' && workRooms.length && chance(0.85) ? pick(workRooms)
+        : weightedPick(rooms.map((room) => ({ room, weight: roomPreference(room, period, world.isNight()) })))!.room;
       world.spawn(character, room, room.randomFloorPoint());
     }
     for (const room of posts) if (!room.cell) world.staffSecurityPost(room, true);
@@ -91,18 +93,22 @@ export class WorldPopulation {
     let deniedDoor = false;
     const workRooms = new Set(!impostor && scheduleFor(character, world.now()) === 'work' ? world.workRooms(character) : []);
     for (const room of rooms) {
-      const preference = workRooms.has(room) ? 8 : 1;
       // Don't stack arrivals on an elevator that is already busy.
       const elevator = world.elevatorFor(room);
-      if (elevator) entrances.push({ kind: 'elevator', room, weight: (elevator.busy ? 0.15 : 1.5) * preference });
+      if (elevator) entrances.push({ kind: 'elevator', room, weight: elevator.busy ? 0.15 : 1.5 });
       for (const door of room.outerDoors) {
         if (!world.passageDoorFor(door)?.blocked && (impostor || world.canUsePassage(character, door))) {
-          entrances.push({ kind: 'door', room, door, weight: preference });
+          entrances.push({ kind: 'door', room, door, weight: 1 });
         }
         else deniedDoor = true;
       }
     }
 
+    const typedEntrances = !impostor && entrances.some(({ room }) => (roomTypeDefinition(room).entranceWeight ?? 1) > 1);
+    for (const entrance of entrances) {
+      entrance.weight *= typedEntrances ? roomTypeDefinition(entrance.room).entranceWeight ?? 1
+        : workRooms.has(entrance.room) ? 8 : 1;
+    }
     const entrance = weightedPick(entrances);
     if (!entrance && impostor) {
       world.log(`No entrance available for ${impostor.name}'s disguise.`, 'muted');

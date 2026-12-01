@@ -1,5 +1,6 @@
 {
   "name": "Trophy Room",
+  "roomType": "recreation",
   "level": 4,
   "camera": "CAM 4-02",
   "doors": {

@@ -1,5 +1,6 @@
 {
   "name": "Heavy Containment",
+  "roomType": "work",
   "level": 3,
   "camera": "CAM 3-02",
   "disconnectedFloors": true,

@@ -2,6 +2,62 @@
 
 Reference for room assets, floor events, camera instances, and navigation maps.
 
+## Room Types
+
+Set a room's behavioral role in its `room.json`:
+
+```json
+{
+  "name": "Offices",
+  "roomType": "work",
+  "level": 1,
+  "camera": "CAM 1-01"
+}
+```
+
+`roomType` is optional and accepts the following values. Unknown values fail the
+asset build with the room's JSON path and the supported choices.
+
+| Value | Effect |
+| --- | --- |
+| `entrance` | Strongly preferred for staff arrivals and normal departures, provided an actual usable exterior door or elevator exists. |
+| `recreation` | Attracts staff during breaks, lunch, and free time; encourages chatting, resting, and getting refreshments. |
+| `work` | Preferred workplace during each employee's work schedule. Numeric clearances favor the highest allowed floor with a work room; Admin staff may use any allowed work room. |
+| `corridor` | Neutral passage space; the default for rooms without a type. |
+| `restroom` | Encourages use of existing stalls and sinks rather than lingering or chatting. Existing prop trips prefer restroom fixtures; the type also supplies restroom privacy for remains disposal. |
+| `dorm` | Attracts off-duty staff, especially at night, and encourages seated naps and sleeping even without seats. |
+
+Room templates pass their type to every instance. The legacy `"restroom": true`
+flag remains supported: without `roomType`, it selects restroom behavior; with an
+explicit type, it still supplies restroom privacy. `containmentCell` remains an
+independent flag, not a room type. Cells are excluded from routine destinations,
+initial population, and workplace selection.
+
+These are **preferences, not assignments**. Staff can still wander, socialize,
+and visit facilities outside their usual schedule. Initial population uses the
+same preferences; subsequent decisions favor routes to more suitable rooms.
+Routes reuse door clearance, reachable floor areas, and connected elevators.
+Rooms without reachable preferred destinations retain ordinary local behavior.
+When no allowed room is marked `work`, the previous highest-allowed-floor policy
+remains in effect.
+
+Schedules are still per character, including night shifts and overrides; working
+at night does not make someone seek a dorm. Night preference uses the existing
+`World.isNight()` definition (before 06:00 local time). Changes take effect at the
+next ordinary decision, not by interrupting an activity. Security duties, repairs,
+escorts, and ongoing prop trips retain their existing priority. Impostors do not
+follow staff room routines. Emergency departures keep the existing nearest-door
+escape policy instead of detouring to a preferred entrance.
+
+All type policies live in `ROOM_TYPES` in
+[`roomTypes.ts`](../../src/lib/sim/roomTypes.ts): schedule-period appeal, night-time
+appeal, arrival/departure preference, workplace and restroom flags, activity
+multipliers keyed by `AGENT_ACTIVITIES` IDs, nap propensity, and fixture priority.
+Add or tune a role there, then reference it from room JSON; no room-name or
+character-ID checks are needed. Restroom behavior reuses existing voluntary
+stall/handwashing tasks; this system does not add bladder, hygiene, or room-dirt
+meters, or a new cleaning job.
+
 ## Character Sprite Sheet
 
 [`characters/char_spritesheet.png`](../../src/sim_assets/characters/char_spritesheet.png)

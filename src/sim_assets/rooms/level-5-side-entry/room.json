@@ -1,5 +1,6 @@
 {
   "name": "???",
+  "roomType": "entrance",
   "level": 5,
   "camera": "CAM 5-01",
   "elevators": { "shaft": "side" },

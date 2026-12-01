@@ -3,8 +3,10 @@ import { directionTo, type Door, type Point, type Room } from './room.ts';
 import type { World } from './world.ts';
 import type { ElevatorRequest } from './elevator.ts';
 import { distance } from './navMap.ts';
-import { chance, pick, range } from './random.ts';
+import { chance, pick, range, weightedPick } from './random.ts';
 import { wait, walkTo } from './tasks.ts';
+import { stepTowardRoom } from './routing.ts';
+import { roomTypeDefinition } from './roomTypes.ts';
 
 // Tasks that move agents between rooms or in and out of the facility: doors, elevators and walls.
 
@@ -271,6 +273,24 @@ export function leaveFacility(agent: Agent, world: World, hurry = false): Task[]
   const speed = hurry ? 2.2 : 1;
   agent.leaving = true;
 
+  if (!hurry && !agent.ghost && !agent.security && !agent.impostor) {
+    const currentWeight = hasExit ? roomTypeDefinition(room).entranceWeight ?? 1 : 1;
+    const preferred = world.rooms.flatMap((candidate) => {
+      const weight = roomTypeDefinition(candidate).entranceWeight ?? 1;
+      if (candidate === room || candidate.cell || weight <= currentWeight) return [];
+      const points = [
+        ...(candidate.elevator ? [candidate.elevator.front] : []),
+        ...candidate.outerDoors.filter((door) => world.canAgentUsePassage(agent, door)).map((door) => door.inside),
+      ];
+      for (const point of points) {
+        const step = stepTowardRoom(world, agent, candidate, point);
+        if (step) return [{ weight, step }];
+      }
+      return [];
+    });
+    const trip = weightedPick(preferred);
+    if (trip) return ['inside' in trip.step ? headToNextRoom(world, trip.step) : rideElevatorOut(trip.step)];
+  }
 
   if (agent.ghost && (chance(0.5) || !hasExit)) {
     return [walkTo(room.randomFloorPoint()), phaseThroughWall('out')];

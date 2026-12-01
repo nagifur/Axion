@@ -9,14 +9,16 @@ import { loadFacility, loadRoom } from '../src/lib/sim/roomLoader.ts';
 import { postPoint } from '../src/lib/sim/security.ts';
 import { DEFAULT_SCHEDULE, SCHEDULE_OVERRIDES, scheduleAt, scheduleFor } from '../src/lib/sim/schedule.ts';
 import { World } from '../src/lib/sim/world.ts';
+import { seededRandom } from '../src/lib/sim/random.ts';
 
 const at = (hour, minute = 0) => new Date(2026, 0, 1, hour, minute);
 const character = (accessLevel = '3', id = 'staff') => ({
   id, name: id, species: 'Human', scale: 1, accessLevel, weight: 1,
   behavior: { speed: 1, napChance: 0, clumsy: false, social: 0, ghost: false },
 });
-const makeRoom = (id, level, props = []) => new Room({
+const makeRoom = (id, level, props = [], roomType) => new Room({
   id, name: id, camera: id, level, width: 120, height: 80,
+  roomType,
   nav: { floor: Array.from({ length: 80 }, () => [0, 120]), exits: [] },
   props: [{ type: 'light', asset: 'light', x: 0, y: 0, w: 40, h: 17, flip: false }, ...props],
   links: {},
@@ -345,4 +347,112 @@ test('impostors and emergency exits are not redirected to work floors', (t) => {
   const tasks = leaveFacility(staff, world, true);
   assert.equal(tasks[0].activity, 'Heading out');
   assert.equal(staff.leaving, true);
+});
+
+test('authored workplaces take precedence over neutral higher floors and still respect clearance', () => {
+  const corridor = makeRoom('corridor', 3);
+  const office = makeRoom('office', 1, [], 'work');
+  const restricted = makeRoom('restricted', 5, [], 'work');
+  const first = connect(corridor, office);
+  connect(corridor, restricted);
+  const world = new World({ rooms: [corridor, office, restricted], roster: [] });
+  assert.deepEqual(world.workRooms(character()), [office]);
+  assert.equal(world.stepTowardWork(character(), corridor), first);
+  assert.deepEqual(world.workRooms(character('Admin')), [office, restricted]);
+  assert.deepEqual(world.workRooms(character('5')), [restricted]);
+});
+
+test('staff actually move between work, recreation, and dorms as their schedule changes', (t) => {
+  t.mock.method(Math, 'random', seededRandom(12345));
+  const office = makeRoom('office', 1, [], 'work');
+  const corridor = makeRoom('hall', 1, [], 'corridor');
+  const recreation = makeRoom('recreation', 1, [], 'recreation');
+  const dorm = makeRoom('dorm', 1, [], 'dorm');
+  for (const room of [office, recreation, dorm]) connect(corridor, room);
+  let date = at(9);
+  const world = new World({ rooms: [office, corridor, recreation, dorm], roster: [], now: () => date });
+  const agent = world.spawn(character(), corridor, { x: 20, y: 40 });
+  let napped = false;
+  for (const [hour, expected] of [[9, office], [10, recreation], [1, dorm]]) {
+    date = at(hour);
+    let present = 0;
+    let samples = 0;
+    for (let step = 0; step < 3000; step++) {
+      world.update(0.2);
+      if (hour === 1 && agent.room === dorm && agent.napping) napped = true;
+      if (step < 600) continue;
+      samples++;
+      if (agent.room === expected) present++;
+    }
+    assert.ok(present / samples > 0.65,
+      `${hour}:00: ${expected.name} occupancy ${(100 * present / samples).toFixed(1)}% must exceed 65%`);
+  }
+  assert.ok(napped, 'dorms reuse real napping even without a chair or bench');
+  agent.setPlan(world, []);
+  assert.equal(agent.napping, false, 'redirecting the agent wakes them normally');
+});
+
+test('room routines cannot route through restricted or disconnected rooms, or attract staff into cells', (t) => {
+  t.mock.method(Math, 'random', seededRandom(42));
+  const hall = makeRoom('hall', 1);
+  const restricted = makeRoom('restricted', 5, [], 'recreation');
+  const unreachable = makeRoom('unreachable', 1, [], 'recreation');
+  const cell = makeRoom('cell', 1, [], 'recreation');
+  cell.cell = { creatureId: null };
+  connect(hall, restricted);
+  connect(restricted, unreachable);
+  connect(hall, cell);
+  const world = new World({ rooms: [hall, restricted, unreachable, cell], roster: [], now: () => at(10) });
+  const agent = world.spawn(character('1'), hall, { x: 20, y: 40 });
+  for (let i = 0; i < 100; i++) {
+    const task = planNext(agent, world)[0];
+    assert.notEqual(task.activity, 'Heading to the restricted');
+    assert.notEqual(task.activity, 'Heading to the cell');
+  }
+});
+
+test('night-shift staff follow their own work schedule rather than sleeping in dorms', (t) => {
+  t.mock.method(Math, 'random', () => 0);
+  const dorm = makeRoom('dorm', 1, [], 'dorm');
+  const office = makeRoom('office', 1, [], 'work');
+  connect(dorm, office);
+  const world = new World({ rooms: [dorm, office], roster: [], now: () => at(1) });
+  const nightShift = { ...character(), schedule: [{ start: '22:00', end: '06:00', period: 'work' }] };
+  const agent = world.spawn(nightShift, dorm, { x: 20, y: 40 });
+  assert.equal(planNext(agent, world)[0].activity, 'Heading to the office');
+});
+
+test('arrivals mostly use authored entrances, while blocked entrances fall back to usable doors', (t) => {
+  t.mock.method(Math, 'random', seededRandom(555));
+  const office = makeRoom('office', 1, [], 'work');
+  const entrance = makeRoom('entrance', 1, [], 'entrance');
+  for (const room of [office, entrance]) room.doors.push({
+    id: 'outside', side: 'west', inside: { x: 20, y: 40 }, outside: { x: 0, y: 40 },
+  });
+  const world = new World({ rooms: [office, entrance], roster: [], now: () => at(9) });
+  let entered = 0;
+  for (let i = 0; i < 1000; i++) {
+    const agent = world.arrive(character());
+    if (agent.room === entrance) entered++;
+    world.agents = [];
+  }
+  assert.ok(entered > 850, `${entered}/1000 arrivals must mostly use the entrance, not the office`);
+  const original = world.canUsePassage.bind(world);
+  world.canUsePassage = (staff, door) => door !== entrance.outerDoors[0] && original(staff, door);
+  assert.equal(world.arrive(character()).room, office);
+});
+
+test('normal departures seek entrance rooms, but emergencies take the nearest usable exit', () => {
+  const office = makeRoom('office', 1, [], 'work');
+  const entrance = makeRoom('entrance', 1, [], 'entrance');
+  const first = connect(office, entrance);
+  for (const room of [office, entrance]) room.doors.push({
+    id: 'outside', side: 'west', inside: { x: 20, y: 40 }, outside: { x: 0, y: 40 },
+  });
+  const world = new World({ rooms: [office, entrance], roster: [] });
+  const agent = world.spawn(character(), office, { x: 20, y: 40 });
+  assert.equal(leaveFacility(agent, world)[0].passageDoor, first);
+  assert.equal(leaveFacility(agent, world, true)[0].passageDoor, office.outerDoors[0]);
+  entrance.doors.length = 0;
+  assert.equal(leaveFacility(agent, world)[0].passageDoor, office.outerDoors[0], 'unreachable preferred exits never trap staff');
 });

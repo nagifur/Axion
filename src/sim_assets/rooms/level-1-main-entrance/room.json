@@ -1,5 +1,6 @@
 {
   "name": "Main Entrance",
+  "roomType": "entrance",
   "level": 1,
   "camera": "CAM 1-01",
   "elevators": { "shaft": "main", "big": true },

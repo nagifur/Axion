@@ -149,7 +149,7 @@ export class World {
     return routing.elevatorStops(this, room);
   }
 
-  /** Numeric staff work on their highest available floor; Admin has no floor preference. */
+  /** Authored workplaces on the highest allowed work floor, or legacy floor preferences. */
   workRooms(character: SimCharacter): Room[] {
     return routing.workRooms(this, character);
   }
