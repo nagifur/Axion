@@ -3,6 +3,7 @@ import type { Door, Facing, Point, Room, Spot } from './room.ts';
 import { CHARACTER_FRAMES, HOLD_ITEM_CYCLE, IDLE_CYCLES, IDLE_FRAME_SECONDS, SIT_CYCLES, TALK_RIGHT_CYCLE, TRIP_CYCLE, USE_ITEM_CYCLE, WALK_CYCLES, WALK_STRIDE, type FrameName } from './sprites.ts';
 import type { World } from './world.ts';
 import type { Item } from './item.ts';
+import type { Prop } from './prop.ts';
 import { AgentInventory } from './agentInventory.ts';
 import { createLiveStats, hasMagic, recoverStamina, spendStamina, type LiveStats } from './stats.ts';
 import { isSpeaking, type Conversation } from './conversation.ts';
@@ -88,6 +89,9 @@ export class Agent {
   leaving = false;
   removed = false;
   held = false;
+  /** Currently hidden inside a prop, or travelling voluntarily to one. */
+  insideProp?: Prop;
+  propTrip?: { room: Room; prop: Prop };
   spot?: Spot;
   /** Loose item this agent is on their way to pick up, so others leave it to them. */
   curiousAbout?: Item;
@@ -174,7 +178,7 @@ export class Agent {
   consumeItem() { return this.belongings.consumeItem(); }
 
   get busy() {
-    return this.statuses.blocksActions || this.held || !this.task?.interruptible || !!this.conversation ||
+    return this.statuses.blocksActions || this.held || !!this.insideProp || !this.task?.interruptible || !!this.conversation ||
       this.leaving || !!this.staffEscort;
   }
 
@@ -203,7 +207,7 @@ export class Agent {
 
   /** Standing on a room's floor where others can get at them, not in transit, held, escorted, leaving or swallowed. */
   get exposed() {
-    return !this.removed && !this.leaving && !this.held && !this.swallowed && this.layer === 'room' && this.alpha >= 1 &&
+    return !this.removed && !this.leaving && !this.held && !this.swallowed && !this.insideProp && this.layer === 'room' && this.alpha >= 1 &&
       this.staffEscort?.target !== this && !this.task?.transport && !this.task?.falling && !this.plan[0]?.falling;
   }
 
@@ -264,7 +268,7 @@ export class Agent {
   }
 
   /** Replaces whatever the agent is doing. */
-  setPlan(world: World, tasks: Task[]) {
+  setPlan(world: World, tasks: Task[], preservePropTrip = false) {
     this.statuses.wake();
     const conversation = this.conversation;
     if (conversation) {
@@ -279,11 +283,13 @@ export class Agent {
       }
     }
     this.task?.end?.(this, world);
+    this.insideProp?.leave(this);
     for (const queued of this.plan) queued.cancel?.(this, world);
     this.task = undefined;
     this.taskElapsed = 0;
     this.spot = undefined;
     this.curiousAbout = undefined;
+    if (!preservePropTrip) this.propTrip = undefined;
     this.plan = tasks;
   }
 

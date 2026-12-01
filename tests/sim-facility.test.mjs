@@ -194,6 +194,11 @@ test('reports when no room is within clearance instead of spawning on a restrict
 
 test('voluntary door and elevator plans respect clearance, but impostors do not', async (t) => {
   const rooms = await facility();
+  for (const room of rooms) {
+    if (room.props.some((prop) => prop.kind.occupancy)) {
+      room.setProps(room.props.filter((prop) => !prop.kind.occupancy));
+    }
+  }
   const world = new World({ roster: [], rooms, now: noon });
   const offices = world.room('level-1-offices');
   const gallery = world.room('level-4-gallery');

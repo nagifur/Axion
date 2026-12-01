@@ -114,6 +114,7 @@ test('idle animations alternate, loop, and reset after walking', () => {
 function activityWorld(spot, partner) {
   return {
     time: 0,
+    rooms: [],
     freeSpot(_room, kind) { return spot?.kind === kind ? spot : undefined; },
     findChatPartner() { return partner; },
     presentCount() { return 1; },

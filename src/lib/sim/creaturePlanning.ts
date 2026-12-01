@@ -51,7 +51,7 @@ export function planFlight(creature: Creature, world: World, guard: Agent): Crea
 }
 
 export function planCreatureDisposal(creature: Creature, world: World): CreaturePlan | undefined {
-  const destination = planDisposal(creature, world, (room) => stepTowardCreatureRoom(world, creature, room));
+  const destination = planDisposal(creature, world, (room, point) => stepTowardCreatureRoom(world, creature, room, point));
   if (!destination) return undefined;
   if (destination.kind === 'travel') return headFor(creature, destination.step, 'disposalDoor');
   const path = creature.room.route(creature, destination.point);

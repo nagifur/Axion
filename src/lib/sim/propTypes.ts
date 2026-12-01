@@ -38,6 +38,12 @@ export interface PropType {
   impactArea?: Rect;
   /** Item type (src/sim_assets/items/) agents can get from it while it is working and on. */
   dispenses?: string;
+  /** One actor can enter this prop at a time; the actor is hidden until they leave. */
+  occupancy?: {
+    activity: string;
+    seconds: { min: number; max: number };
+    flushRemains?: boolean;
+  };
   /** Particles thrown when it breaks at runtime. */
   breakParticles?: BreakParticles;
 }
@@ -80,6 +86,11 @@ export const PROP_TYPES: Record<string, PropType> = {
     asset: 'vending_machine', electric: true, breakable: true, dispenses: 'can',
     impactArea: { x: 14, y: 5, w: 68, h: 90 },
     breakParticles: { set: 'glass' },
+  },
+  stall: {
+    asset: 'stall',
+    interactionSide: 'bottom',
+    occupancy: { activity: 'Using the bathroom', seconds: { min: 8, max: 18 }, flushRemains: true },
   },
   // Breakable through the broken row of their sheets.
   glass: { asset: 'glass', ...glassPane({ x: 3, y: 30, w: 91, h: 37 }) },

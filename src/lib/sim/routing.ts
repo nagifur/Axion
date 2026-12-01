@@ -82,13 +82,13 @@ export function creatureMayUseDoor(door: Door, destination: Room | undefined): b
 }
 
 /** Creatures follow linked doors they can already squeeze through. */
-export function stepTowardCreatureRoom(world: World, creature: Creature, destination: Room): Door | undefined {
+export function stepTowardCreatureRoom(world: World, creature: Creature, destination: Room, point?: Point): Door | undefined {
   return firstStepToward<Door>({ room: creature.room, point: creature }, (location) =>
     location.room.linkedDoors.flatMap((door) => {
       const next = doorDestination(world, door, true);
       return next && creatureMayUseDoor(door, next.room) && reachable(location, door.inside) &&
         creature.canSqueezeThrough(world, door) ? [{ next, step: door }] : [];
-    }), (next) => next.room === destination);
+    }), (next) => next.room === destination && (!point || reachable(next, point)));
 }
 
 function travelStep(world: World, character: SimCharacter, room: Room, agent: Agent | undefined,

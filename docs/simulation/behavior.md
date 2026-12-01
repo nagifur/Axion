@@ -16,6 +16,7 @@ from its `PROP_TYPES` entry, or automatically detected power-off and broken artw
 | `breakable` | Can break. Nobody picks a seat on a broken prop, and anyone sitting on it or walking to it gives up. |
 | `impactArea` | Optional frame-relative rectangle used to measure distance from a tripping agent; defaults to the visible artwork's bounding box and is mirrored for flipped props. |
 | `dispenses` | Item type agents can get from the prop while it works and, if switchable, is on (see [Dispensers](assets.md#dispensers-vending-machines)). |
+| `occupancy` | Allows one actor inside, hiding them until they leave; defines an activity, duration range, and optional `flushRemains`. Stalls opt in. |
 | `breakParticles` | One or more particle sets and optional artwork-relative emission area to use when the prop breaks (see [Breakage Particles](assets.md#breakage-particles)). |
 
 `room.json` can set how a prop starts. Only props whose type allows it may use these:
@@ -42,6 +43,15 @@ Chairs, benches, tables, lights, vending machines, and props with broken artwork
 opts in. Breakage logs a warning and shows an exclamation bubble. Seated use stops,
 and a vending machine that breaks dispenses nothing. Runtime breakage lasts until
 `prop.repair()` is called and does not change the exported starting state.
+
+Staff occasionally choose a free reachable occupiable prop, including in another
+room or on another accessible floor. They can also be dragged onto one. The actor
+remains in the room but is hidden, unavailable to other actors, and cannot be
+dragged until the interaction ends. The prop is claimed on arrival, not while
+travelling; others choose another if it becomes occupied. Its fourth sprite row
+shows while occupied. Interruptions, death, breakage, and live removal release it.
+Stall use lasts 8–18 seconds and does not roll for breakage on entry.
+[`propUse.ts`](../../src/lib/sim/propUse.ts) shares the entrance and occupation rules.
 
 Staff with the `Maintenance` job title (case-insensitive, at any clearance level)
 prioritize the nearest reachable broken prop, passage door, or door panel in their
@@ -376,15 +386,19 @@ union edit.
    in this form and containment failures stop counting it.
 5. **Disposed.** After 20–45 s (`disposalDelay`), the predator prioritizes a disposal
    activity. The selected outcome's `disposal` specifies its activity label and duration;
-   only completing it drops the pile at the predator's feet
-   (`room.remains`) and scatters the prey's items beside it (`room.items`).
+   completing it either flushes the pile or drops it at the predator's feet
+   (`room.remains`). The prey's items are scattered nearby (`room.items`).
 
-Staff and creatures seek an accessible, unoccupied restroom first, then an empty
+Staff and creatures first seek an accessible, unoccupied prop with
+`occupancy.flushRemains`, even when other people are in its room. They enter it for
+the outcome's disposal duration. The pile is flushed away with no visible remains
+or release particles; its belongings still land beside the entrance. Flushed prey
+stay consumed and cannot be restored by removing the former remains status.
+If no such prop is free and reachable, they seek an empty restroom, then an empty
 reachable room, and finally a reachable corner of their current room if no privacy is
-available. Living staff and creatures count as witnesses. Mark a room as a restroom with
-`"restroom": true` in its `room.json`; room templates pass this setting to their instances.
-There are currently no marked restrooms in the facility, so the fallback applies until
-one is added. [`remainsDisposal.ts`](../../src/lib/sim/remainsDisposal.ts) owns the shared
+available. Living staff and creatures outside props count as witnesses. Mark a room
+as a restroom with `"restroom": true` in its `room.json`; room templates pass this setting
+to their instances. [`remainsDisposal.ts`](../../src/lib/sim/remainsDisposal.ts) owns the shared
 destination and interruption rules. Staff follow clearance-aware door and elevator
 routes; creatures can only use linked doors open far enough to squeeze through
 (`CREATURE_TUNING.squeezeOpening`) and do not enter cells for this purpose. Both
@@ -394,8 +408,8 @@ Disposal waits until the predator is free and calm, rather than interrupting a h
 escape, fear, escort, or other urgent behavior. Staff and creatures can be interrupted,
 including by a witness entering a private room; an interrupted activity starts over.
 Security calls and escorts take precedence over a guard's disposal plans. During the
-stationary activity, both staff and creatures show a heart and gently shake; the effect
-stops when the activity ends or is interrupted. Door and elevator crossings that
+stationary activity outside a prop, both staff and creatures show a heart and gently
+shake; the effect stops when the activity ends or is interrupted. Door and elevator crossings that
 cannot be interrupted finish before the guard takes a new call.
 
 A predator that dies or leaves the facility (or a creature that escapes) lets go instead:
@@ -421,7 +435,8 @@ target *be* that pile:
 
 Either way they are retired exactly like absorbed prey (removed or consumed) and keep
 the remains status, which the file, name tag and vitals HUD show. Removing the form
-status removes the pile and restores the original actor at the pile or its carrier.
+status removes the pile and restores the original actor at the pile or its carrier,
+unless the pile was flushed away.
 Items still held in the pile return to the actor's inventory; items already scattered
 stay on the floor. The `dead` status is independent and must also be removed to
 restore full HP and allow the actor to act; either status can be removed first.

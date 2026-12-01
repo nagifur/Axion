@@ -158,13 +158,13 @@ test('automatic sheets report incomplete cells instead of clipping artwork', () 
   assert.throws(() => propCellOccupancy({ width: 2, height: 2 }, new Uint8Array(15)), /RGBA data matching the image size/);
 });
 
-test('artwork bounds include every used frame and state, but not unused rows', () => {
+test('artwork bounds include every used frame and state, including occupied artwork', () => {
   const image = sheet([[true, true], [true, false], [true, false], [true, false]]);
   const rgba = new Uint8Array(image.width * image.height * 4);
   for (const [x, y] of [[10, 15], [141, 25], [30, 136], [5, 227], [95, 368]]) {
     rgba[(y * image.width + x) * 4 + 3] = 255;
   }
-  assert.deepEqual(propArtworkBounds('decoration', image, rgba), { x: 5, y: 15, w: 41, h: 26 });
+  assert.deepEqual(propArtworkBounds('decoration', image, rgba), { x: 5, y: 15, w: 91, h: 66 });
 
   const single = { width: 96, height: 96 };
   const pixels = new Uint8Array(96 * 96 * 4);

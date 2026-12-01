@@ -98,10 +98,12 @@ light: {
 },
 ```
 
-`states` holds the frames for a prop's other looks: `off` (switched off) and `broken`.
+`states` holds the frames for a prop's other looks: `off` (switched off), `broken`,
+and `occupied`.
 They follow the same rules as `frames` and must be cropped to the same size. Put them
 on their own row of the sheet: the first row is normal or powered on, the second is
-powered off, and the third is broken. Broken artwork takes precedence over power;
+powered off, the third is broken, and the fourth is occupied. Broken artwork takes
+precedence over occupancy and power;
 repairing the prop restores its previous on/off state. A missing or fully transparent
 expected frame or state displays `missing_texture.png` scaled to the prop's frame,
 without changing the prop's capabilities or placement. Entirely absent state rows in
@@ -116,8 +118,8 @@ Animations share simulation time, so pausing the feed freezes them too.
 Images without `PROP_SPRITES` metadata stay still when both dimensions fit one
 cell. If either dimension is larger, they automatically use the configured cell size, animating
 left to right along the first row at the same default speed as lights. The first
-populated cell in row two supplies a still off look; populated cells in row three
-animate as the broken look. Fully transparent cells are skipped, so an empty second
+populated cell in row two supplies a still off look; populated cells in rows three
+and four animate as the broken and occupied looks. Fully transparent cells are skipped, so an empty second
 row does not make a prop switchable and blank columns do not cause flickering.
 If the whole normal row is empty, the placeholder is shown instead. Automatic sheets
 do not infer an animation frame count from empty columns.
@@ -125,7 +127,7 @@ An off look enables manual/editor power controls and `"on": false` in `room.json
 a broken look enables breakage, the editor's broken control, and `"broken": true`.
 An off look does not enable automatic power switching: vending machines and other
 props keep their power state when people enter or leave. Only types with
-`automaticPowerOff: true` follow room occupancy. Rows after the third never join
+`automaticPowerOff: true` follow room occupancy. Rows after the fourth never join
 the normal animation. An axis smaller than the cell size uses its full size; larger axes must
 be multiples of the cell size so cells are complete.
 Add metadata for custom layouts, artwork-sized crops, different timing, or animated

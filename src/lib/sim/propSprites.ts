@@ -7,7 +7,7 @@ export interface PropAnimation {
 }
 
 /** Looks a prop can have besides its normal one. See Prop.look in prop.ts. */
-export type PropLook = 'off' | 'broken';
+export type PropLook = 'off' | 'broken' | 'occupied';
 
 export interface PropSprite extends PropAnimation {
   /** Frames for other looks, cropped to the same size and alignment as `frames`. */
@@ -117,18 +117,20 @@ function automaticPropSprite(asset: string, image: PropSheetImage): PropSprite {
   const frames = framesInRow(0);
   const off = framesInRow(1);
   const broken = framesInRow(2);
+  const occupied = framesInRow(3);
   return {
     frames: frames.length ? frames : [{ x: 0, y: 0, w, h }],
     states: {
       ...(off.length ? { off: { frames: [off[0]] } } : {}),
       ...(broken.length ? { broken: { frames: broken } } : {}),
+      ...(occupied.length ? { occupied: { frames: occupied } } : {}),
     },
   };
 }
 
 /**
  * Frames for `look` (the normal look if unset or not drawn yet), after checking the whole sheet.
- * Undeclared sheets animate populated cells in rows one and three; row two is a still off look.
+ * Undeclared sheets animate populated cells in rows one, three and four; row two is a still off look.
  */
 export function propFrames(asset: string, image: PropSheetImage, look?: PropLook): readonly Rect[] {
   const sprite = PROP_SPRITES[asset] ?? automaticPropSprite(asset, image);
@@ -169,7 +171,7 @@ export function propArtworkBounds(asset: string, image: PropSheetImage, rgba: Ar
   }
   const normal = propFrames(asset, image);
   const frames = [...normal];
-  for (const look of ['off', 'broken'] as const) {
+  for (const look of ['off', 'broken', 'occupied'] as const) {
     if (hasPropLook(asset, look, image)) frames.push(...propFrames(asset, image, look));
   }
   const { w, h } = normal[0];

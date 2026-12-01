@@ -15,6 +15,7 @@ import { planDisposalResponse, planSecurity } from './security.ts';
 import { planEscortedStaff, planStaffEscort } from './trespass.ts';
 import { DEFAULT_BEHAVIOR } from './roster.ts';
 import { planRemainsDisposal } from './remainsDisposal.ts';
+import { planPropTrip } from './propUse.ts';
 
 // Decision making: what an idle agent does next.
 
@@ -70,10 +71,23 @@ export function planNext(agent: Agent, world: World): Task[] {
       ? planStaffEscort(agent, world, agent.staffEscort) : planEscortedStaff(agent, agent.staffEscort);
   }
   const light = planPersonalLight(agent);
-  if (light) return light;
-  if (agent.security) return planSecurity(agent, world, agent.security);
+  if (light) {
+    agent.propTrip = undefined;
+    return light;
+  }
+  if (agent.security) {
+    agent.propTrip = undefined;
+    return planSecurity(agent, world, agent.security);
+  }
   const voluntary = planVoluntaryTask(agent, world);
-  if (voluntary) return voluntary;
+  if (voluntary) {
+    agent.propTrip = undefined;
+    return voluntary;
+  }
+  if (agent.propTrip) {
+    const trip = planPropTrip(agent, world, agent.propTrip);
+    if (trip) return trip;
+  }
 
   const context = planningContext(agent, world);
   const options = AGENT_ACTIVITIES.flatMap((activity): readonly ActivityOption[] =>
@@ -119,10 +133,12 @@ function planningContext(agent: Agent, world: World) {
     .filter((door) => room.canReach(agent, door.inside, agent.ghost) && world.passageDoorFor(door) && !world.passageDoorFor(door)!.broken) : [];
   const storedItems = agent.item || agent.impostor ? [] : agent.inventory
     .filter((item) => accessCardLevel(item) === undefined);
+  const occupiableProps = world.rooms.some((candidate) => (candidate === room || !candidate.cell) &&
+    candidate.props.some((prop) => prop.kind.occupancy && !prop.broken && !prop.occupant));
 
   return {
     agent, world, room, darkness, stayed, inRoom, crowded, period, working, workRooms, workStep, wandering,
-    benchSpot, chairSpot, partner, linked, floors, dispensers, looseItems, slipOut, watchedDoors, storedItems,
+    benchSpot, chairSpot, partner, linked, floors, dispensers, looseItems, slipOut, watchedDoors, storedItems, occupiableProps,
   };
 }
 
@@ -258,6 +274,11 @@ export const AGENT_ACTIVITIES: AgentActivity[] = [
       const { prop, stand } = pick(dispensers);
       return [walkTo(stand, `Heading to the ${prop.type.replaceAll('_', ' ')}`), getFromDispenser(prop)];
     },
+  },
+  {
+    id: 'use-occupiable-prop',
+    weight: ({ occupiableProps, working }) => occupiableProps ? (working ? 0.1 : 0.4) : 0,
+    build: ({ agent, world }) => planPropTrip(agent, world) ?? null,
   },
   {
     id: 'leave',

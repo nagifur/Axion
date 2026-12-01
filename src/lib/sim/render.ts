@@ -323,7 +323,7 @@ export class Renderer extends ActorRenderer {
       drawables.push({ depth: particle.depth, draw: () => drawParticle(ctx, requireAsset(assets, particle.asset), particle) });
     }
     for (const actor of world.actorsIn(room)) {
-      if (actor.held || actor.layer !== 'room') continue;
+      if (actor.insideProp || actor.held || actor.layer !== 'room') continue;
       drawables.push({ depth: actorDepth(actor), draw: () => this.drawAgent(actor, highlights.get(actor)) });
     }
     drawables.sort((a, b) => a.depth - b.depth).forEach((item) => item.draw());
@@ -349,7 +349,7 @@ export class Renderer extends ActorRenderer {
     this.drawDoorGlows(world, dim);
     for (const item of room.items ?? []) this.drawItemLight(item, item.x, item.y);
     for (const actor of world.actorsIn(room)) {
-      if (actor instanceof Creature || actor.held || actor.layer !== 'room' || !actor.item?.light) continue;
+      if (actor instanceof Creature || actor.insideProp || actor.held || actor.layer !== 'room' || !actor.item?.light) continue;
       const carried = this.carriedItemPlacement(actor);
       if (carried) this.drawItemLight(carried.item, carried.x, carried.y, carried.scale, carried.flip,
         actor.alpha * (actor.ghost ? 0.55 : 1));

@@ -6,6 +6,7 @@ import { distance } from './navMap.ts';
 import { CHARACTER_FRAMES } from './sprites.ts';
 import { CreatureMotion } from './creatureMotion.ts';
 import type { Agent } from './agent.ts';
+import type { Prop } from './prop.ts';
 import { fallMotion, wait } from './tasks.ts';
 import { createLiveStats, hasMagic, recoverStamina, spendStamina, type LiveStats } from './stats.ts';
 import { StatusEffects } from './statusEffects.ts';
@@ -73,6 +74,7 @@ export class Creature {
   facing: Facing = 'front';
   alpha = 1;
   held = false;
+  insideProp?: Prop;
   private falling?: ReturnType<typeof fallMotion>;
   /** A disguised resident keeps its cell reservation but is not present on this camera. */
   away = false;
@@ -124,7 +126,7 @@ export class Creature {
 
   /** On the floor where others can get at it: not dead, escorted, slipping through a doorway or fading in. */
   get exposed() {
-    return !this.held && !this.falling && !this.dead && this.onCamera && !this.escort && !this.escaping && this.alpha >= 1;
+    return !this.held && !this.falling && !this.dead && this.onCamera && !this.escort && !this.escaping && !this.insideProp && this.alpha >= 1;
   }
 
   get draggable() {
@@ -154,7 +156,7 @@ export class Creature {
   }
 
   get loose() {
-    return !this.held && !this.falling && !this.dead && this.onCamera && !this.contained && !this.escort;
+    return !this.held && !this.falling && !this.dead && this.onCamera && !this.contained && !this.escort && !this.insideProp;
   }
 
   get escaping() {
@@ -208,6 +210,7 @@ export class Creature {
   }
 
   reposition(room: Room, point: Point, watchSeconds = 2) {
+    this.insideProp?.leave(this);
     if (room !== this.room) this.noticed.clear();
     this.room = room;
     this.layout = room.props;
@@ -302,8 +305,15 @@ export class Creature {
 
   /** Goes after `target`; the swallowing itself happens in VoreSystem once it is within reach. */
   startHunt(target: VoreActor, type: VoreType) {
+    this.insideProp?.leave(this);
     this.motion.walking = false;
     this.plan = { action: 'swallow', target, type, path: [], reroute: 0, remaining: VORE_TUNING.huntTimeout };
+  }
+
+  /** Abandon an interrupted occupation without losing any carried remains. */
+  stopPropUse() {
+    this.insideProp?.leave(this);
+    if (this.plan.action === 'dispose') this.plan = { action: 'watch', remaining: 1 };
   }
 
   private pursueSwallow(world: World, plan: Extract<Plan, { action: 'swallow' }>, dt: number) {
@@ -368,14 +378,22 @@ export class Creature {
       if (plan.path.length) {
         if (this.motion.follow(this, plan.path, CREATURE_TUNING.paceSpeed, dt)) return;
       } else {
-        const { remains } = plan.site;
+        const { remains, prop } = plan.site;
+        if (prop && !this.insideProp) {
+          if (!prop.enter(this)) {
+            this.plan = { action: 'watch', remaining: 1 };
+            return;
+          }
+          this.facing = prop.interactionFacing;
+        }
         const from = remains.disposal.seconds - plan.remaining;
         plan.remaining -= dt;
-        world.vore.disposalProgress(this, remains, from, remains.disposal.seconds - plan.remaining);
+        if (!prop) world.vore.disposalProgress(this, remains, from, remains.disposal.seconds - plan.remaining);
         if (plan.remaining > 0) return;
-        world.vore.finishDisposal(this, remains);
+        world.vore.finishDisposal(this, remains, prop);
       }
     }
+    this.insideProp?.leave(this);
     this.plan = { action: 'watch', remaining: 1 };
   }
 
@@ -506,7 +524,7 @@ export class Creature {
       }
       this.plan = planIdle(this, world, CREATURE_TUNING.roamChance);
     }
-    if (this.plan.action !== 'flee') this.noticeDoors(world);
+    if (!this.insideProp && this.plan.action !== 'flee') this.noticeDoors(world);
     this.noticeAgents(world, attackDt);
     const plan = this.plan;
 

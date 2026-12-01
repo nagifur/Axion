@@ -143,10 +143,21 @@ export class RemainsLifecycle {
       if (room.isWalkable(start)) remains.x = start.x;
       remains.toss(point.y - origin.y, direction * toss.speed, toss.up, toss.bounce, depth);
     }
+
     room.remains.push(remains);
     this.remainsOwners.set(remains, { room });
     this.scatter(room, point, remains.items.splice(0));
     this.world.log(`${host.character.name} got rid of ${remains.name}'s remains in the ${room.name}.`, 'muted');
+  }
+
+  /** Flushed remains are permanently gone; possessions still end up beside the prop. */
+  flush(host: VoreActor, remains: Remains) {
+    host.vore.remains.splice(host.vore.remains.indexOf(remains), 1);
+    this.remainsOwners.delete(remains);
+    if (remains.actor.vore.ownRemains === remains) remains.actor.vore.ownRemains = null;
+    remains.restore = undefined;
+    this.scatter(host.room, host.room.nearestWalkable(host), remains.items.splice(0));
+    this.world.log(`${host.character.name} flushed ${remains.name}'s remains in the ${host.room.name}.`, 'muted');
   }
 
   private scatter(room: Room, pile: Point, items: Item[]) {

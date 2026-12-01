@@ -7,6 +7,7 @@ import type { Rect } from './navMap.ts';
 import { chance, range } from './random.ts';
 import { StatusEffects } from './statusEffects.ts';
 import type { LevelPower } from './levelState.ts';
+import type { VoreActor } from './vore.ts';
 
 export interface PropState {
   /** Switched on. Only used by switchable props. */
@@ -112,6 +113,7 @@ export class Prop implements PlacedProp {
   interactionSide?: PropSide;
   start?: Partial<PropState>;
   on: boolean;
+  occupant?: VoreActor;
   readonly statuses = new StatusEffects({ kind: 'prop', entity: this }, (id, active) => {
     if (id === 'broken' && active) this.pendingBreaks++;
   });
@@ -152,6 +154,20 @@ export class Prop implements PlacedProp {
 
   get kind(): PropType {
     return propTypeOf(this.type);
+  }
+
+  /** Claims the prop only after reaching its entrance. */
+  enter(actor: VoreActor): boolean {
+    if (!this.kind.occupancy || this.broken || this.occupant || actor.insideProp ||
+      !actor.room.props.includes(this)) return false;
+    this.occupant = actor;
+    actor.insideProp = this;
+    return true;
+  }
+
+  leave(actor: VoreActor) {
+    if (this.occupant === actor) this.occupant = undefined;
+    if (actor.insideProp === this) actor.insideProp = undefined;
   }
 
   get switchable() {
@@ -350,6 +366,7 @@ export class Prop implements PlacedProp {
   /** Which state to draw, including states whose artwork has not been made yet. */
   get look(): PropLook | undefined {
     if (this.broken) return 'broken';
+    if (this.occupant) return 'occupied';
     if (!this.powered || (this.switchable && !this.lit) || this.flickerOff) return 'off';
     return undefined;
   }

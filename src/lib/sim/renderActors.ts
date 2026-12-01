@@ -129,7 +129,7 @@ export abstract class ActorRenderer {
 
   isVisible(actor: CameraActor, world: World) {
     const agent = this.carrier(actor);
-    if (agent.held || agent.room !== this.room || agent.alpha < 0.3) return false;
+    if (agent.held || agent.insideProp || agent.room !== this.room || agent.alpha < 0.3) return false;
     if (agent instanceof Creature && !agent.onCamera) return false;
     return agent.layer === 'room' || (world.elevatorFor(this.room)?.open ?? 0) > 0.4;
   }

@@ -327,7 +327,7 @@ export class World {
     agent.enteredRoomAt = this.time;
     // People who were on their way out keep heading for the exit.
     const onward = agent.leaving ? leaveFacility(agent, this, agent.revealed) : [];
-    agent.setPlan(this, [enterThroughDoor(arrival), ...onward]);
+    agent.setPlan(this, [enterThroughDoor(arrival), ...onward], !agent.leaving);
   }
 
   /** The car has left `agent.room` with the agent inside: off camera, or to another floor on camera. */
@@ -338,7 +338,7 @@ export class World {
     }
     const from = agent.room;
     this.agents = this.agents.filter((other) => other !== agent);
-    agent.setPlan(this, []);
+    agent.setPlan(this, [], !agent.leaving);
     agent.spot = undefined;
     agent.room = destination;
     agent.activity = `Riding the elevator to ${destination.label}`;
@@ -367,7 +367,7 @@ export class World {
     }
     const request = elevator.request('arrive', agent, { direction: directionTo(from, to) });
     const onward = agent.leaving ? leaveFacility(agent, this, agent.revealed) : [];
-    agent.setPlan(this, [rideElevatorIn(request), ...onward]);
+    agent.setPlan(this, [rideElevatorIn(request), ...onward], !agent.leaving);
     this.log(`${agent.character.name} took the elevator from ${from.label} to ${to.label}.`, 'muted');
   }
 
@@ -482,6 +482,13 @@ export class World {
     this.events.update(frameStart, dt);
     for (const level of this.levels.values()) level.update(frameStart, dt);
     const blockedSeconds = this.updateStatuses(dt);
+    for (const actor of [...this.everyone(), ...this.creatures]) {
+      const prop = actor.insideProp;
+      if (!prop || (!prop.broken && prop.occupant === actor && actor.room.props.includes(prop) &&
+        !actor.dead && !actor.held && !actor.swallowed && !actor.statuses.blocksActions)) continue;
+      if (actor instanceof Agent) actor.setPlan(this, []);
+      else actor.stopPropUse();
+    }
     this.vore.update(dt);
     for (const elevator of this.elevators.values()) elevator.update(this, dt);
     this.passages.update(this, dt);

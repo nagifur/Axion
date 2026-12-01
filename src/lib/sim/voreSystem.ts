@@ -2,6 +2,7 @@ import { Agent } from './agent.ts';
 import type { Incident } from './incidents.ts';
 import { chance, weightedPick } from './random.ts';
 import type { Remains } from './remains.ts';
+import type { Prop } from './prop.ts';
 import { RemainsLifecycle } from './remainsLifecycle.ts';
 import type { Room } from './room.ts';
 import { wait } from './tasks.ts';
@@ -73,7 +74,7 @@ export class VoreSystem {
         VORE_STAFF_RULES.preyRoles.includes(target.vore?.role ?? 'none') &&
         heightOf(hunter) >= requiredHeight - Number.EPSILON * Math.abs(requiredHeight) &&
         (!VORE_STAFF_RULES.requirePrivacy ||
-          !this.world.agentsIn(predator.room).some((other) => other !== predator && other !== prey)) &&
+          !this.world.agentsIn(predator.room).some((other) => other !== predator && other !== prey && !other.insideProp)) &&
         huntRate(hunter, target) > 0;
     }
     return huntRate(hunter, target) > 0;
@@ -359,10 +360,13 @@ export class VoreSystem {
   }
 
   /** Completes a planned activity; interrupted activities must not call this. */
-  finishDisposal(host: VoreActor, remains: Remains) {
-    if (!host.vore.remains.includes(remains) || !this.grounded(host) || host.dead) {
-      throw new Error('Cannot dispose of remains the predator is not holding on the floor.');
+  finishDisposal(host: VoreActor, remains: Remains, prop?: Prop) {
+    const inFlushingProp = prop && prop.kind.occupancy?.flushRemains && prop.occupant === host &&
+      host.insideProp === prop && host.room.props.includes(prop) && !prop.broken;
+    if (!host.vore.remains.includes(remains) || host.dead || (prop ? !inFlushingProp : !this.grounded(host))) {
+      throw new Error('Cannot dispose of remains without a valid carrier and disposal site.');
     }
-    this.remains.drop(host, remains, true);
+    if (prop) this.remains.flush(host, remains);
+    else this.remains.drop(host, remains, true);
   }
 }

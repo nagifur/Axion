@@ -10,6 +10,8 @@ import type { CameraActor, World } from './world.ts';
 import { tryElectricalShock } from './electrical.ts';
 import { passagePartBounds } from './door.ts';
 import { openPassageDoor } from './transport.ts';
+import { useProp } from './propUse.ts';
+import { range } from './random.ts';
 
 export type DropTarget =
   | { kind: 'invalid'; label: string }
@@ -92,6 +94,11 @@ export function dropTarget(
     if (prop.broken) {
       return { kind: 'prop', room, point: stand, prop, label: `Inspect broken ${prop.type} (shock risk)` };
     }
+    if (prop.kind.occupancy) {
+      return prop.occupant
+        ? { kind: 'invalid', label: `The ${prop.type} is occupied` }
+        : { kind: 'prop', room, point: stand, prop, label: `Use ${prop.type}` };
+    }
     const dispensed = prop.dispensing;
     if (dispensed) {
       return agent.item
@@ -161,6 +168,9 @@ export function placeActor(world: World, agent: CameraActor, target: DropTarget)
     agent.setPlan(world, [openPassageDoor(target.door)]);
   } else if (target.kind === 'prop' && target.prop.dispensing) {
     agent.setPlan(world, [getFromDispenser(target.prop)]);
+  } else if (target.kind === 'prop' && target.prop.kind.occupancy) {
+    const { activity, seconds } = target.prop.kind.occupancy;
+    agent.setPlan(world, [useProp(target.prop, range(seconds.min, seconds.max), activity)]);
   } else if (target.kind === 'prop') {
     let attempted = false;
     let checkedShock = false;
