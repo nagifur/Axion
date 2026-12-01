@@ -30,12 +30,12 @@ gallery:
 ---
 
 
-A former level 3 caretaker at Axion, went rogue after a containment breach incident. 
+A former Level 3 caretaker at Axion, Canvas went rogue after a containment breach incident.
 
-Did not agree with Axion's containment procedures regarding alien lifeforms and went on a protest stealing valuable Axion artifacts from containment and releasing them into the wild.
+Canvas disagreed with Axion's containment procedures regarding alien lifeforms and began a campaign of stealing valuable Axion artifacts and releasing the affected entities into the wild.
 
-One of the most valuable artifacts that was stolen is S-688, which he uses offensively againts Axion and its employees. It seems he can use it efficiently due to his artistic skills.
+One of the most valuable artifacts stolen was S-688, which he uses offensively against Axion and its employees. He appears to use it efficiently due to his artistic skill.
 
-Our research did not find his hideout yet, but we are increasing the surveillance and security measures to find him. The only clues left around the city are anti-Axion graffiti and paintings, which are believed to be made by him.
+Our investigation has not yet located his hideout, but surveillance and security measures are being increased to find him. The only clues left around the city are anti-Axion graffiti and paintings believed to have been made by him.
 
->Looking into his past at Axion, it seems he had a close relationship with Wisp, before the incident. It is unknown if he still has feelings for her.
+>Investigating his past at Axion suggests that he had a close relationship with Wisp before the incident. It is unknown whether he still has feelings for her.

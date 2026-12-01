@@ -27,6 +27,6 @@ gallery:
 
 Sypher is the richest man on the planet, and is the owner of Axion. He is a very powerful and influential man. How he got his wealth is unknown. He is a very private person, and very few people have seen him in person outside of the facility. He is known to be a very ruthless businessman, and will do whatever it takes to get what he wants.
 
-Sypher lost his arm during █ ██████ ██████████ which caused an artifact to be stuck in his arm, this artifact allows him to ███████ ████ ██ ██ █ █████. But with the help of cybernetic enhancements by Dr. Mages, this can be pushed more all the way to █████████ ██ █████.
+Sypher lost his arm during █ ██████ ██████████, leaving an artifact embedded within it. The artifact allows him to ███████ ████ ██ ██ █ █████. With the help of cybernetic enhancements designed by Dr. Mages, this ability can be pushed even further toward █████████ ██ █████.
 
-He founded Axion together with Dr.Mages, where he provides her with all the necessary funds, to create anything she wants to.
+He founded Axion together with Dr. Mages and provides her with the necessary funding to create whatever she needs.

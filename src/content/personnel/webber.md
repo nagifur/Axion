@@ -29,7 +29,7 @@ Webber works as a maintenance worker at the facility, responsible for keeping th
 
 Dropping out of university, Webber decided to join Axion after seeing an ad for a maintenance position. They have been working with us ever since, and have proven to be a valuable asset to the team.
 
-They seem to know the caretaker Nagi, apparently they used to be roomates during studying, and have been friends ever since..
+Webber seems to know caretaker Nagi. Apparently, they were roommates while studying and have remained friends ever since.
 
-It is to be known Webber is a content creator and has a live stream, where he seems to play various games.
+Webber is also a content creator who livestreams himself playing various games.
 >Need to make sure they do not leak any sensitive information about the facility.

@@ -9,14 +9,14 @@ author: Axion Magic Division
 
 Magic exists everywhere in the universe. It is a force that has existed since the beginning of time, influencing the natural order and the development of the universe. Axion was the first organization to systematically study and understand magic.
 
-Magical particles (p) flow through the universe, in something known as the Magical Field (Mf). Those particles attach to living beings, objects, and even the environment, enabling the manipulation and utilization of magic.
+Magical particles (p) flow through the universe in a medium known as the Magical Field (Mf). These particles attach to living beings, objects, and even the environment, enabling magic to be manipulated and used.
 ### Visual Explanation
 ::image{file="nagi-explaining-magic.gif" alt="Nagi explaining magic" caption="Nagi explaining magic" align="center"}
 
 
 ## Magical Field - Mf
 
-An invisible field that permeates the entire universe, the Magical Field (Mf) serves as the medium through which magical particles (p) travel and interact with the world. It is the foundation of all magical phenomena, and its properties determine how magic can be harnessed and manipulated. While this field can vary in density (ρM), it is generally stable and omnipresent, ensuring that magic is always accessible throughout the universe. Places without any magic particles (p) are extremely rare and are considered voids where magical influence is negligible or entirely absent. It is mostly caused by devices/structures that manipulate or absorb magical paricles (p), creating localized areas with reduced magical presence.
+An invisible field that permeates the entire universe, the Magical Field (Mf) serves as the medium through which magical particles (p) travel and interact with the world. It is the foundation of all magical phenomena, and its properties determine how magic can be harnessed and manipulated. While this field can vary in density (ρM), it is generally stable and omnipresent, ensuring that magic is always accessible throughout the universe. Places without any magic particles (p) are extremely rare and are considered voids where magical influence is negligible or entirely absent. It is most often caused by devices or structures that manipulate or absorb magical particles (p), creating localized areas with reduced magical presence.
  
 ### Example
 Particle density on an open field would be such as 
@@ -27,7 +27,7 @@ $$
 
 This would be the amount of particles flowing around you.
 
-Every particle carries some ammount of Magical Energy (ME).
+Every particle carries some amount of Magical Energy (ME).
 
 Energy per particle (εM) :
 
@@ -61,7 +61,7 @@ $$
 
 ## Conversion efficiency - C
 
-Conversion efficiency (C) represents the effectiveness with which a person or an object can convert accumulated magical particles (p) into usable magical energy. A higher conversion efficiency indicates that a greater proportion of the accumulated magical particles can be utilized for magical actions, while a lower efficiency results in more wasted potential. A deeper understanding of magic lead to improved conversion efficiency. You can also improve it by using magical tools such as wands or staffs that enhance the conversion process.
+Conversion efficiency (C) represents the effectiveness with which a person or an object can convert accumulated magical particles (p) into usable magical energy. A higher conversion efficiency indicates that a greater proportion of the accumulated magical particles can be utilized for magical actions, while a lower efficiency results in more wasted potential. A deeper understanding of magic leads to improved conversion efficiency. It can also be improved by using magical tools such as wands or staffs that enhance the conversion process.
 
 ### Example
 A newbie magician without a well-crafted wand might have a conversion efficiency (C) such as:
