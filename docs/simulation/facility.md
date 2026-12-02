@@ -25,7 +25,7 @@ asset build with the room's JSON path and the supported choices.
 | `work` | Preferred workplace during each employee's work schedule. Numeric clearances favor the highest allowed floor with a work room; Admin staff may use any allowed work room. |
 | `corridor` | Neutral passage space; the default for rooms without a type. |
 | `restroom` | Encourages use of existing stalls and sinks rather than lingering or chatting. Existing prop trips prefer restroom fixtures; the type also supplies restroom privacy for remains disposal. |
-| `dorm` | Attracts off-duty staff, especially at night, and encourages seated naps and sleeping even without seats. |
+| `dorm` | Personal room with owner-only entry unlocking. Attracts off-duty owners, especially at night, and encourages seated naps and sleeping even without seats. |
 
 Room templates pass their type to every instance. The legacy `"restroom": true`
 flag remains supported: without `roomType`, it selects restroom behavior; with an
@@ -57,6 +57,37 @@ Add or tune a role there, then reference it from room JSON; no room-name or
 character-ID checks are needed. Restroom behavior reuses existing voluntary
 stall/handwashing tasks; this system does not add bladder, hygiene, or room-dirt
 meters, or a new cleaning job.
+
+### Personal room ownership
+
+`ROOM_TYPES.dorm.personal` enables ownership; other room types can opt in using
+the same policy. Every `Room` instance starts with `ownerId === null`, including
+all personal-room template instances. Ownership is runtime-only and resets
+when rooms are rebuilt; templates do not share an owner or assign one automatically.
+
+Use the stable `SimCharacter.id`, not an `Agent` reference or employee badge:
+
+```ts
+room.assignOwner(character.id); // Assign or transfer ownership.
+room.assignOwner(null);         // Return the room to its unassigned state.
+```
+
+`assignOwner` rejects non-personal rooms and empty IDs. Acquisition eligibility
+and limits belong to the caller; this API adds no check-in prop, automatic
+assignment, or one-room-per-character restriction. `room.allowsEntry(character.id)`
+checks the ownership policy for population and destination selection.
+
+Linked passages consult the destination room's current owner before card,
+security, or impostor clearance. Only the matching character identity can unlock
+from outside, without needing a card; an unassigned room has no authorized entrant.
+Anyone inside can unlock to leave. Existing routes use the same access checks,
+and automatic population and arrivals exclude personal rooms belonging to others
+or nobody. Explicit `World.spawn` remains available for scripted placement.
+
+Ownership does not override damage or loss of power. As with other doors, anyone
+may cross an already-open door, including one held open by an event; following
+someone in does not grant ownership or unlocking permission. Dorms still need
+normal physical door configuration for animated locking and opening.
 
 ## Character Sprite Sheet
 

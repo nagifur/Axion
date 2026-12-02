@@ -125,20 +125,32 @@ export class World {
     return this.passages.stateFor(door);
   }
 
+  /** Personal-room identity replaces clearance; leaving a personal room is unrestricted. */
+  private personalPassageAccess(character: SimCharacter, door: Door): boolean | undefined {
+    const destination = door.to && this.room(door.to.room);
+    if (destination?.personal) return destination.allowsEntry(character.id);
+    if (this.passages.roomFor(door)?.personal) return true;
+    return undefined;
+  }
+
   canUsePassage(character: SimCharacter, door: Door): boolean {
     const state = this.passageDoorFor(door);
+    const personal = this.personalPassageAccess(character, door);
+    if (personal !== undefined) return personal && !state?.blocked;
     return !state || (!state.blocked && (state.clearance === 0 || state.stuckOpen ||
       startingItemTypes(character).some((type) => (accessCardLevel({ type }) ?? -1) >= state.clearance)));
   }
 
   canAgentUsePassage(agent: Agent, door: Door): boolean {
     const state = this.passageDoorFor(door);
+    const personal = this.personalPassageAccess(agent.character, door);
+    if (personal !== undefined) return personal && !state?.blocked;
     return !state || (!state.blocked &&
       (state.clearance === 0 || state.stuckOpen || !!agent.impostor || agent.hasAccessCard(state.clearance) ||
         (agent.security?.containmentClearance ?? -1) >= state.clearance));
   }
 
-  /** Restricted doors need a card; anyone may slip through a door that is at least half open. */
+  /** Locked doors need authorization; anyone may slip through a door that is at least half open. */
   canAgentCross(agent: Agent, door: Door): boolean {
     const state = this.passageDoorFor(door);
     return this.canAgentUsePassage(agent, door) || (!!state && state.passable);
@@ -274,8 +286,9 @@ export class World {
     if (door.cell) {
       throw new Error(`${character.name} cannot enter ${room.name} through ${door.id}: containment cells are not facility entrances.`);
     }
-    if (this.passageDoorFor(door)?.blocked || (!impostor && !this.canUsePassage(character, door))) {
-      throw new Error(`${character.name} cannot enter ${room.name} through ${door.id}: door blocked or insufficient clearance.`);
+    if (!room.allowsEntry(character.id) ||
+      this.passageDoorFor(door)?.blocked || (!impostor && !this.canUsePassage(character, door))) {
+      throw new Error(`${character.name} cannot enter ${room.name} through ${door.id}: door blocked, insufficient clearance, or personal-room access denied.`);
     }
     const agent = this.spawn(character, room, door.outside, impostor);
     agent.alpha = 0;

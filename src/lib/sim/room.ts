@@ -128,6 +128,8 @@ export class Room {
   readonly cell?: { creatureId: string | null };
   readonly restroom: boolean;
   readonly roomType: RoomType;
+  readonly personal: boolean;
+  private roomOwnerId: string | null = null;
   readonly name: string;
   readonly level: number;
   readonly camera: string;
@@ -157,6 +159,7 @@ export class Room {
     this.templateId = data.templateId;
     if (data.containmentCell) this.cell = { creatureId: null };
     this.roomType = data.roomType ?? (data.restroom ? 'restroom' : 'corridor');
+    this.personal = roomTypeDefinition(this).personal === true;
     this.restroom = roomTypeDefinition(this).restroom === true || data.restroom === true;
     this.name = data.name;
     this.level = data.level;
@@ -197,6 +200,24 @@ export class Room {
 
   get label() {
     return `Level ${this.level}`;
+  }
+
+  /** Stable character ID; runtime ownership is independent for every room instance. */
+  get ownerId(): string | null {
+    return this.roomOwnerId;
+  }
+
+  /** Assigns, transfers, or clears ownership; acquisition rules belong to the caller. */
+  assignOwner(characterId: string | null) {
+    if (!this.personal) throw new Error(`${this.id} is not a personal room.`);
+    if (characterId !== null && (typeof characterId !== 'string' || !characterId.trim())) {
+      throw new Error(`Room ${this.id} needs a non-empty owner character ID or null.`);
+    }
+    this.roomOwnerId = characterId;
+  }
+
+  allowsEntry(characterId: string): boolean {
+    return !this.personal || this.ownerId === characterId;
   }
 
   /**

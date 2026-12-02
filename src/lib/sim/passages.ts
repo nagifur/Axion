@@ -29,6 +29,7 @@ interface Endpoint {
 
 /** The physical doors between rooms: shared state for both sides of a passage, and who is opening them. */
 export class PassageNetwork {
+  private readonly rooms = new Map<Door, Room>();
   private readonly states = new Map<Door, PassageDoor>();
   private readonly endpoints = new Map<PassageDoor, Endpoint[]>();
   private readonly users = new Map<PassageDoor, Set<Agent>>();
@@ -36,6 +37,7 @@ export class PassageNetwork {
   constructor(rooms: readonly Room[], roomById: (id: string) => Room | undefined) {
     for (const room of rooms) {
       for (const door of room.doors) {
+        this.rooms.set(door, room);
         if (!door.appearance) continue;
         const otherRoom = door.to && roomById(door.to.room);
         const otherDoor = otherRoom?.doors.find((candidate) => candidate.id === door.to?.door);
@@ -66,6 +68,10 @@ export class PassageNetwork {
 
   stateFor(door: Door): PassageDoor | undefined {
     return this.states.get(door);
+  }
+
+  roomFor(door: Door): Room | undefined {
+    return this.rooms.get(door);
   }
 
   /** Cell doors require an intentional crossing; other doors open for authorized agents nearby. */

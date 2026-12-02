@@ -144,7 +144,11 @@ test('people walk between rooms and come and go across multiple seeds', async ()
     }
   }
   for (const room of rooms.filter((room) => !room.cell)) {
-    assert.ok(visitedRooms.has(room.id), `someone visited ${room.id}`);
+    if (room.personal && room.ownerId === null) {
+      assert.equal(visitedRooms.has(room.id), false, `nobody unlocks unassigned ${room.id}`);
+    } else {
+      assert.ok(visitedRooms.has(room.id), `someone visited ${room.id}`);
+    }
   }
 });
 

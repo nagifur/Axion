@@ -7,6 +7,7 @@ export interface RoomTypeDefinition {
   work?: boolean;
   entranceWeight?: number;
   restroom?: boolean;
+  personal?: boolean;
   activityWeights?: Readonly<Record<string, number>>;
   napWeight?: number;
   napMultiplier?: number;
@@ -38,6 +39,7 @@ export const ROOM_TYPES = {
     activityWeights: { 'use-occupiable-prop': 4, chat: 0.1, stand: 0.2 },
   },
   dorm: {
+    personal: true,
     preference: { work: 0.25, lunch: 1, break: 2, free: 6 },
     nightFreePreference: 12,
     napWeight: 3,

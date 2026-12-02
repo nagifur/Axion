@@ -17,6 +17,7 @@ import { Room } from '../src/lib/sim/room.ts';
 import { linkRooms, listPropTypes, loadFacility, loadRoom } from '../src/lib/sim/roomLoader.ts';
 import { World } from '../src/lib/sim/world.ts';
 import { Item } from '../src/lib/sim/item.ts';
+import { stepTowardRoom, wanderDoors } from '../src/lib/sim/routing.ts';
 
 beforeEach((t) => {
   t.mock.method(Math, 'random', () => 0.5);
@@ -47,9 +48,9 @@ function roomData(id, level, side, clearance, to) {
   };
 }
 
-function connectedRooms(clearance = 2) {
+function connectedRooms(clearance = 2, roomType) {
   const a = new Room(roomData('a', 0, 'east', clearance, { room: 'b', door: 'west' }));
-  const b = new Room(roomData('b', 1, 'west', clearance, { room: 'a', door: 'east' }));
+  const b = new Room({ ...roomData('b', 1, 'west', clearance, { room: 'a', door: 'east' }), roomType });
   const world = new World({ rooms: [a, b], roster: [], now: () => new Date(2026, 0, 1, 12) });
   return { world, a, b, east: a.doors[0], west: b.doors[0] };
 }
@@ -59,6 +60,78 @@ function stay(world, character, room, point, impostor) {
   agent.setPlan(world, [wait(1000, 'Standing')]);
   return agent;
 }
+
+test('personal doors use ownership instead of cards, guard clearance, or impostor privileges', () => {
+  const { world, a, b, east, west } = connectedRooms(2, 'dorm');
+  const owner = stay(world, { ...staff('1', 'owner'), startingItems: [] }, a, east.inside);
+  const visitor = stay(world, staff('Admin', 'visitor'), a, east.inside, {});
+  visitor.security = { containmentClearance: 5 };
+  assert.equal(world.canAgentUsePassage(owner, east), false, 'unassigned rooms cannot be unlocked');
+  assert.equal(world.canUsePassage(visitor.character, east), false);
+  assert.equal(world.canAgentUsePassage(visitor, east), false);
+  b.assignOwner(owner.character.id);
+  assert.equal(world.canUsePassage(owner.character, east), true);
+  assert.equal(world.canAgentUsePassage(owner, east), true, 'the owner needs no card');
+  assert.equal(world.canAgentUsePassage(visitor, east), false);
+  assert.equal(stepTowardRoom(world, owner, b), east);
+  assert.equal(stepTowardRoom(world, visitor, b), undefined);
+  assert.deepEqual(wanderDoors(world, visitor), []);
+  world.transfer(visitor, east);
+  assert.equal(visitor.room, a, 'direct transfer cannot bypass a locked personal door');
+  b.assignOwner(visitor.character.id);
+  assert.equal(world.canAgentUsePassage(owner, east), false, 'reassignment takes effect immediately');
+  assert.equal(world.canAgentUsePassage(visitor, east), true);
+  b.assignOwner(null);
+  assert.equal(world.canAgentUsePassage(visitor, east), false);
+  assert.equal(world.canAgentUsePassage(visitor, west), true, 'anyone can unlock from inside, even unassigned');
+});
+
+test('personal doors open for owners, permit tailgating, and let visitors leave', () => {
+  const { world, a, b, east, west } = connectedRooms(2, 'dorm');
+  const visitor = stay(world, staff('Admin', 'visitor'), a, east.inside);
+  const state = world.passageDoorFor(east);
+  world.update(PASSAGE_DOOR_SECONDS);
+  assert.equal(state.open, 0, 'high clearance alone cannot open an unassigned dorm');
+  b.assignOwner('owner');
+  const owner = stay(world, { ...staff('1', 'owner'), startingItems: [] }, a, east.inside);
+  world.update(PASSAGE_DOOR_SECONDS);
+  assert.equal(state.open, 1, 'the real proximity-opening system recognizes the owner');
+  assert.equal(world.passageDoorFor(west), state);
+  assert.equal(world.canAgentUsePassage(visitor, east), false, 'tailgaters are not authorized unlockers');
+  assert.equal(world.canAgentCross(visitor, east), true);
+  world.transfer(visitor, east);
+  assert.equal(visitor.room, b);
+  world.remove(owner, 'test');
+  state.open = 0;
+  visitor.setPlan(world, [wait(1000, 'Standing')]);
+  world.update(PASSAGE_DOOR_SECONDS);
+  assert.equal(state.open, 1, 'a visitor inside can reopen the same physical door to leave');
+  world.transfer(visitor, west);
+  assert.equal(visitor.room, a);
+});
+
+test('ownership does not bypass door damage or power, and forced-open dorms stay traversable', () => {
+  const { world, a, b, east } = connectedRooms(2, 'dorm');
+  b.assignOwner('owner');
+  const owner = stay(world, staff('1', 'owner'), a, east.inside);
+  const visitor = stay(world, staff('Admin', 'visitor'), a, east.inside);
+  const state = world.passageDoorFor(east);
+  for (const part of ['door', 'panel']) {
+    state.setBroken(part, true);
+    assert.equal(world.canAgentUsePassage(owner, east), false);
+    state.setBroken(part, false);
+  }
+  b.power = 'off';
+  assert.equal(world.canAgentUsePassage(owner, east), false);
+  const event = {};
+  state.forceOpen(event);
+  world.update(PASSAGE_DOOR_SECONDS);
+  assert.equal(world.canAgentCross(visitor, east), true);
+  state.releaseOpen(event);
+  state.open = 0;
+  b.power = 'normal';
+  assert.equal(world.canAgentUsePassage(owner, east), true);
+});
 
 test('broken electrical panels keep sparking in both camera views until repaired', (t) => {
   const { world, a, b, east, west } = connectedRooms();

@@ -1,6 +1,6 @@
 {
   "name": "Dorms",
-  "roomType": "dorm",
+  "roomType": "recreation",
   "level": 1,
   "camera": "CAM 1-03",
   "doors": {

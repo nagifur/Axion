@@ -10,6 +10,7 @@ import { postPoint } from '../src/lib/sim/security.ts';
 import { DEFAULT_SCHEDULE, SCHEDULE_OVERRIDES, scheduleAt, scheduleFor } from '../src/lib/sim/schedule.ts';
 import { World } from '../src/lib/sim/world.ts';
 import { seededRandom } from '../src/lib/sim/random.ts';
+import { stepTowardRoom, wanderFloors } from '../src/lib/sim/routing.ts';
 
 const at = (hour, minute = 0) => new Date(2026, 0, 1, hour, minute);
 const character = (accessLevel = '3', id = 'staff') => ({
@@ -368,6 +369,7 @@ test('staff actually move between work, recreation, and dorms as their schedule 
   const corridor = makeRoom('hall', 1, [], 'corridor');
   const recreation = makeRoom('recreation', 1, [], 'recreation');
   const dorm = makeRoom('dorm', 1, [], 'dorm');
+  dorm.assignOwner('staff');
   for (const room of [office, recreation, dorm]) connect(corridor, room);
   let date = at(9);
   const world = new World({ rooms: [office, corridor, recreation, dorm], roster: [], now: () => date });
@@ -409,6 +411,46 @@ test('room routines cannot route through restricted or disconnected rooms, or at
     assert.notEqual(task.activity, 'Heading to the restricted');
     assert.notEqual(task.activity, 'Heading to the cell');
   }
+});
+
+test('automatic population, arrivals, and fallback workplaces respect personal ownership', (t) => {
+  t.mock.method(Math, 'random', () => 0.99);
+  const hall = makeRoom('hall', 1);
+  const dorm = makeRoom('dorm', 1, [], 'dorm');
+  for (const room of [hall, dorm]) room.doors.push({
+    id: 'outside', side: 'west', inside: { x: 20, y: 40 }, outside: { x: 0, y: 40 },
+  });
+  const roster = Array.from({ length: 10 }, (_, i) => character('1', `staff-${i}`));
+  const world = new World({ rooms: [hall, dorm], roster, now: () => at(1) });
+  world.populate();
+  assert.ok(world.agents.length);
+  assert.ok(world.agents.every((agent) => agent.room === hall), 'no initial occupants in unassigned dorms');
+  assert.deepEqual(world.workRooms(roster[0]), [hall]);
+  assert.equal(world.arrive(character()).room, hall);
+  assert.throws(() => world.arriveByDoor(character(), dorm, dorm.outerDoors[0]), /cannot enter/);
+  dorm.assignOwner('staff');
+  assert.equal(world.arrive(character()).room, dorm, 'the owner can arrive at their room');
+  assert.equal(world.arrive(character('Admin', 'visitor'), {}).room, hall, 'impostors cannot bypass ownership');
+  assert.deepEqual(world.workRooms(character()), [hall, dorm]);
+});
+
+test('routes cannot bypass ownership through elevators or doorless passages', () => {
+  const hall = makeRoom('hall', 0);
+  const dorm = makeRoom('dorm', 1, [], 'dorm');
+  const door = connect(hall, dorm);
+  for (const room of [hall, dorm]) room.elevator = {
+    shaft: 'personal', big: false, x: 40, y: 0, w: 40, h: 20,
+    front: { x: 60, y: 40 }, inside: { x: 60, y: 10 }, thresholdY: 20,
+  };
+  const world = new World({ rooms: [hall, dorm], roster: [] });
+  const agent = world.spawn(character(), hall, { x: 60, y: 40 });
+  assert.equal(stepTowardRoom(world, agent, dorm), undefined);
+  assert.deepEqual(wanderFloors(world, agent), []);
+  dorm.assignOwner(agent.character.id);
+  assert.equal(stepTowardRoom(world, agent, dorm), door);
+  assert.deepEqual(wanderFloors(world, agent), [dorm]);
+  dorm.assignOwner('other');
+  assert.equal(stepTowardRoom(world, agent, dorm), undefined);
 });
 
 test('night-shift staff follow their own work schedule rather than sleeping in dorms', (t) => {

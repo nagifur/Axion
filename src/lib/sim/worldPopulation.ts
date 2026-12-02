@@ -51,7 +51,8 @@ export class WorldPopulation {
     for (let i = 0; i < count; i++) {
       const character = world.pickArrival();
       if (!character) break;
-      const rooms = world.rooms.filter((room) => !room.cell && canVisitLevel(character, room.level));
+      const rooms = world.rooms.filter((room) =>
+        !room.cell && room.allowsEntry(character.id) && canVisitLevel(character, room.level));
       if (!rooms.length) {
         world.log(`No rooms within ${character.name}'s clearance are available.`, 'warn');
         break;
@@ -84,7 +85,8 @@ export class WorldPopulation {
 
   arrive(world: World, character: SimCharacter, impostor?: SimImpostor) {
     const ghost = character.behavior.ghost && !impostor;
-    const rooms = world.rooms.filter((room) => !room.cell && (impostor || canVisitLevel(character, room.level)));
+    const rooms = world.rooms.filter((room) =>
+      !room.cell && room.allowsEntry(character.id) && (impostor || canVisitLevel(character, room.level)));
     if (!rooms.length) {
       world.log(`No rooms within ${character.name}'s clearance are available.`, 'warn');
       return undefined;

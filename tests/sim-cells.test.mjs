@@ -13,6 +13,26 @@ const staff = (id, accessLevel = '3') => ({
   behavior: { speed: 1, napChance: 0, clumsy: false, social: 0, ghost: false },
 });
 
+test('personal room instances start unassigned and keep independent runtime owners', async () => {
+  const data = await loadFacility();
+  const rooms = data.map((room) => new Room(room));
+  const dorms = rooms.filter((room) => room.roomType === 'dorm');
+  assert.ok(dorms.length > 1);
+  assert.ok(dorms.every((room) => room.ownerId === null));
+  const [first, second] = dorms;
+  first.assignOwner('staff');
+  assert.equal(first.ownerId, 'staff');
+  assert.equal(second.ownerId, null);
+  assert.equal(new Room(data.find((room) => room.id === first.id)).ownerId, null, 'ownership resets on reload');
+  for (const value of ['', ' ', undefined, 42]) {
+    assert.throws(() => first.assignOwner(value), /non-empty owner character ID or null/);
+    assert.equal(first.ownerId, 'staff', 'invalid assignment preserves the previous owner');
+  }
+  assert.throws(() => rooms.find((room) => !room.personal).assignOwner('staff'), /not a personal room/);
+  first.assignOwner(null);
+  assert.equal(first.ownerId, null);
+});
+
 test('ten independent cells share the template and connect to their matching doors', async () => {
   const data = await loadFacility();
   const cells = data.filter((room) => room.containmentCell);

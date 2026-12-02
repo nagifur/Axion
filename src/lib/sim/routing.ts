@@ -58,7 +58,8 @@ export function elevatorStops(world: World, room: Room): Room[] {
 
 /** Prefer authored work rooms, then the legacy work-floor policy when none are available. */
 export function workRooms(world: World, character: SimCharacter): Room[] {
-  const allowed = world.rooms.filter((room) => !room.cell && canVisitLevel(character, room.level));
+  const allowed = world.rooms.filter((room) =>
+    !room.cell && room.allowsEntry(character.id) && canVisitLevel(character, room.level));
   const authored = allowed.filter((room) => roomTypeDefinition(room).work);
   const candidates = authored.length ? authored : allowed;
   if (!candidates.length || /^admin$/i.test(character.accessLevel.trim())) return candidates;
@@ -108,6 +109,7 @@ function travelStep(world: World, character: SimCharacter, room: Room, agent: Ag
     }
     if (!sameLevelOnly && current.elevator && reachable(location, current.elevator.front, agent)) {
       for (const next of elevatorStops(world, current)) {
+        if (!next.allowsEntry(character.id)) continue;
         steps.push({ next: { room: next, point: agent && !agent.ghost ? next.elevator!.front : undefined }, step: next });
       }
     }
@@ -167,5 +169,6 @@ export function wanderDoors(world: World, agent: Agent): Door[] {
 /** Other floors on camera an agent may choose to ride the elevator to. */
 export function wanderFloors(world: World, agent: Agent): Room[] {
   if (!agent.room.elevator || !agent.room.canReach(agent, agent.room.elevator.front, agent.ghost)) return [];
-  return elevatorStops(world, agent.room).filter((room) => canAgentVisit(agent, room));
+  return elevatorStops(world, agent.room).filter((room) =>
+    room.allowsEntry(agent.character.id) && canAgentVisit(agent, room));
 }
