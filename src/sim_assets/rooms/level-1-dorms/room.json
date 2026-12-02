@@ -23,9 +23,12 @@
     "east-6": { "room": "level-1-pipe-room", "door": "west" }
   },
   "props": [
-  { "type": "light", "x": 863, "y": 491 }
+  { "type": "light", "x": 863, "y": 491 },
+  { "type": "check_in", "x": 632, "y": 341 }
 ],
 "items": []
+
+
 
  
 }

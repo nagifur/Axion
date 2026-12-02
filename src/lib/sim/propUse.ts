@@ -1,23 +1,54 @@
 import { Agent, type Task } from './agent.ts';
 import type { Prop } from './prop.ts';
-import type { PropActivity } from './propTypes.ts';
+import type { PropActivity, StandingUse } from './propTypes.ts';
 import { range } from './random.ts';
 import type { Door, Point, Room } from './room.ts';
+import { assignRoom, ownedRoom, vacantRoom } from './roomAssignments.ts';
 import { stepTowardRoom } from './routing.ts';
 import { walkTo } from './tasks.ts';
 import { exitThroughDoor, rideElevatorOut } from './transport.ts';
 import type { VoreActor } from './vore.ts';
 import type { World } from './world.ts';
-import { roomTypeDefinition } from './roomTypes.ts';
+import { roomTypeDefinition, type RoomType } from './roomTypes.ts';
 
 const standingUsers = new WeakMap<Prop, Map<Agent, number>>();
 
+/** How someone uses the prop on foot: an ordinary standing use or a check-in. */
+export const standingUseOf = (prop: Prop): StandingUse | undefined => prop.kind.standingUse ?? prop.kind.checkIn;
+
+/** Check-in desks only work while powered and switched on; other standing props just need to be intact. */
+const standingUsable = (prop: Prop): boolean => prop.kind.checkIn ? prop.operating : !prop.broken;
+
+/** Why the agent cannot check in at this prop right now, or undefined if they can. */
+export function checkInRefusal(agent: Agent, world: World, prop: Prop): string | undefined {
+  const checkIn = prop.kind.checkIn;
+  if (!checkIn) return `The ${prop.type.replaceAll('_', ' ')} is not a check-in desk`;
+  if (!prop.operating) return `The ${prop.type.replaceAll('_', ' ')} is not working`;
+  if (agent.impostor) return `${agent.character.name} is not on the staff list`;
+  const owned = ownedRoom(world, agent.character.id);
+  if (owned) return `${agent.character.name} already has ${owned.name}`;
+  if (!vacantRoom(world, checkIn.roomType)) return `No vacant ${checkIn.roomType} rooms`;
+  return undefined;
+}
+
+function completeCheckIn(agent: Agent, world: World, prop: Prop) {
+  const checkIn = prop.kind.checkIn!;
+  const refusal = checkInRefusal(agent, world, prop);
+  const room = refusal ? undefined : assignRoom(world, agent.character.id, checkIn.roomType);
+  if (!room) {
+    world.log(`${agent.character.name} could not check in: ${refusal}.`, 'muted');
+    return;
+  }
+  prop.showConfirmation(checkIn.confirmSeconds);
+  world.log(`${agent.character.name} checked in and was assigned ${room.name}.`);
+}
+
 /** Free, distinct standing slots on the configured interaction side. Does not reserve or roll randomness. */
 export function freeStandingSlots(prop: Prop, room: Room): { slot: number; point: Point }[] {
-  if (prop.broken || !room.props.includes(prop)) return [];
+  if (!standingUsable(prop) || !room.props.includes(prop)) return [];
   const occupied = new Set(standingUsers.get(prop)?.values());
   const slots: { slot: number; point: Point }[] = [];
-  for (const [slot, position] of (prop.kind.standingUse?.positions ?? []).entries()) {
+  for (const [slot, position] of (standingUseOf(prop)?.positions ?? []).entries()) {
     const point = prop.standPoint(room, position);
     if (point && !slots.some((other) => other.point.x === point.x && other.point.y === point.y)) slots.push({ slot, point });
   }
@@ -32,7 +63,7 @@ export type PropDestination<Step> = ({ occupancy: PropActivity } & PropTarget) &
 
 /** Find an unoccupied prop whose entrance is reachable, including from the destination room's entrance. */
 export function findPropDestination<Step extends Door | Room>(
-  actor: VoreActor, world: World, accepts: (occupancy: PropActivity) => boolean,
+  actor: VoreActor, world: World, accepts: (use: PropActivity, prop: Prop) => boolean,
   routeTo: (room: Room, point: Point) => Step | undefined, target?: PropTarget,
 ): PropDestination<Step> | undefined {
   const rooms = target ? [target.room] : [...world.rooms].sort((a, b) =>
@@ -41,8 +72,8 @@ export function findPropDestination<Step extends Door | Room>(
   for (const room of rooms) {
     if (room !== actor.room && room.cell) continue;
     for (const prop of target ? [target.prop] : room.props) {
-      const occupancy = prop.kind.occupancy ?? prop.kind.standingUse;
-      if (!room.props.includes(prop) || !occupancy || !accepts(occupancy) || prop.broken || prop.occupant) continue;
+      const occupancy = prop.kind.occupancy ?? standingUseOf(prop);
+      if (!room.props.includes(prop) || !occupancy || !accepts(occupancy, prop) || prop.broken || prop.occupant) continue;
       if (!prop.kind.occupancy && !(actor instanceof Agent)) continue;
       const points = prop.kind.occupancy ? [prop.standPoint(room)] : freeStandingSlots(prop, room).map(({ point }) => point);
       for (const point of points) {
@@ -63,7 +94,7 @@ export function findPropDestination<Step extends Door | Room>(
 
 /** Owns a standing slot from the start of the approach through completion or cancellation. */
 export function useStandingProp(prop: Prop): Task {
-  const use = prop.kind.standingUse;
+  const use = standingUseOf(prop);
   if (!use) throw new Error(`${prop.type} has no standing-use definition.`);
   let room: Room;
   let walk: Task;
@@ -98,7 +129,7 @@ export function useStandingProp(prop: Prop): Task {
       walk.start?.(agent, world);
     },
     update(agent, world, dt) {
-      if (agent.room !== room || prop.broken || !room.props.includes(prop)) {
+      if (agent.room !== room || !standingUsable(prop) || !room.props.includes(prop)) {
         agent.setPlan(world, []);
         return false;
       }
@@ -112,7 +143,9 @@ export function useStandingProp(prop: Prop): Task {
       }
       refresh(agent);
       remaining -= dt;
-      return remaining <= 0;
+      if (remaining > 0) return false;
+      if (prop.kind.checkIn) completeCheckIn(agent, world, prop);
+      return true;
     },
     end: release,
     cancel: release,
@@ -145,11 +178,20 @@ export function useProp(prop: Prop, seconds: number, activity: string, complete?
   };
 }
 
-/** Continue a voluntary trip across room transitions, or choose another prop if it became unavailable. */
-export function planPropTrip(agent: Agent, world: World, target?: PropTarget): Task[] | undefined {
+/**
+ * Continue a voluntary trip across room transitions, or choose another prop if it became unavailable.
+ * Ordinary trips never use check-in desks; a check-in trip (`checkInFor`, inferred from a desk target)
+ * only uses desks for that room type where the agent can still check in.
+ */
+export function planPropTrip(
+  agent: Agent, world: World, target?: PropTarget, checkInFor: RoomType | undefined = target?.prop.kind.checkIn?.roomType,
+): Task[] | undefined {
   const routeTo = (room: Room, point: Point) => stepTowardRoom(world, agent, room, point);
-  const destination = (target && findPropDestination(agent, world, () => true, routeTo, target)) ??
-    findPropDestination(agent, world, () => true, routeTo);
+  const accepts = (_use: PropActivity, prop: Prop) => checkInFor
+    ? prop.kind.checkIn?.roomType === checkInFor && !checkInRefusal(agent, world, prop)
+    : !prop.kind.checkIn;
+  const destination = (target && findPropDestination(agent, world, accepts, routeTo, target)) ??
+    findPropDestination(agent, world, accepts, routeTo);
   if (!destination) {
     agent.propTrip = undefined;
     return undefined;
@@ -163,7 +205,7 @@ export function planPropTrip(agent: Agent, world: World, target?: PropTarget): T
     return [task];
   }
   agent.propTrip = undefined;
-  if (prop.kind.standingUse && !prop.kind.occupancy) return [useStandingProp(prop)];
+  if (standingUseOf(prop) && !prop.kind.occupancy) return [useStandingProp(prop)];
   const walk = walkTo(destination.point, `Heading to the ${prop.type.replaceAll('_', ' ')}`);
   return [{
     ...walk,

@@ -2,6 +2,7 @@ import type { Point, Rect } from './navMap.ts';
 import { isPassageDoorAsset } from './door.ts';
 import type { Facing } from './sprites.ts';
 import { ELEVATOR_SPRITES, hasPropLook, type PropSheetImage } from './propSprites.ts';
+import type { RoomType } from './roomTypes.ts';
 
 export interface Seat {
   /** Where the feet go. */
@@ -19,6 +20,13 @@ export interface PropActivity {
   activity: string;
   seconds: { min: number; max: number };
   flushRemains?: boolean;
+}
+
+export interface StandingUse extends PropActivity {
+  /** Fractions along the interaction side; each is one reservable slot. */
+  positions: readonly number[];
+  /** Refreshed while using the prop; the effect's default duration controls drying afterward. */
+  statuses?: readonly string[];
 }
 
 export interface PropType {
@@ -47,11 +55,13 @@ export interface PropType {
   /** One actor can enter this prop at a time; the actor is hidden until they leave. */
   occupancy?: PropActivity;
   /** Visible standing use; each fraction along the interaction side is one reservable slot. */
-  standingUse?: PropActivity & {
-    positions: readonly number[];
-    /** Refreshed while using the prop; the effect's default duration controls drying afterward. */
-    statuses?: readonly string[];
-  };
+  standingUse?: StandingUse;
+  /**
+   * A standing use that assigns the user a vacant personal room of `roomType` (one room per
+   * character). Needs the prop to be working; a successful check-in shows the sheet's fourth row
+   * for `confirmSeconds`.
+   */
+  checkIn?: StandingUse & { roomType: RoomType; confirmSeconds: number };
   /** Particles thrown when it breaks at runtime. */
   breakParticles?: BreakParticles;
 }
@@ -108,6 +118,19 @@ export const PROP_TYPES: Record<string, PropType> = {
       seconds: { min: 3, max: 5 },
       positions: [0.2, 0.5, 0.8],
       statuses: ['wet'],
+    },
+  },
+  // Power switch and broken look come from its sheet; row four is the check-in confirmation.
+  check_in: {
+    asset: 'check_in',
+    electric: true,
+    interactionSide: 'bottom',
+    checkIn: {
+      activity: 'Checking in',
+      seconds: { min: 2, max: 4 },
+      positions: [0.5],
+      roomType: 'dorm',
+      confirmSeconds: 3,
     },
   },
   // Breakable through the broken row of their sheets.

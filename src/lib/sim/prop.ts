@@ -124,6 +124,7 @@ export class Prop implements PlacedProp {
   private flickerLeft = 0;
   private flickerPhaseLeft = 0;
   private flickerDark = false;
+  private confirmationLeft = 0;
 
   constructor(data: PlacedProp) {
     this.type = data.type;
@@ -243,10 +244,30 @@ export class Prop implements PlacedProp {
     }
   }
 
+  /** Powered, unbroken, and switched on if it has a switch. */
+  get operating(): boolean {
+    return this.powered && !this.broken && (!this.switchable || this.on);
+  }
+
   /** Item type this prop hands out right now, or null when it has none or is broken or switched off. */
   get dispensing(): string | null {
     const type = this.kind.dispenses;
-    return type && this.powered && !this.broken && (!this.switchable || this.on) ? type : null;
+    return type && this.operating ? type : null;
+  }
+
+  /** Shows the sheet's fourth row (its in-use look) for a while, e.g. after a successful check-in. */
+  showConfirmation(seconds: number) {
+    if (!Number.isFinite(seconds) || seconds <= 0) throw new Error(`${this.type}: confirmation time must be positive.`);
+    this.confirmationLeft = seconds;
+  }
+
+  /** Displaying a confirmation; a prop that stops working stops confirming. */
+  get confirming(): boolean {
+    return this.confirmationLeft > 0 && this.operating;
+  }
+
+  updateConfirmation(dt: number) {
+    this.confirmationLeft = this.operating ? Math.max(0, this.confirmationLeft - dt) : 0;
   }
 
   private placeArea(area: Rect): Rect {
@@ -376,7 +397,7 @@ export class Prop implements PlacedProp {
   /** Which state to draw, including states whose artwork has not been made yet. */
   get look(): PropLook | undefined {
     if (this.broken) return 'broken';
-    if (this.occupant) return 'occupied';
+    if (this.occupant || this.confirming) return 'occupied';
     if (!this.powered || (this.switchable && !this.lit) || this.flickerOff) return 'off';
     return undefined;
   }

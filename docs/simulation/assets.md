@@ -102,7 +102,9 @@ light: {
 and `occupied`.
 They follow the same rules as `frames` and must be cropped to the same size. Put them
 on their own row of the sheet: the first row is normal or powered on, the second is
-powered off, the third is broken, and the fourth is occupied. Broken artwork takes
+powered off, the third is broken, and the fourth is occupied (in use). The fourth row
+also shows while a prop displays a timed confirmation (`prop.showConfirmation(seconds)`),
+such as a check-in desk after a successful check-in. Broken artwork takes
 precedence over occupancy and power;
 repairing the prop restores its previous on/off state. A missing or fully transparent
 expected frame or state displays `missing_texture.png` scaled to the prop's frame,

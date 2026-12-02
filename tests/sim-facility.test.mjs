@@ -131,6 +131,9 @@ test('people walk between rooms and come and go across multiple seeds', async ()
           if (!visited.has(agent)) visited.set(agent, new Set());
           visited.get(agent).add(agent.room.id);
           visitedRooms.add(agent.room.id);
+          if (agent.room.personal) {
+            assert.notEqual(agent.room.ownerId, null, `nobody enters unassigned ${agent.room.id}`);
+          }
           assert.ok(Number.isFinite(agent.x) && Number.isFinite(agent.y), `${agent.character.name} has a valid position`);
         }
       }
@@ -143,12 +146,8 @@ test('people walk between rooms and come and go across multiple seeds', async ()
       setRandomSource(null);
     }
   }
-  for (const room of rooms.filter((room) => !room.cell)) {
-    if (room.personal && room.ownerId === null) {
-      assert.equal(visitedRooms.has(room.id), false, `nobody unlocks unassigned ${room.id}`);
-    } else {
-      assert.ok(visitedRooms.has(room.id), `someone visited ${room.id}`);
-    }
+  for (const room of rooms.filter((room) => !room.cell && !room.personal)) {
+    assert.ok(visitedRooms.has(room.id), `someone visited ${room.id}`);
   }
 });
 

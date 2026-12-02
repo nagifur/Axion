@@ -18,6 +18,7 @@ export class RoomEffects {
       room.updateLights(occupied.has(room), dt);
       for (const prop of room.props) {
         prop.updateFlicker(dt);
+        prop.updateConfirmation(dt);
         const breaks = prop.takeBreaks();
         if (breaks) {
           const debris = prop.breakParticles;

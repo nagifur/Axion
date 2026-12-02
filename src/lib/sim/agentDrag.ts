@@ -10,7 +10,7 @@ import type { CameraActor, World } from './world.ts';
 import { tryElectricalShock } from './electrical.ts';
 import { passagePartBounds } from './door.ts';
 import { openPassageDoor } from './transport.ts';
-import { freeStandingSlots, useProp, useStandingProp } from './propUse.ts';
+import { checkInRefusal, freeStandingSlots, standingUseOf, useProp, useStandingProp } from './propUse.ts';
 import { range } from './random.ts';
 
 export type DropTarget =
@@ -87,7 +87,11 @@ export function dropTarget(
         ? { kind: 'seat', room, point: free[0], label: `Sit on ${prop.type}` }
         : { kind: 'invalid', label: `The ${prop.type} is occupied` };
     }
-    const standing = !prop.broken && prop.kind.standingUse ? freeStandingSlots(prop, room) : undefined;
+    if (prop.kind.checkIn && prop.operating) {
+      const refusal = checkInRefusal(agent, world, prop);
+      if (refusal) return { kind: 'invalid', label: refusal };
+    }
+    const standing = standingUseOf(prop) && (!prop.kind.checkIn || prop.operating) ? freeStandingSlots(prop, room) : undefined;
     if (standing && !standing.length) return { kind: 'invalid', label: `The ${prop.type} has no free reachable slots` };
     const stand = standing?.[0]?.point ?? prop.standPoint(room);
     if (!stand || !room.isWalkable(stand)) {
@@ -101,7 +105,9 @@ export function dropTarget(
         ? { kind: 'invalid', label: `The ${prop.type} is occupied` }
         : { kind: 'prop', room, point: stand, prop, label: `Use ${prop.type}` };
     }
-    if (standing) return { kind: 'prop', room, point: stand, prop, label: `Use ${prop.type}` };
+    if (standing) {
+      return { kind: 'prop', room, point: stand, prop, label: `${prop.kind.checkIn ? 'Check in at' : 'Use'} ${prop.type}` };
+    }
     const dispensed = prop.dispensing;
     if (dispensed) {
       return agent.item
@@ -171,7 +177,7 @@ export function placeActor(world: World, agent: CameraActor, target: DropTarget)
     agent.setPlan(world, [openPassageDoor(target.door)]);
   } else if (target.kind === 'prop' && target.prop.dispensing) {
     agent.setPlan(world, [getFromDispenser(target.prop)]);
-  } else if (target.kind === 'prop' && target.prop.kind.standingUse && !target.prop.broken) {
+  } else if (target.kind === 'prop' && standingUseOf(target.prop) && freeStandingSlots(target.prop, target.room).length) {
     agent.setPlan(world, [useStandingProp(target.prop)]);
   } else if (target.kind === 'prop' && target.prop.kind.occupancy) {
     const { activity, seconds } = target.prop.kind.occupancy;

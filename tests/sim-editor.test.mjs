@@ -35,7 +35,7 @@ test('the snippet reproduces a real room.json', async () => {
 
 test('any image in props/ can be placed as decoration, except elevator parts', async () => {
   assert.deepEqual(placeablePropTypes(['plant', 'elevator_door', 'big_elevator_door', 'elevator_lights', 'bench']), [
-    'bench', 'big_bathtub', 'chair', 'glass', 'glass_angle', 'glass_half', 'light', 'plant', 'stall', 'table', 'vending_machine',
+    'bench', 'big_bathtub', 'big_sink_f', 'chair', 'check_in', 'glass', 'glass_angle', 'glass_half', 'light', 'plant', 'stall', 'table', 'vending_machine',
   ]);
   assert.deepEqual(propTypeOf('plant'), { asset: 'plant' });
   assert.ok(propTypeOf('chair').seats);

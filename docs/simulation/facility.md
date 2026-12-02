@@ -72,9 +72,11 @@ room.assignOwner(character.id); // Assign or transfer ownership.
 room.assignOwner(null);         // Return the room to its unassigned state.
 ```
 
-`assignOwner` rejects non-personal rooms and empty IDs. Acquisition eligibility
-and limits belong to the caller; this API adds no check-in prop, automatic
-assignment, or one-room-per-character restriction. `room.allowsEntry(character.id)`
+`assignOwner` rejects non-personal rooms and empty IDs. It sets ownership directly;
+use [`roomAssignments.ts`](../../src/lib/sim/roomAssignments.ts) for facility rules:
+`ownedRoom(world, id)`, `vacantRoom(world, roomType)`, and `assignRoom(world, id,
+roomType)`, which gives a character the first vacant room of a type in facility order
+and enforces **one personal room per character**. `room.allowsEntry(character.id)`
 checks the ownership policy for population and destination selection.
 
 Linked passages consult the destination room's current owner before card,
@@ -88,6 +90,40 @@ Ownership does not override damage or loss of power. As with other doors, anyone
 may cross an already-open door, including one held open by an event; following
 someone in does not grant ownership or unlocking permission. Dorms still need
 normal physical door configuration for animated locking and opening.
+
+### Checking in
+
+Staff get a personal room by using a check-in desk. A prop type becomes a desk
+with a `checkIn` entry in `PROP_TYPES` ([`propTypes.ts`](../../src/lib/sim/propTypes.ts)):
+
+```ts
+check_in: {
+  asset: 'check_in', electric: true, interactionSide: 'bottom',
+  checkIn: {
+    activity: 'Checking in', seconds: { min: 2, max: 4 }, positions: [0.5],
+    roomType: 'dorm',      // Personal room type it hands out.
+    confirmSeconds: 3,     // How long the sheet's fourth row shows after success.
+  },
+},
+```
+
+A desk is a standing-use prop: its `positions` are reservable slots on the
+interaction side, and it reuses the same approach, facing, cancellation, and
+cross-room trip handling as sinks. It only works while powered, switched on, and
+unbroken. When the use finishes, `assignRoom` gives the agent the first vacant
+room of `roomType`, the desk shows its confirmation, and the log records the
+assignment. Impostors and agents who already own a room are refused, as is
+everyone once no room is vacant; a refusal shows no confirmation.
+
+Staff check in as part of their room routine. When the period's `roomPreference`
+for a personal room type is higher than their current room's, an owner heads for
+their own room; staff without one instead make a weighted check-in trip to a
+working desk for that type, if a room is vacant. Afterwards the newly owned room
+joins their ordinary routine. Working staff, impostors, and people avoiding the
+dark do not check in. Ordinary prop trips never use desks. In the debug view,
+dropping staff on a desk checks them in, or the drop label explains a refusal.
+
+The Dorms room places the `check_in` desk for its personal rooms.
 
 ## Character Sprite Sheet
 
