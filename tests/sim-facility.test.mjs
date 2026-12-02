@@ -3,7 +3,7 @@ import test from 'node:test';
 import { FacilityEventDirector } from '../src/lib/sim/facilityEvents.ts';
 import { Item } from '../src/lib/sim/item.ts';
 import { exitThroughDoor, leaveFacility, rideElevatorOut } from '../src/lib/sim/transport.ts';
-import { planNext } from '../src/lib/sim/planning.ts';
+import { AGENT_ACTIVITIES, planNext } from '../src/lib/sim/planning.ts';
 import { Room } from '../src/lib/sim/room.ts';
 import { checkShafts, linkRooms, loadFacility, orderRooms } from '../src/lib/sim/roomLoader.ts';
 import { seededRandom, setRandomSource } from '../src/lib/sim/random.ts';
@@ -93,15 +93,20 @@ const noon = () => new Date(2026, 0, 1, 12);
 test('loads the rooms in floor-plan order, level by level', async () => {
   const rooms = await facility();
   assert.deepEqual(rooms.map((room) => room.id), [
-    'level-0-main-entrance', 'level-0-lookout',
-    'level-1-pipe-room', 'level-1-offices', 'level-1-rec-room', 'level-2-lobby', 'level-3-checkpoint', 'level-3-heavy-containment-room', 'level-3-main-entrance',
+    'level-0-main-entrance', 'level-0-lookout', 'public-restroom',
+    'level-1-main-entrance', 'level-1-east-corridor', 'level-1-dorms',
+    'level-1-pipe-room', 'level-1-offices', 'level-1-rec-room',
+    ...Array.from({ length: 10 }, (_, i) => `level-1-personal-room-${String(i + 1).padStart(2, '0')}`),
+    'level-2-lobby', 'level-3-checkpoint', 'level-3-heavy-containment-room', 'level-3-main-entrance',
     ...Array.from({ length: 10 }, (_, i) => `level-3-heavy-cell-${String(i + 1).padStart(2, '0')}`),
     'level-4-trophy-room', 'level-4-gallery', 'level-5-side-entry',
   ]);
   const offices = rooms.find((room) => room.id === 'level-1-offices');
   assert.deepEqual(offices.linkedDoors.map((door) => door.to.room), ['level-1-pipe-room', 'level-1-rec-room']);
   assert.equal(offices.outerDoors.length, 0);
-  assert.equal(rooms.find((room) => room.id === 'level-1-pipe-room').outerDoors[0].id, 'west', 'the pipe room west door leads off camera');
+  const pipe = rooms.find((room) => room.id === 'level-1-pipe-room');
+  assert.equal(pipe.linkedDoors.find((door) => door.id === 'west').to.room, 'level-1-dorms');
+  assert.equal(pipe.outerDoors.length, 0);
 });
 
 test('finds the way out from rooms without an exit', async () => {
@@ -197,19 +202,14 @@ test('reports when no room is within clearance instead of spawning on a restrict
 
 test('voluntary door and elevator plans respect clearance, but impostors do not', async (t) => {
   const rooms = await facility();
-  for (const room of rooms) {
-    if (room.props.some((prop) => prop.kind.occupancy)) {
-      room.setProps(room.props.filter((prop) => !prop.kind.occupancy));
-    }
-  }
+  const activities = [...AGENT_ACTIVITIES];
+  t.after(() => AGENT_ACTIVITIES.splice(0, AGENT_ACTIVITIES.length, ...activities));
   const world = new World({ roster: [], rooms, now: noon });
   const offices = world.room('level-1-offices');
   const gallery = world.room('level-4-gallery');
   offices.doors.push({ ...offices.linkedDoors[0], id: 'restricted', to: { room: gallery.id, door: 'north' } });
-  const agent = world.spawn({ ...character('limited'), accessLevel: '3' }, offices, offices.randomFloorPoint());
+  const agent = world.spawn({ ...character('limited'), accessLevel: '3' }, offices, offices.elevator.front);
   world.time = agent.arrivedAt = 30;
-  t.mock.method(world, 'freeSpot', () => undefined);
-  t.mock.method(world, 'findChatPartner', () => undefined);
   t.mock.method(offices, 'route', () => []);
   const destinations = [];
   t.mock.method(world.elevatorFor(offices), 'request', (_type, _agent, options) => {
@@ -217,17 +217,18 @@ test('voluntary door and elevator plans respect clearance, but impostors do not'
     return { board: false };
   });
   const random = t.mock.method(Math, 'random', () => 0);
+  const choose = (actor, activityId, roll) => {
+    AGENT_ACTIVITIES.splice(0, AGENT_ACTIVITIES.length, ...activities.filter(({ id }) => id === activityId));
+    random.mock.mockImplementation(() => roll);
+    return planNext(actor, world)[0];
+  };
   for (const choice of [0, 0.5, 0.99]) {
-    let calls = 0;
-    random.mock.mockImplementation(() => calls++ === 0 ? 0.99 : choice);
-    const [elevator] = planNext(agent, world);
+    const elevator = choose(agent, 'wander-floor', choice);
     assert.equal(elevator.activity, 'Heading to the elevator');
     elevator.start(agent, world);
     elevator.update(agent, world, 0.1);
 
-    calls = 0;
-    random.mock.mockImplementation(() => calls++ === 0 ? 0.8 : choice);
-    const [door] = planNext(agent, world);
+    const door = choose(agent, 'wander-room', choice);
     const allowed = offices.linkedDoors.filter((door) => world.room(door.to.room).level <= 3);
     assert.ok(allowed.some((exit) => door.activity === `Heading to the ${world.room(exit.to.room).name}`), door.activity);
   }
@@ -238,14 +239,11 @@ test('voluntary door and elevator plans respect clearance, but impostors do not'
   const impostor = world.spawn(agent.character, offices, agent, { id: 'fake', name: 'Fake', nickname: '', href: '', weight: 1 });
   impostor.arrivedAt = 30;
   impostor.enteredRoomAt = 0;
-  random.mock.mockImplementation(() => 0.99);
-  const [elevator] = planNext(impostor, world);
+  const elevator = choose(impostor, 'wander-floor', 0.99);
   elevator.start(impostor, world);
   elevator.update(impostor, world, 0.1);
   assert.equal(destinations.at(-1), 5);
-  let calls = 0;
-  random.mock.mockImplementation(() => calls++ === 0 ? 0.8 : 0.99);
-  assert.equal(planNext(impostor, world)[0].activity, `Heading to the ${gallery.name}`);
+  assert.equal(choose(impostor, 'wander-room', 0.99).activity, `Heading to the ${gallery.name}`);
 });
 
 test('departure routes require door access but not a matching profile floor preference', async () => {

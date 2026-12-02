@@ -210,7 +210,7 @@ test('sink approach reservations survive a temporary interruption and release wh
   assert.equal(freeStandingSlots(prop, washroom).length, 3, 'cancelling suspended use releases its slot too');
 });
 
-test('sink drops wash hands and release slots on completion, death, breakage or removal', () => {
+test('sink drops wash hands and release slots on completion, death, breakage, removal or interruption', () => {
   for (const ending of ['completion', 'death', 'breakage', 'removal', 'interruption']) {
     const washroom = room('washroom', [{
       type: 'big_sink_f', asset: 'big_sink_f', x: 25, y: 10, w: 192, h: 96, flip: false, brokenLook: true,
@@ -224,12 +224,12 @@ test('sink drops wash hands and release slots on completion, death, breakage or 
     world.update(0.1);
     assert.equal(agent.statuses.has('wet'), true);
     assert.equal(freeStandingSlots(prop, washroom).length, 2);
-    if (ending === 'completion') world.update(5);
     if (ending === 'death') agent.statuses.apply('dead');
     if (ending === 'breakage') prop.break();
     if (ending === 'removal') washroom.setProps([]);
     if (ending === 'interruption') agent.setPlan(world, [wait(100)]);
-    world.update(0.1);
+    // Check release in the same tick, before the next idle plan can reserve the sink again.
+    world.update(ending === 'completion' ? 5 : 0.1);
     prop.repair();
     if (ending === 'removal') washroom.props.push(prop);
     assert.equal(freeStandingSlots(prop, washroom).length, 3, ending);
