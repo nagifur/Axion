@@ -125,6 +125,26 @@ dropping staff on a desk checks them in, or the drop label explains a refusal.
 
 The Dorms room places the `check_in` desk for its personal rooms.
 
+### Camera titles
+
+A room's `name` from `room.json` is its fixed identity. The monitoring UI shows
+`roomTitle(world, room)` instead ([`roomTitles.ts`](../../src/lib/sim/roomTitles.ts)),
+which follows whoever the room belongs to:
+
+- An owned personal room uses its room type's `ownedTitle` template from
+  `ROOM_TYPES`, with `{name}` replaced by the owner's name. The dorm template
+  `"{name}'s Room"` turns "Room 03" into "Nagi's Room". The owner is looked up
+  among staff on camera, then on the roster, so the title stays while they are
+  off shift. Room types without `ownedTitle` keep their name.
+- A containment cell with an assigned creature uses `ASSIGNED_CELL_TITLE`, with
+  `{name}` replaced by the creature's display name (its nickname, as on its name tag).
+- Anything else, including an owner who can't be found, falls back to `name`.
+
+The camera heading, its accessible label, the map buttons, the drag-to-switch
+hint, and the personnel file use the title. The map is server-rendered with plain
+names, so the camera controls refresh titles alongside the on-camera counts.
+The editor, incident steps, and log messages keep plain names.
+
 ## Character Sprite Sheet
 
 [`characters/char_spritesheet.png`](../../src/sim_assets/characters/char_spritesheet.png)

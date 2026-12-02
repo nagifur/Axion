@@ -2,6 +2,7 @@ import type { Agent } from './agent.ts';
 import { Creature } from './creature.ts';
 import { el, setText } from './monitorDom.ts';
 import type { Room } from './room.ts';
+import { roomTitle } from './roomTitles.ts';
 import { entityDisplayName } from './roster.ts';
 import { scheduleFor } from './schedule.ts';
 import type { LiveStats } from './stats.ts';
@@ -108,7 +109,7 @@ export class MonitorFile {
       stat('Species', character.species);
       const shift = agent.security && character.schedule?.[0];
       stat('Schedule', shift ? `Security watch ${shift.start}–${shift.end}` : SCHEDULE_LABELS[period]);
-      if (agent.security) stat('Assigned post', `${agent.security.post.name} · ${agent.security.post.camera}`);
+      if (agent.security) stat('Assigned post', `${roomTitle(world, agent.security.post)} · ${agent.security.post.camera}`);
     }
     this.activityNode = stat('Status', this.statusText(actor));
     const { inside, contents } = actor.vore;
@@ -128,10 +129,10 @@ export class MonitorFile {
     }
     this.updateStats(actor);
     const loose = creature && !creature.contained && !creature.away && !creature.consumed;
-    if (loose) stat('Assigned cell', `${creature.home.name} · ${creature.home.camera}`);
+    if (loose) stat('Assigned cell', `${roomTitle(world, creature.home)} · ${creature.home.camera}`);
     if (creature?.escaped) stat('Location', 'Outside the facility');
     else if (!agent?.removed && !creature?.consumed) {
-      const location = stat(creature && !loose ? 'Assigned cell' : 'Location', `${actor.room.name} · ${actor.room.camera}`);
+      const location = stat(creature && !loose ? 'Assigned cell' : 'Location', `${roomTitle(world, actor.room)} · ${actor.room.camera}`);
       if (!onScreen) {
         const jump = el('button', 'monitor-file-jump', `View ${actor.room.camera} →`);
         jump.type = 'button';

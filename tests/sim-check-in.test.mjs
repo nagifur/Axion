@@ -7,6 +7,8 @@ import { checkInRefusal, planPropTrip, useStandingProp } from '../src/lib/sim/pr
 import { seededRandom } from '../src/lib/sim/random.ts';
 import { Room } from '../src/lib/sim/room.ts';
 import { assignRoom, ownedRoom, vacantRoom } from '../src/lib/sim/roomAssignments.ts';
+import { roomTitle } from '../src/lib/sim/roomTitles.ts';
+import { toSimCreature } from '../src/lib/sim/roster.ts';
 import { propCellOccupancy, propFrame } from '../src/lib/sim/sprites.ts';
 import { World } from '../src/lib/sim/world.ts';
 
@@ -143,4 +145,34 @@ test('staff who want to rest check in first, then rest in their own dorm', (t) =
   assert.ok(confirmed, 'the desk confirmed the check-in');
   assert.equal(agent.room, dorms[0], 'the agent went on to their own dorm');
   assert.equal(dorms[1].ownerId, null, 'only one room was assigned');
+});
+
+test('owned dorms are titled after their owner, on or off shift', () => {
+  const { world, lobby, dorms } = lobbyWithDorms(2);
+  assert.equal(roomTitle(world, dorms[0]), 'dorm-1', 'vacant dorms keep their name');
+  const nagi = world.spawn({ ...character('nagi'), name: 'Nagi' }, lobby, { x: 100, y: 130 });
+  assignRoom(world, nagi.character.id, 'dorm');
+  assert.equal(roomTitle(world, dorms[0]), "Nagi's Room");
+  assert.equal(roomTitle(world, lobby), 'lobby', 'rooms without an owned title keep their name');
+
+  world.remove(nagi, 'door');
+  assert.equal(roomTitle(world, dorms[0]), 'dorm-1', 'an unknown owner falls back to the name');
+  world.roster.push({ ...character('nagi'), name: 'Nagi' });
+  assert.equal(roomTitle(world, dorms[0]), "Nagi's Room", 'rostered owners are found while away');
+});
+
+test('assigned containment cells are titled after their resident', () => {
+  const cell = (id) => new Room({
+    id, name: id, camera: id, level: 3, width: 240, height: 160, containmentCell: true,
+    nav: { floor: Array.from({ length: 160 }, () => [0, 240]), exits: [] }, props: [], links: {},
+  });
+  const resident = toSimCreature({
+    id: 'resident.md',
+    data: { title: 'Resident', nickname: 'Fluff', containmentClass: 'Containment', type: 'Creature', species: 'Test' },
+  });
+  const world = new World({ rooms: [cell('cell-1'), cell('cell-2')], roster: [], creatureRoster: [resident] });
+  const [home] = world.creatures.map((creature) => creature.home);
+  const empty = world.rooms.find((room) => room !== home);
+  assert.equal(roomTitle(world, home), 'Fluff');
+  assert.equal(roomTitle(world, empty), empty.name);
 });

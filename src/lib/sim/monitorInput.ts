@@ -7,6 +7,7 @@ import { NameTags } from './monitorTags.ts';
 import type { ForegroundReveal, PropPicker, Renderer } from './render.ts';
 import type { Remains } from './remains.ts';
 import type { Point, Room } from './room.ts';
+import { roomTitle } from './roomTitles.ts';
 import type { CameraActor, World, LogTone } from './world.ts';
 
 const DRAG_CAMERA_HOVER_MS = 450;
@@ -133,7 +134,7 @@ export function bindFeedInput({
         switchCamera(room);
       }, DRAG_CAMERA_HOVER_MS);
     }
-    return `Hold to switch to ${room.name} (${room.label})`;
+    return `Hold to switch to ${roomTitle(world, room)} (${room.label})`;
   };
 
   const cancelDrag = () => {

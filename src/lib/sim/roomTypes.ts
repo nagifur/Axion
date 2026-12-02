@@ -8,6 +8,8 @@ export interface RoomTypeDefinition {
   entranceWeight?: number;
   restroom?: boolean;
   personal?: boolean;
+  /** Camera title of an owned personal room; `{name}` is replaced by the owner's name. */
+  ownedTitle?: string;
   activityWeights?: Readonly<Record<string, number>>;
   napWeight?: number;
   napMultiplier?: number;
@@ -40,6 +42,7 @@ export const ROOM_TYPES = {
   },
   dorm: {
     personal: true,
+    ownedTitle: "{name}'s Room",
     preference: { work: 0.25, lunch: 1, break: 2, free: 6 },
     nightFreePreference: 12,
     napWeight: 3,

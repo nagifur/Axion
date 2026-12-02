@@ -1,6 +1,7 @@
 import type { EventListeners } from './monitorDom.ts';
 import type { World } from './world.ts';
 import type { Room } from './room.ts';
+import { roomTitle } from './roomTitles.ts';
 
 const SWITCH_STATIC_MS = 220;
 
@@ -17,6 +18,15 @@ export function bindCameraControls(
   let staticTimer = 0;
   const lastRoomOnLevel = new Map<number, Room>();
 
+  // The viewed room's title can change while watching (an owner checks in), so this also runs on refresh.
+  function labelFeed(room: Room) {
+    const title = roomTitle(world, room);
+    const heading = `${room.camera} · ${room.label} · ${title}`;
+    if (camTitle?.textContent === heading) return;
+    canvas.setAttribute('aria-label', `Live camera feed of the ${room.label} ${title}. Use the name tags to inspect personnel and entities.`);
+    if (camTitle) camTitle.textContent = heading;
+  }
+
   function show(room: Room, changed: boolean) {
     // Same pixel scale on every camera, so characters don't change size between rooms.
     if (stage) stage.style.width = `${(room.width / maxRoomWidth) * 100}%`;
@@ -29,8 +39,7 @@ export function bindCameraControls(
       window.clearTimeout(staticTimer);
       staticTimer = window.setTimeout(() => screen.classList.remove('is-switching'), SWITCH_STATIC_MS);
     }
-    canvas.setAttribute('aria-label', `Live camera feed of the ${room.label} ${room.name}. Use the name tags to inspect personnel and entities.`);
-    if (camTitle) camTitle.textContent = `${room.camera} · ${room.label} · ${room.name}`;
+    labelFeed(room);
     for (const button of cameraButtons) {
       const active = button.dataset.monitorCamera === room.id;
       button.classList.toggle('is-active', active);
@@ -67,12 +76,18 @@ export function bindCameraControls(
   };
   for (const button of levelButtons) listeners.listen(button, 'click', onLevelClick);
 
+  // Counts and titles change as people move, check in and get assigned cells.
   const updateCameraCounts = () => {
     for (const button of cameraButtons) {
       const room = world.room(button.dataset.monitorCamera ?? '');
+      if (!room) continue;
       const count = button.querySelector('[data-monitor-camera-count]');
-      if (room && count) count.textContent = String(world.actorsIn(room).length);
+      if (count) count.textContent = String(world.actorsIn(room).length);
+      const name = button.querySelector('.monitor-map-name');
+      const title = roomTitle(world, room);
+      if (name && name.textContent !== title) name.textContent = title;
     }
+    labelFeed(currentRoom());
     for (const button of levelButtons) {
       const level = Number(button.dataset.monitorLevel);
       const count = button.querySelector('[data-monitor-level-count]');
