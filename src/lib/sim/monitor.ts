@@ -1,6 +1,7 @@
 import { Creature } from './creature.ts';
 import { FacilityEventDirector } from './facilityEvents.ts';
 import { bindAchievements } from './monitorAchievements.ts';
+import { FeedBackdrop } from './monitorBackdrop.ts';
 import { bindCameraControls } from './monitorCameras.ts';
 import { bindDebugPanel } from './monitorDebug.ts';
 import { bindMonitorDiagnostics, diagnosticError, type MonitorDiagnostics } from './monitorDiagnostics.ts';
@@ -77,6 +78,8 @@ function bootMonitor(
   const pauseToggle = root.querySelector<HTMLButtonElement>('[data-monitor-toggle-pause]');
   const debugPanel = root.querySelector<HTMLElement>('[data-monitor-debug]');
   const stage = root.querySelector<HTMLElement>('[data-monitor-stage]');
+  const backdropNode = root.querySelector<HTMLCanvasElement>('[data-monitor-backdrop]');
+  const backdrop = backdropNode ? new FeedBackdrop(backdropNode) : null;
   const inputSurface = stage ?? canvas;
   const listeners = new EventListeners();
 
@@ -122,6 +125,7 @@ function bootMonitor(
       input.clearHover();
       renderer?.setRoom(room);
       editorPanel.editor?.setRoom(room);
+      backdrop?.invalidate();
     }
     achievements.visit(room);
     if (changed) input.cameraChanged();
@@ -271,6 +275,7 @@ function bootMonitor(
     const highlights = input.highlights();
     diagnostics.phase('renderer.draw');
     renderer.draw(world, highlights, input.foregroundReveal());
+    backdrop?.update(canvas, elapsed);
     diagnostics.phase('overlays');
     input.drawHeld(renderer, navigationHint);
     if (editorPanel.editor?.active) editorPanel.editor.draw(renderer.context, renderer.scale, world.time);

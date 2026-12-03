@@ -569,7 +569,8 @@ Cameras are shown as a floor plan: a floor selector (L1, L2, …) next to the se
 floor's rooms, laid out on a grid by how their doors connect: west/east doors place
 rooms side by side and north/south doors stack them, with north at the top. Changing
 floors shows the camera last watched there, otherwise the room on the same elevator
-shaft. Every camera uses the same pixel scale, so narrower rooms appear centred. The
+shaft. Every camera shares one fixed screen; each room is scaled to fit inside it
+(see [Camera screen and console layout](monitoring.md#camera-screen-and-console-layout)). The
 first camera shown is `INITIAL_ROOM` in [`monitoring.astro`](../../src/pages/monitoring.astro).
 
 For raised platforms or other deliberately isolated floor sections, set

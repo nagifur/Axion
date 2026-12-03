@@ -53,6 +53,25 @@ Values last only for that agent or creature instance, not across spawns or reloa
 All three character collections validate optional stat blocks, including
 synthetics that do not yet spawn in monitoring.
 
+## Camera screen and console layout
+
+The feed screen keeps one size on every camera, so switching rooms never resizes the page.
+Its aspect ratio comes from `feedAspect()` in [`feedFrame.ts`](../../src/lib/sim/feedFrame.ts)
+at build time: the room shape that leaves the least empty space on average across the distinct
+room layouts (instances of one template count once), kept between 16:9 and 12:5. Its width
+follows the column, capped so the HUD, screen and controls fit in the viewport height.
+
+Each room is fitted inside the screen without cropping (`--room-aspect` on the stage, set by
+[`monitorCameras.ts`](../../src/lib/sim/monitorCameras.ts)), so zoom varies by camera. Any strip
+left over glows with a blurred copy of the live feed
+([`monitorBackdrop.ts`](../../src/lib/sim/monitorBackdrop.ts)) instead of showing flat black.
+Pointer input and name tags use the canvas's on-screen box, so they need no extra offsets.
+
+The camera map sits below the screen, so floors with large maps or linked camera groups only
+grow the page below the feed. On wide screens the selected file, incidents and activity log
+share a sticky sidebar with a fixed, viewport-based height; each panel scrolls on its own.
+Below 1080px the sidebar panels stack under the feed.
+
 ## Selected-Actor Vitals HUD
 
 Selecting an agent or creature slides a HUD into the feed's top-left corner

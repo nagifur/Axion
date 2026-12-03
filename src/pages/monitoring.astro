@@ -10,6 +10,7 @@ import { itemPreview, listPropTypes, loadFacility, propPreview } from '../lib/si
 import { particleAsset } from '../lib/sim/particles';
 import { propTypeOf } from '../lib/sim/sprites';
 import { cameraGroupsOnLevel } from '../lib/sim/facilityLayout';
+import { feedAspect } from '../lib/sim/feedFrame';
 import characterSheet from '../sim_assets/characters/char_spritesheet.png';
 import securitySheet from '../sim_assets/characters/security_spritesheet.png';
 import creatureSheet from '../sim_assets/creatures/creature_spritesheet.png';
@@ -37,8 +38,9 @@ const remainsImages = import.meta.glob<ImageModule>('../sim_assets/remains/*.png
 const rooms = await loadFacility();
 const initialRoom = rooms.find((room) => room.id === INITIAL_ROOM) ?? rooms[0];
 if (!initialRoom) throw new Error('No rooms found in src/sim_assets/rooms/');
-// Every camera is drawn at the same pixel scale; narrower rooms sit centred on the screen.
-const maxRoomWidth = Math.max(...rooms.map((room) => room.width));
+// One screen shape for every camera, chosen to leave the least empty space around the rooms.
+const screenAspect = feedAspect(rooms);
+const roomAspect = (room: { width: number; height: number }) => room.width / room.height;
 const roomAssets = Object.fromEntries([...new Set(rooms.map((room) => room.templateId ?? room.id))].map((id) => {
   const image = roomImages[`../sim_assets/rooms/${id}/room.png`]?.default;
   if (!image) throw new Error(`Missing src/sim_assets/rooms/${id}/room.png`);
@@ -167,265 +169,270 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
       </p>
     </header>
 
-    <section class="card monitor-feed" aria-labelledby="monitor-feed-title">
-      <div class="monitor-hud">
-        <span class="monitor-rec"><span class="monitor-rec-dot" aria-hidden="true"></span>Rec</span>
-        <h2 id="monitor-feed-title" class="monitor-cam" data-monitor-cam-title>
-          {initialRoom.camera} · Level {initialRoom.level} · {initialRoom.name}
-        </h2>
-        <span class="monitor-alert" data-monitor-alert>All clear</span>
-        <time class="monitor-clock" data-monitor-clock>--:--:--</time>
-      </div>
+    <div class="monitor-console">
+      <section class="card monitor-feed" aria-labelledby="monitor-feed-title">
+        <div class="monitor-hud">
+          <span class="monitor-rec"><span class="monitor-rec-dot" aria-hidden="true"></span>Rec</span>
+          <h2 id="monitor-feed-title" class="monitor-cam" data-monitor-cam-title>
+            {initialRoom.camera} · Level {initialRoom.level} · {initialRoom.name}
+          </h2>
+          <span class="monitor-alert" data-monitor-alert>All clear</span>
+          <time class="monitor-clock" data-monitor-clock>--:--:--</time>
+        </div>
 
-      <nav class="monitor-map" aria-label="Camera feeds">
-        {levels.length > 1 && (
-          <div class="monitor-floors" role="group" aria-label="Floors">
-            {levels.map(({ level }) => (
-              <button
-                type="button"
-                class:list={['monitor-floor', { 'is-active': level === initialRoom.level }]}
-                data-monitor-level={level}
-                aria-pressed={String(level === initialRoom.level)}
-              >
-                <span class="monitor-floor-name">L{level}</span>
-                <span class="monitor-floor-count" title="Personnel and creatures on this floor">
-                  <span data-monitor-level-count>0</span><span class="sr-only"> on this floor</span>
-                </span>
-              </button>
-            ))}
+        <div class="monitor-screen" data-monitor-screen style={`--feed-aspect:${screenAspect}`}>
+          <canvas class="monitor-backdrop" data-monitor-backdrop width="48" height="22" aria-hidden="true"></canvas>
+          <div class="monitor-stage" data-monitor-stage style={`--room-aspect:${roomAspect(initialRoom)}`}>
+            <canvas
+              data-monitor-canvas
+              width={initialRoom.width}
+              height={initialRoom.height}
+              style={`aspect-ratio:${initialRoom.width} / ${initialRoom.height}`}
+              role="img"
+              aria-label={`Live camera feed of the Level ${initialRoom.level} ${initialRoom.name}. Use the name tags to inspect personnel and entities.`}
+            ></canvas>
+            <div class="monitor-tags" data-monitor-tags></div>
           </div>
-        )}
-        <div class="monitor-map-levels">
-        {levels.map(({ level, rooms: onLevel, groups, corridors, columns, rows }) => (
-          <div class="monitor-map-level" data-monitor-level-row={level} hidden={level !== initialRoom.level}>
-            {levels.length === 1 && <span class="monitor-map-label">L{level}</span>}
-            {onLevel.length > 0 && <div class="monitor-map-plan"><div class="monitor-map-grid" style={`grid-template-columns:${columns};grid-template-rows:${rows}`}>
-              {onLevel.map((room) => (
+          <div class="monitor-crt" aria-hidden="true"></div>
+          <div class="monitor-vitals" data-monitor-vitals role="group" aria-label="Selected personnel or entity vitals"></div>
+          <p class="monitor-status" data-monitor-status>Connecting to feed…</p>
+          <noscript><p class="monitor-status">Feed requires JavaScript</p></noscript>
+          <p class="monitor-toast" data-monitor-toast role="status" hidden></p>
+        </div>
+
+        <div class="monitor-controls">
+          <button type="button" class="btn secondary" data-monitor-toggle-tags aria-pressed="true">Name tags: On</button>
+          <button type="button" class="btn secondary" data-monitor-toggle-pause aria-pressed="false">Pause feed</button>
+          <button type="button" class="btn secondary" data-monitor-toggle-follow aria-pressed="false" disabled>Follow selected</button>
+          <span class="monitor-follow-status" data-monitor-follow-status role="status"></span>
+          <div class="monitor-debug" data-monitor-debug hidden>
+            <span class="monitor-debug-label">Debug</span>
+            <button type="button" class="btn" data-debug="impostor">Impostor</button>
+            <button type="button" class="btn" data-debug="arrive">Arrival</button>
+            <button type="button" class="btn" data-debug="nap">Nap</button>
+            <button type="button" class="btn" data-debug="trip">Trip</button>
+            <button type="button" class="btn" data-debug="announce">A1 message</button>
+            <button type="button" class="btn" data-debug="speed">Speed ×4</button>
+            <button type="button" class="btn" data-debug="time" aria-pressed="false">Time: Live</button>
+            <button type="button" class="btn" data-debug="props" aria-pressed="false">Edit props / items</button>
+            <button type="button" class="btn danger" data-debug="reset">Reset progress</button>
+            <div class="monitor-debug-events">
+              <span data-debug-event-floor></span>
+              <label>Event <select data-debug-event aria-label="Floor or facility event"></select></label>
+              <button type="button" class="btn" data-debug="event-start">Trigger event</button>
+              <button type="button" class="btn" data-debug="event-stop">End event</button>
+            </div>
+            <div class="monitor-debug-events">
+              <span>Selected</span>
+              <label>Status <select data-debug-status aria-label="Status effect for the selected actor"></select></label>
+              <button type="button" class="btn" data-debug="status-apply">Apply status</button>
+              <button type="button" class="btn" data-debug="status-remove">Remove status</button>
+              <button type="button" class="btn" data-debug="hurt">Hurt −20 HP</button>
+            </div>
+          </div>
+          <p class="monitor-drag-help" data-monitor-drag-status role="status">
+            Drag agents or creatures to open floor, or release them in midair. Agents can also use props, cell doors, or talk to another agent. Hold over a floor or camera to switch. Esc cancels.
+          </p>
+        </div>
+        <p class="monitor-carry" data-monitor-carry aria-hidden="true" hidden></p>
+
+        <nav class="monitor-map" aria-label="Camera feeds">
+          {levels.length > 1 && (
+            <div class="monitor-floors" role="group" aria-label="Floors">
+              {levels.map(({ level }) => (
                 <button
                   type="button"
-                  class:list={['monitor-map-room', { 'is-active': room.id === initialRoom.id }]}
-                  style={`grid-column:${room.map!.col * 2 + 1};grid-row:${room.map!.row * 2 + 1}`}
-                  data-monitor-camera={room.id}
-                  aria-pressed={String(room.id === initialRoom.id)}
+                  class:list={['monitor-floor', { 'is-active': level === initialRoom.level }]}
+                  data-monitor-level={level}
+                  aria-pressed={String(level === initialRoom.level)}
                 >
-                  <span class="monitor-map-cam">{room.camera}</span>
-                  <span class="monitor-map-name">{room.name}</span>
-                  <span class="monitor-map-count" title="Personnel and creatures on camera">
-                    <span data-monitor-camera-count>0</span><span class="sr-only"> on camera</span>
+                  <span class="monitor-floor-name">L{level}</span>
+                  <span class="monitor-floor-count" title="Personnel and creatures on this floor">
+                    <span data-monitor-level-count>0</span><span class="sr-only"> on this floor</span>
                   </span>
-                  {groups.filter((group) => group.connections.some((connection) => connection.id === room.id)).map((group) => (
-                    <span class="monitor-map-linked-feeds">{group.name} · {group.rooms.length} feeds</span>
-                  ))}
                 </button>
               ))}
-              {corridors.map(({ col, row, dir }) => (
-                <span class={`monitor-map-door is-${dir}`} style={`grid-column:${col};grid-row:${row}`} aria-hidden="true"></span>
-              ))}
-            </div></div>}
-            {groups.map((group, index) => {
-              // Linked groups only appear while one of their feeds or connecting rooms is being watched.
-              const revealedBy = group.connections.length ? [...group.connections, ...group.rooms].map((room) => room.id) : [];
-              return (
-              <section
-                class="monitor-camera-group"
-                aria-labelledby={`camera-group-${level}-${index}`}
-                data-monitor-camera-group={revealedBy.join(' ') || undefined}
-                hidden={revealedBy.length > 0 && !revealedBy.includes(initialRoom.id)}
-              >
-                <header class="monitor-camera-group-header">
-                  <h3 class="monitor-camera-group-title" id={`camera-group-${level}-${index}`}>{group.name}</h3>
-                  <span class="monitor-camera-group-total">{group.rooms.length} feeds</span>
-                  <div class="monitor-camera-group-connections">
-                    <span>{group.connections.length ? 'Connected to' : 'No linked room on this floor'}</span>
-                    {group.connections.map((room) => (
+            </div>
+          )}
+          <div class="monitor-map-levels">
+          {levels.map(({ level, rooms: onLevel, groups, corridors, columns, rows }) => (
+            <div class="monitor-map-level" data-monitor-level-row={level} hidden={level !== initialRoom.level}>
+              {levels.length === 1 && <span class="monitor-map-label">L{level}</span>}
+              {onLevel.length > 0 && <div class="monitor-map-plan"><div class="monitor-map-grid" style={`grid-template-columns:${columns};grid-template-rows:${rows}`}>
+                {onLevel.map((room) => (
+                  <button
+                    type="button"
+                    class:list={['monitor-map-room', { 'is-active': room.id === initialRoom.id }]}
+                    style={`grid-column:${room.map!.col * 2 + 1};grid-row:${room.map!.row * 2 + 1}`}
+                    data-monitor-camera={room.id}
+                    aria-pressed={String(room.id === initialRoom.id)}
+                  >
+                    <span class="monitor-map-cam">{room.camera}</span>
+                    <span class="monitor-map-name">{room.name}</span>
+                    <span class="monitor-map-count" title="Personnel and creatures on camera">
+                      <span data-monitor-camera-count>0</span><span class="sr-only"> on camera</span>
+                    </span>
+                    {groups.filter((group) => group.connections.some((connection) => connection.id === room.id)).map((group) => (
+                      <span class="monitor-map-linked-feeds">{group.name} · {group.rooms.length} feeds</span>
+                    ))}
+                  </button>
+                ))}
+                {corridors.map(({ col, row, dir }) => (
+                  <span class={`monitor-map-door is-${dir}`} style={`grid-column:${col};grid-row:${row}`} aria-hidden="true"></span>
+                ))}
+              </div></div>}
+              {groups.map((group, index) => {
+                // Linked groups only appear while one of their feeds or connecting rooms is being watched.
+                const revealedBy = group.connections.length ? [...group.connections, ...group.rooms].map((room) => room.id) : [];
+                return (
+                <section
+                  class="monitor-camera-group"
+                  aria-labelledby={`camera-group-${level}-${index}`}
+                  data-monitor-camera-group={revealedBy.join(' ') || undefined}
+                  hidden={revealedBy.length > 0 && !revealedBy.includes(initialRoom.id)}
+                >
+                  <header class="monitor-camera-group-header">
+                    <h3 class="monitor-camera-group-title" id={`camera-group-${level}-${index}`}>{group.name}</h3>
+                    <span class="monitor-camera-group-total">{group.rooms.length} feeds</span>
+                    <div class="monitor-camera-group-connections">
+                      <span>{group.connections.length ? 'Connected to' : 'No linked room on this floor'}</span>
+                      {group.connections.map((room) => (
+                        <button
+                          type="button"
+                          class:list={['monitor-camera-group-parent', { 'is-active': room.id === initialRoom.id }]}
+                          data-monitor-camera={room.id}
+                          aria-pressed={String(room.id === initialRoom.id)}
+                        >
+                          <span class="monitor-map-name">{room.name}</span>
+                          <span class="monitor-map-cam">{room.camera}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </header>
+                  <div class="monitor-camera-group-grid">
+                    {group.rooms.map((room) => (
                       <button
                         type="button"
-                        class:list={['monitor-camera-group-parent', { 'is-active': room.id === initialRoom.id }]}
+                        class:list={['monitor-map-room', { 'is-active': room.id === initialRoom.id }]}
                         data-monitor-camera={room.id}
                         aria-pressed={String(room.id === initialRoom.id)}
                       >
-                        <span class="monitor-map-name">{room.name}</span>
                         <span class="monitor-map-cam">{room.camera}</span>
+                        <span class="monitor-map-name">{room.name}</span>
+                        <span class="monitor-map-count" title="Personnel and creatures on camera">
+                          <span data-monitor-camera-count>0</span><span class="sr-only"> on camera</span>
+                        </span>
                       </button>
                     ))}
                   </div>
-                </header>
-                <div class="monitor-camera-group-grid">
-                  {group.rooms.map((room) => (
-                    <button
-                      type="button"
-                      class:list={['monitor-map-room', { 'is-active': room.id === initialRoom.id }]}
-                      data-monitor-camera={room.id}
-                      aria-pressed={String(room.id === initialRoom.id)}
-                    >
-                      <span class="monitor-map-cam">{room.camera}</span>
-                      <span class="monitor-map-name">{room.name}</span>
-                      <span class="monitor-map-count" title="Personnel and creatures on camera">
-                        <span data-monitor-camera-count>0</span><span class="sr-only"> on camera</span>
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </section>
-              );
-            })}
-          </div>
-        ))}
-        </div>
-      </nav>
-
-      <div class="monitor-screen" data-monitor-screen>
-        <div class="monitor-stage" data-monitor-stage style={`width:${(initialRoom.width / maxRoomWidth) * 100}%`}>
-          <canvas
-            data-monitor-canvas
-            width={initialRoom.width}
-            height={initialRoom.height}
-            style={`aspect-ratio:${initialRoom.width} / ${initialRoom.height}`}
-            role="img"
-            aria-label={`Live camera feed of the Level ${initialRoom.level} ${initialRoom.name}. Use the name tags to inspect personnel and entities.`}
-          ></canvas>
-          <div class="monitor-tags" data-monitor-tags></div>
-        </div>
-        <div class="monitor-crt" aria-hidden="true"></div>
-        <div class="monitor-vitals" data-monitor-vitals role="group" aria-label="Selected personnel or entity vitals"></div>
-        <p class="monitor-status" data-monitor-status>Connecting to feed…</p>
-        <noscript><p class="monitor-status">Feed requires JavaScript</p></noscript>
-        <p class="monitor-toast" data-monitor-toast role="status" hidden></p>
-      </div>
-
-      <div class="monitor-controls">
-        <button type="button" class="btn secondary" data-monitor-toggle-tags aria-pressed="true">Name tags: On</button>
-        <button type="button" class="btn secondary" data-monitor-toggle-pause aria-pressed="false">Pause feed</button>
-        <button type="button" class="btn secondary" data-monitor-toggle-follow aria-pressed="false" disabled>Follow selected</button>
-        <span class="monitor-follow-status" data-monitor-follow-status role="status"></span>
-        <div class="monitor-debug" data-monitor-debug hidden>
-          <span class="monitor-debug-label">Debug</span>
-          <button type="button" class="btn" data-debug="impostor">Impostor</button>
-          <button type="button" class="btn" data-debug="arrive">Arrival</button>
-          <button type="button" class="btn" data-debug="nap">Nap</button>
-          <button type="button" class="btn" data-debug="trip">Trip</button>
-          <button type="button" class="btn" data-debug="announce">A1 message</button>
-          <button type="button" class="btn" data-debug="speed">Speed ×4</button>
-          <button type="button" class="btn" data-debug="time" aria-pressed="false">Time: Live</button>
-          <button type="button" class="btn" data-debug="props" aria-pressed="false">Edit props / items</button>
-          <button type="button" class="btn danger" data-debug="reset">Reset progress</button>
-          <div class="monitor-debug-events">
-            <span data-debug-event-floor></span>
-            <label>Event <select data-debug-event aria-label="Floor or facility event"></select></label>
-            <button type="button" class="btn" data-debug="event-start">Trigger event</button>
-            <button type="button" class="btn" data-debug="event-stop">End event</button>
-          </div>
-          <div class="monitor-debug-events">
-            <span>Selected</span>
-            <label>Status <select data-debug-status aria-label="Status effect for the selected actor"></select></label>
-            <button type="button" class="btn" data-debug="status-apply">Apply status</button>
-            <button type="button" class="btn" data-debug="status-remove">Remove status</button>
-            <button type="button" class="btn" data-debug="hurt">Hurt −20 HP</button>
-          </div>
-        </div>
-        <p class="monitor-drag-help" data-monitor-drag-status role="status">
-          Drag agents or creatures to open floor, or release them in midair. Agents can also use props, cell doors, or talk to another agent. Hold over a floor or camera to switch. Esc cancels.
-        </p>
-      </div>
-      <p class="monitor-carry" data-monitor-carry aria-hidden="true" hidden></p>
-
-      <div class="monitor-editor" data-monitor-editor hidden>
-        <div class="monitor-editor-head">
-          <span class="monitor-debug-label">Prop / item editor</span>
-          <span class="monitor-editor-room" data-editor-room></span>
-          <span class="monitor-editor-cursor" data-editor-cursor>Cursor: –</span>
-        </div>
-        <div class="monitor-editor-palette" role="group" aria-label="Add a prop">
-          {propTypes.map(({ type, src }) => (
-            <button type="button" class="monitor-editor-add" data-editor-add={type} aria-pressed="false" title={`Add ${type}`}>
-              {src && <img src={src} alt="" />}
-              <span>{type}</span>
-            </button>
+                </section>
+                );
+              })}
+            </div>
           ))}
-        </div>
-        <div class="monitor-editor-palette" role="group" aria-label="Add an item">
-          {itemTypes.map(({ type, src }) => (
-            <button type="button" class="monitor-editor-add" data-editor-add={type} aria-pressed="false" title={`Add ${type}`}>
-              <img src={src} alt="" />
-              <span>{type}</span>
-            </button>
-          ))}
-        </div>
-        <div class="monitor-editor-selected">
-          <span data-editor-selected>Nothing selected</span>
-          <button type="button" class="btn secondary" data-editor-flip disabled>Flip (F)</button>
-          <button type="button" class="btn secondary" data-editor-broken aria-pressed="false" disabled>Broken (B)</button>
-          <button type="button" class="btn secondary" data-editor-off aria-pressed="false" disabled>Starts off (O)</button>
-          <label>Interact from
-            <select data-editor-side disabled>
-              <option value="">Default</option>
-              <option value="top">Top</option>
-              <option value="bottom">Bottom</option>
-              <option value="left">Left</option>
-              <option value="right">Right</option>
-            </select>
-          </label>
-          <button type="button" class="btn danger" data-editor-delete disabled>Delete</button>
-        </div>
-        <p class="monitor-editor-help">
-          Pick a prop or item above, then click the feed to place it. Drag them to move them. Arrow keys nudge the selected
-          object by 1px (Shift: 10px), F flips it, B breaks or repairs props, O makes a switchable prop start off, Delete removes it,
-          Esc cancels. Click a passage door or its panel and press B to break or repair it right away (not saved).
-          Red is floor the prop blocks; blue dots are seats. Selected and previewed props label their Collision area,
-          Sit points and facing, or Use side and standing point. A red Use marker means there is no nearby walkable floor on that side.
-        </p>
-        <label class="monitor-editor-label" for="monitor-editor-snippet">
-          Replace the <code>"props"</code> and <code>"items"</code> lists in <code data-editor-file></code> with:
-        </label>
-        <textarea id="monitor-editor-snippet" class="monitor-editor-snippet" data-editor-snippet readonly spellcheck="false" rows="6"></textarea>
-        <div class="monitor-editor-actions">
-          <button type="button" class="btn" data-editor-copy>Copy</button>
-          <button type="button" class="btn secondary" data-editor-reset>Undo all changes in this room</button>
-        </div>
-      </div>
-    </section>
+          </div>
+        </nav>
 
-    <div class="monitor-panels">
-      <section class="card monitor-file" data-monitor-file aria-label="Selected personnel or entity"></section>
-
-      <section class="card monitor-incidents-card" aria-labelledby="monitor-incidents-title">
-        <div class="panel-kicker">
-          <span id="monitor-incidents-title">Incidents</span>
-          <span class="panel-kicker-meta" data-monitor-incident-count></span>
-        </div>
-        <p class="monitor-incidents-empty" data-monitor-incidents-empty>No incidents reported.</p>
-        <ol class="monitor-incidents" data-monitor-incidents aria-live="polite"></ol>
-      </section>
-
-      <section class="card monitor-log-card" aria-labelledby="monitor-log-title">
-        <div class="panel-kicker">
-          <span id="monitor-log-title">Activity log</span>
-          <span class="panel-kicker-meta">A1 relay</span>
-        </div>
-        <ol class="monitor-log" data-monitor-log></ol>
-        <div data-monitor-diagnostics hidden>
-          <button type="button" class="btn secondary" data-monitor-copy-diagnostics>Copy diagnostics</button>
-          <p class="monitor-diagnostics-help">
-            If the feed freezes, reload this page, then copy diagnostics. The report includes the previous
-            session's last saved checkpoint. Reports stay in this browser until you copy and share them.
+        <div class="monitor-editor" data-monitor-editor hidden>
+          <div class="monitor-editor-head">
+            <span class="monitor-debug-label">Prop / item editor</span>
+            <span class="monitor-editor-room" data-editor-room></span>
+            <span class="monitor-editor-cursor" data-editor-cursor>Cursor: –</span>
+          </div>
+          <div class="monitor-editor-palette" role="group" aria-label="Add a prop">
+            {propTypes.map(({ type, src }) => (
+              <button type="button" class="monitor-editor-add" data-editor-add={type} aria-pressed="false" title={`Add ${type}`}>
+                {src && <img src={src} alt="" />}
+                <span>{type}</span>
+              </button>
+            ))}
+          </div>
+          <div class="monitor-editor-palette" role="group" aria-label="Add an item">
+            {itemTypes.map(({ type, src }) => (
+              <button type="button" class="monitor-editor-add" data-editor-add={type} aria-pressed="false" title={`Add ${type}`}>
+                <img src={src} alt="" />
+                <span>{type}</span>
+              </button>
+            ))}
+          </div>
+          <div class="monitor-editor-selected">
+            <span data-editor-selected>Nothing selected</span>
+            <button type="button" class="btn secondary" data-editor-flip disabled>Flip (F)</button>
+            <button type="button" class="btn secondary" data-editor-broken aria-pressed="false" disabled>Broken (B)</button>
+            <button type="button" class="btn secondary" data-editor-off aria-pressed="false" disabled>Starts off (O)</button>
+            <label>Interact from
+              <select data-editor-side disabled>
+                <option value="">Default</option>
+                <option value="top">Top</option>
+                <option value="bottom">Bottom</option>
+                <option value="left">Left</option>
+                <option value="right">Right</option>
+              </select>
+            </label>
+            <button type="button" class="btn danger" data-editor-delete disabled>Delete</button>
+          </div>
+          <p class="monitor-editor-help">
+            Pick a prop or item above, then click the feed to place it. Drag them to move them. Arrow keys nudge the selected
+            object by 1px (Shift: 10px), F flips it, B breaks or repairs props, O makes a switchable prop start off, Delete removes it,
+            Esc cancels. Click a passage door or its panel and press B to break or repair it right away (not saved).
+            Red is floor the prop blocks; blue dots are seats. Selected and previewed props label their Collision area,
+            Sit points and facing, or Use side and standing point. A red Use marker means there is no nearby walkable floor on that side.
           </p>
-          <textarea
-            class="monitor-editor-snippet" data-monitor-diagnostics-output
-            aria-label="Simulation diagnostic report" readonly spellcheck="false" rows="8" hidden
-          ></textarea>
+          <label class="monitor-editor-label" for="monitor-editor-snippet">
+            Replace the <code>"props"</code> and <code>"items"</code> lists in <code data-editor-file></code> with:
+          </label>
+          <textarea id="monitor-editor-snippet" class="monitor-editor-snippet" data-editor-snippet readonly spellcheck="false" rows="6"></textarea>
+          <div class="monitor-editor-actions">
+            <button type="button" class="btn" data-editor-copy>Copy</button>
+            <button type="button" class="btn secondary" data-editor-reset>Undo all changes in this room</button>
+          </div>
         </div>
-        <p class="monitor-diagnostics-help" data-monitor-diagnostics-status role="status" hidden></p>
       </section>
 
-      <section class="card monitor-achievements-panel" aria-labelledby="monitor-achievements-title">
-        <div class="panel-kicker">
-          <span id="monitor-achievements-title">Achievements</span>
-          <span class="panel-kicker-meta" data-monitor-achievement-count></span>
-        </div>
-        <p class="monitor-roster">Personnel identified: <strong data-monitor-roster-count></strong></p>
-        <ul class="monitor-achievements" data-monitor-achievements></ul>
-      </section>
+      <aside class="monitor-sidebar" aria-label="Selected file, incidents and activity">
+        <section class="card monitor-file-card" aria-label="Selected personnel or entity">
+          <div class="monitor-file" data-monitor-file></div>
+        </section>
+
+        <section class="card monitor-incidents-card" aria-labelledby="monitor-incidents-title">
+          <div class="panel-kicker">
+            <span id="monitor-incidents-title">Incidents</span>
+            <span class="panel-kicker-meta" data-monitor-incident-count></span>
+          </div>
+          <p class="monitor-incidents-empty" data-monitor-incidents-empty>No incidents reported.</p>
+          <ol class="monitor-incidents" data-monitor-incidents aria-live="polite"></ol>
+        </section>
+
+        <section class="card monitor-log-card" aria-labelledby="monitor-log-title">
+          <div class="panel-kicker">
+            <span id="monitor-log-title">Activity log</span>
+            <span class="panel-kicker-meta">A1 relay</span>
+          </div>
+          <ol class="monitor-log" data-monitor-log></ol>
+          <div data-monitor-diagnostics hidden>
+            <button type="button" class="btn secondary" data-monitor-copy-diagnostics>Copy diagnostics</button>
+            <p class="monitor-diagnostics-help">
+              If the feed freezes, reload this page, then copy diagnostics. The report includes the previous
+              session's last saved checkpoint. Reports stay in this browser until you copy and share them.
+            </p>
+            <textarea
+              class="monitor-editor-snippet" data-monitor-diagnostics-output
+              aria-label="Simulation diagnostic report" readonly spellcheck="false" rows="8" hidden
+            ></textarea>
+          </div>
+          <p class="monitor-diagnostics-help" data-monitor-diagnostics-status role="status" hidden></p>
+        </section>
+      </aside>
     </div>
+
+    <section class="card monitor-achievements-panel" aria-labelledby="monitor-achievements-title">
+      <div class="panel-kicker">
+        <span id="monitor-achievements-title">Achievements</span>
+        <span class="panel-kicker-meta" data-monitor-achievement-count></span>
+      </div>
+      <p class="monitor-roster">Personnel identified: <strong data-monitor-roster-count></strong></p>
+      <ul class="monitor-achievements" data-monitor-achievements></ul>
+    </section>
   </article>
 </main>
 
@@ -449,8 +456,34 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
 
 <style is:global>
   /* Global because tags, log lines and file contents are created at runtime. */
-  .monitor-page{ width:100%; max-width:1180px; display:flex; flex-direction:column; gap:16px }
-  .monitor-feed{ display:flex; flex-direction:column; gap:12px }
+  main:has(> .monitor-page){ max-width:1640px }
+  .monitor-page{ width:100%; display:flex; flex-direction:column; gap:16px }
+  /* The feed and the panels about it share one console, so the file and logs stay beside every camera. */
+  .monitor-console{
+    display:grid; grid-template-columns:minmax(0, 1fr) clamp(280px, 24vw, 360px); gap:16px; align-items:stretch;
+  }
+  .monitor-feed{ min-width:0; display:flex; flex-direction:column; gap:12px }
+  /* A fixed, viewport-sized height keeps the panels steady whichever floor map the feed shows; it sticks while the map scrolls. */
+  .monitor-sidebar{
+    position:sticky; top:16px; align-self:start; height:clamp(560px, calc(100dvh - 32px), 920px);
+    display:flex; flex-direction:column; gap:16px; min-width:0;
+  }
+  .monitor-file-card{ flex:0 1 auto; display:flex; flex-direction:column; min-height:140px }
+  .monitor-file-card > .monitor-file{ flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain }
+  .monitor-incidents-card{ flex:0 1 auto; display:flex; flex-direction:column; min-height:110px; max-height:40% }
+  .monitor-incidents-card > .monitor-incidents{ flex:1 1 auto; min-height:0; max-height:none }
+  .monitor-log-card{ flex:1 1 0; display:flex; flex-direction:column; min-height:180px }
+  .monitor-log-card > .monitor-log{ flex:1 1 auto; min-height:0; max-height:none }
+  @media (max-width:1080px){
+    .monitor-console{ grid-template-columns:minmax(0, 1fr) }
+    .monitor-sidebar{
+      position:static; height:auto;
+      display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); align-items:start;
+    }
+    .monitor-file-card, .monitor-incidents-card{ max-height:none }
+    .monitor-incidents-card > .monitor-incidents{ max-height:360px }
+    .monitor-log-card > .monitor-log{ max-height:320px }
+  }
   .monitor-diagnostics-help{ color:var(--muted); font-size:0.72rem }
   [data-monitor-diagnostics-output][hidden]{ display:none }
 
@@ -467,7 +500,7 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
   body.animations-off :is(.monitor-rec-dot, .monitor-alert){ animation:none }
   @keyframes monitor-blink{ 50%{ opacity:0.25 } }
 
-  .monitor-map{ display:flex; align-items:stretch; gap:8px }
+  .monitor-map{ display:flex; align-items:stretch; gap:8px; padding-top:12px; border-top:1px solid var(--line-soft) }
   .monitor-map-levels{ flex:1; min-width:0; display:flex }
   .monitor-map-level{ flex:1; min-width:0; display:flex; flex-direction:column; gap:8px }
   .monitor-map-level[hidden]{ display:none }
@@ -554,11 +587,27 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
     100%{ opacity:0; background-position:0 2px, 1px 0 }
   }
 
+  /*
+   * One screen size for every camera: the shape comes from feedAspect(), the width from the column and the
+   * viewport height (minus the HUD and controls), and each room is fitted inside without cropping.
+   */
   .monitor-screen{
-    position:relative; overflow:hidden;
+    --feed-reserve:200px;
+    position:relative; overflow:hidden; box-sizing:border-box; container-type:size; flex:none;
+    display:grid; place-items:center;
+    width:min(100%, max(320px, calc((100dvh - var(--feed-reserve)) * var(--feed-aspect))));
+    aspect-ratio:var(--feed-aspect); margin-inline:auto;
     background:#05080d; border:2px solid var(--line-soft); border-radius:var(--radius-sm);
   }
-  .monitor-stage{ position:relative; margin:0 auto; translate:var(--camera-shake-x, 0px) var(--camera-shake-y, 0px) }
+  .monitor-stage{
+    position:relative; width:min(100cqw, 100cqh * var(--room-aspect));
+    translate:var(--camera-shake-x, 0px) var(--camera-shake-y, 0px);
+    box-shadow:0 0 0 1px rgba(126, 245, 255, 0.14), 0 0 28px 6px rgba(0, 0, 0, 0.7);
+  }
+  .monitor-backdrop{
+    position:absolute; inset:0; width:100%; height:100%; pointer-events:none;
+    filter:blur(18px) brightness(0.42) saturate(1.25); transform:scale(1.25);
+  }
   .monitor-screen canvas{
     display:block; width:100%; height:auto;
     image-rendering:pixelated; touch-action:none;
@@ -619,7 +668,7 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
 
   .monitor-controls{ display:flex; flex-wrap:wrap; align-items:center; gap:8px }
   .monitor-follow-status{ color:var(--neon-cyan); font-size:0.75rem }
-  .monitor-drag-help{ margin:0; color:var(--muted); font-size:0.75rem }
+  .monitor-drag-help{ flex:1 1 320px; margin:0; color:var(--muted); font-size:0.75rem }
   .monitor-carry{
     position:fixed; z-index:100; margin:0; padding:5px 8px; pointer-events:none;
     max-width:calc(100vw - 16px); overflow:hidden; white-space:nowrap;
@@ -637,7 +686,6 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
   .monitor-debug-events select{ background:#05080d; color:var(--text); border:1px solid var(--neon-yellow); padding:5px }
 
   /* Selected-actor vitals HUD in the feed's top-left corner. It sits over the dark feed, so its colours ignore the page theme. */
-  .monitor-screen{ container-type:inline-size }
   .monitor-vitals{
     --vitals-ink:#05080d;
     --vitals-tint:#7ef5ff;
@@ -785,8 +833,6 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
     background:#05080d; color:var(--neon-green); font:0.78rem/1.4 ui-monospace, monospace; white-space:pre;
   }
   .monitor-editor-actions{ display:flex; flex-wrap:wrap; gap:8px }
-
-  .monitor-panels{ display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:16px; align-items:start }
 
   .monitor-file{ --file-tint:var(--neon-cyan); display:flex; flex-direction:column; gap:12px }
   .monitor-file-empty{ margin:0; color:var(--muted) }

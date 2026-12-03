@@ -16,7 +16,6 @@ export function bindCameraControls(
   const levelRows = [...root.querySelectorAll<HTMLElement>('[data-monitor-level-row]')];
   const cameraGroups = [...root.querySelectorAll<HTMLElement>('[data-monitor-camera-group]')]
     .map((element) => ({ element, revealedBy: new Set(element.dataset.monitorCameraGroup!.split(' ')) }));
-  const maxRoomWidth = Math.max(...world.rooms.map((room) => room.width));
   let staticTimer = 0;
   const lastRoomOnLevel = new Map<number, Room>();
 
@@ -30,8 +29,8 @@ export function bindCameraControls(
   }
 
   function show(room: Room, changed: boolean) {
-    // Same pixel scale on every camera, so characters don't change size between rooms.
-    if (stage) stage.style.width = `${(room.width / maxRoomWidth) * 100}%`;
+    // The screen keeps one size for every camera; CSS fits the room inside it from its aspect.
+    stage?.style.setProperty('--room-aspect', String(room.width / room.height));
     canvas.style.aspectRatio = `${room.width} / ${room.height}`;
     if (changed && screen) {
       // A burst of static, like a real CCTV feed changing channel.
