@@ -212,7 +212,7 @@ export function bindFeedInput({
     suppressClick = false;
     const renderer = getRenderer();
     if (!renderer || editorPanel.active) return;
-    if (event.target instanceof Element && event.target.closest('.monitor-tag')) return;
+    if (event.target instanceof Element && event.target.closest('.monitor-tag, [data-monitor-door-camera]')) return;
     const point = toRoom(event);
     // Remains on the floor pull up the file of whoever they were.
     const agent = renderer.hitTest(world, point.x, point.y) ?? renderer.remainsAt(point.x, point.y)?.actor;
@@ -225,6 +225,7 @@ export function bindFeedInput({
     }
     const renderer = getRenderer();
     if (!renderer || editorPanel.active || drag?.active) return;
+    if (event.target && event.target instanceof Element && event.target.closest('[data-monitor-door-camera]')) return;
     const actor = actorAt(event, toRoom(event));
     if (actor) {
       event.preventDefault();
@@ -234,6 +235,7 @@ export function bindFeedInput({
   const onPointerDown = (event: PointerEvent) => {
     const renderer = getRenderer();
     if (!renderer || event.button !== 0 || !event.isPrimary || drag) return;
+    if (event.target && event.target instanceof Element && event.target.closest('[data-monitor-door-camera]')) return;
     if (event.detail <= 1) suppressDoubleClick = false;
     suppressClick = false;
     if (editorPanel.editor?.active) {

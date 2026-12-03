@@ -15,6 +15,8 @@ import characterSheet from '../sim_assets/characters/char_spritesheet.png';
 import securitySheet from '../sim_assets/characters/security_spritesheet.png';
 import creatureSheet from '../sim_assets/creatures/creature_spritesheet.png';
 import missingTexture from '../sim_assets/missing_texture.png';
+import cameraArrow from '../sim_assets/icons/arrow.png';
+import cameraArrowSide from '../sim_assets/icons/arrow_side.png';
 
 // Room folder in src/sim_assets/rooms/ shown first, before the viewer picks a camera.
 const INITIAL_ROOM = 'level-1-offices';
@@ -191,6 +193,10 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
               role="img"
               aria-label={`Live camera feed of the Level ${initialRoom.level} ${initialRoom.name}. Use the name tags to inspect personnel and entities.`}
             ></canvas>
+            <div
+              class="monitor-door-nav" data-monitor-door-nav
+              style={`--door-arrow:url("${cameraArrow.src}");--door-arrow-side:url("${cameraArrowSide.src}")`}
+            ></div>
             <div class="monitor-tags" data-monitor-tags></div>
           </div>
           <div class="monitor-crt" aria-hidden="true"></div>
@@ -631,6 +637,45 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
   .monitor-page.is-paused .monitor-screen::after{
     content:'Paused'; position:absolute; top:10px; right:12px; padding:2px 8px;
     background:rgba(5, 8, 13, 0.85); color:var(--neon-yellow); font-size:0.7rem; letter-spacing:0.2em; text-transform:uppercase;
+  }
+
+  .monitor-door-nav{ position:absolute; inset:0; pointer-events:none }
+  .monitor-door-camera{
+    position:absolute; transform:translate(-50%, -50%); min-width:32px; max-width:64px; aspect-ratio:1;
+    padding:0; border:0; border-radius:4px; background:none; cursor:pointer; touch-action:manipulation;
+    opacity:0; pointer-events:none; transition:opacity 0.15s ease;
+    --arrow-flip-x:1; --arrow-flip-y:1; --arrow-bounce-x:0px; --arrow-bounce-y:-3px;
+  }
+  .monitor-door-camera[data-side="south"]{ --arrow-flip-y:-1; --arrow-bounce-y:3px }
+  /* arrow_side.png points down-right (east); west mirrors it. */
+  .monitor-door-camera[data-side="west"]{ --arrow-flip-x:-1; --arrow-bounce-x:-3px; --arrow-bounce-y:2px }
+  .monitor-door-camera[data-side="east"]{ --arrow-bounce-x:3px; --arrow-bounce-y:2px }
+  .monitor-door-arrow{
+    display:block; position:absolute; inset:8%; image-rendering:pixelated;
+    background:var(--door-arrow) center / contain no-repeat;
+    transform:scale(var(--arrow-flip-x), var(--arrow-flip-y));
+    filter:drop-shadow(0 2px 1px #05080d);
+  }
+  .monitor-door-camera:is([data-side="west"], [data-side="east"]) .monitor-door-arrow{ background-image:var(--door-arrow-side) }
+  .monitor-door-camera:is(.is-near, :focus-visible){ opacity:1; pointer-events:auto }
+  .monitor-door-camera:is(.is-near, :focus-visible) .monitor-door-arrow{ animation:door-arrow-bounce 1.2s ease-in-out infinite }
+  .monitor-door-camera:hover{ filter:brightness(1.2) }
+  .monitor-door-camera:focus-visible{ outline:2px solid var(--neon-yellow); outline-offset:2px }
+  .monitor-door-camera:active .monitor-door-arrow{ animation:none; scale:0.85 }
+  .monitor-page:not(.is-live) .monitor-door-nav,
+  .monitor-page:is(.is-editing, .is-dragging) .monitor-door-nav{ display:none }
+  body.animations-off :is(.monitor-door-camera, .monitor-door-arrow){ animation:none !important; transition:none !important }
+  @keyframes door-arrow-bounce{
+    0%, 60%, 100%{ translate:0 0; scale:1 }
+    20%{ translate:var(--arrow-bounce-x) var(--arrow-bounce-y); scale:0.94 1.08 }
+    38%{ translate:0 0; scale:1.08 0.94 }
+  }
+  @media (hover:none){
+    .monitor-door-camera{ opacity:1; pointer-events:auto }
+  }
+  @media (prefers-reduced-motion:reduce){
+    .monitor-door-camera{ transition:none }
+    .monitor-door-camera .monitor-door-arrow{ animation:none !important }
   }
 
   .monitor-tags{ position:absolute; inset:0; pointer-events:none }

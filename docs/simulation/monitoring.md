@@ -67,6 +67,16 @@ left over glows with a blurred copy of the live feed
 ([`monitorBackdrop.ts`](../../src/lib/sim/monitorBackdrop.ts)) instead of showing flat black.
 Pointer input and name tags use the canvas's on-screen box, so they need no extra offsets.
 
+Move the pointer near a linked doorway to reveal a yellow arrow on the floor. Click it
+to view the connected room, using the same camera navigation (and stopping following)
+as the camera map. Only links to another on-camera room get arrows; door locks, damage
+and clearance do not restrict viewing. Positions and directions come from the room's
+existing door data, with no extra room configuration.
+[`monitorDoors.ts`](../../src/lib/sim/monitorDoors.ts) owns the overlay and updates destination
+titles as room ownership changes. Arrows also appear on keyboard focus, stay visible on
+touch devices, and respect reduced-motion preferences. They are hidden during actor
+dragging and prop editing so they do not interfere with those controls.
+
 The camera map sits below the screen, so floors with large maps or linked camera groups only
 grow the page below the feed. On wide screens the selected file, incidents and activity log
 share a sticky sidebar with a fixed, viewport-based height; each panel scrolls on its own.

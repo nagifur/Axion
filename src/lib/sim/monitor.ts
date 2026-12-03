@@ -6,6 +6,7 @@ import { bindCameraControls } from './monitorCameras.ts';
 import { bindDebugPanel } from './monitorDebug.ts';
 import { bindMonitorDiagnostics, diagnosticError, type MonitorDiagnostics } from './monitorDiagnostics.ts';
 import { clock, EventListeners } from './monitorDom.ts';
+import { DoorNavigation } from './monitorDoors.ts';
 import { EditorPanel } from './monitorEditor.ts';
 import { MonitorFile } from './monitorFile.ts';
 import { bindFrameLoop } from './monitorFrameLoop.ts';
@@ -113,6 +114,11 @@ function bootMonitor(
     currentRoom, getRenderer: () => renderer, getPropPicker: () => propPicker,
     cameraOnLevel: cameras.cameraOnLevel, updateCameraCounts: cameras.updateCameraCounts, switchCamera, log,
   });
+  const doorLayer = root.querySelector<HTMLElement>('[data-monitor-door-nav]');
+  const doors = doorLayer ? new DoorNavigation(
+    doorLayer, inputSurface, canvas, world, listeners, currentRoom, navigate,
+    () => !!renderer && !editorPanel.active && !input.held,
+  ) : null;
 
   function switchCamera(room: Room): void {
     const changed = room !== viewed;
@@ -121,6 +127,7 @@ function bootMonitor(
     viewed = room;
     refreshDebugEvents?.();
     cameras.show(room, changed);
+    doors?.show(room);
     if (changed) {
       input.clearHover();
       renderer?.setRoom(room);
@@ -228,6 +235,7 @@ function bootMonitor(
       alertNode.classList.toggle('is-alert', !!activeAlert);
     }
     cameras.updateCameraCounts();
+    doors?.refreshLabels();
   };
   tick();
   const clockTimer = window.setInterval(tick, 1000);
@@ -318,6 +326,7 @@ function bootMonitor(
     listeners.dispose();
     achievements.dispose();
     cameras.dispose();
+    doors?.dispose();
     editorPanel.dispose();
     resizeObserver.disconnect();
     inputSurface.style.removeProperty('--camera-shake-x');
