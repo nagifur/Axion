@@ -15,10 +15,12 @@ export function rideElevatorOut(destination?: Room): Task {
   let path: Point[] = [];
   let request: ElevatorRequest | undefined;
   let unreachable = false;
+  let boarding = false;
   return {
     activity: 'Heading to the elevator',
     interruptible: false,
     transport: true,
+    get draggable() { return !boarding; },
     start(agent, world) {
       const { front } = agent.room.elevator!;
       const waitSpot = agent.room.nearestWalkable({ x: front.x + Math.round(range(-10, 10)), y: front.y });
@@ -46,6 +48,7 @@ export function rideElevatorOut(destination?: Room): Task {
         agent.activity = destination ? `Waiting for the elevator to ${destination.label}` : 'Waiting for the elevator';
       }
       if (request.board && !request.ready) {
+        boarding = true;
         agent.activity = 'Taking the elevator';
         if (agent.y < elevator.thresholdY) agent.layer = 'inside';
         if (agent.moveToward(request.inside ?? elevator.inside, dt)) {
@@ -106,10 +109,12 @@ export function exitThroughDoor(door: Door, speedMul = 1, activity = 'Heading ou
   let fading = false;
   let waited = 0;
   let unreachable = false;
+  let crossing = false;
   return {
     activity,
     interruptible: false,
     transport: true,
+    get draggable() { return !crossing; },
     passageDoor: door,
     start(agent, world) {
       if (door.cell && !door.to) {
@@ -146,6 +151,7 @@ export function exitThroughDoor(door: Door, speedMul = 1, activity = 'Heading ou
         agent.x = door.inside.x;
         agent.y = door.inside.y;
         agent.alpha = 1;
+        crossing = false;
         waited += Math.max(0, dt);
         if (waited < DOOR_WAIT_LIMIT) return false;
         giveUpOnDoor(agent, world, door);
@@ -153,6 +159,7 @@ export function exitThroughDoor(door: Door, speedMul = 1, activity = 'Heading ou
         return true;
       }
       waited = 0;
+      crossing = true;
       const total = Math.max(1, distance(door.outside, door.inside));
       const reached = agent.moveToward(door.outside, dt, speedMul);
       poseInDoorway(agent, door, 'out');

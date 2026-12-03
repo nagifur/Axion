@@ -956,6 +956,7 @@ test('a door closing in front of a crossing agent returns them to the threshold 
   world.update(0);
   assert.deepEqual({ x: agent.x, y: agent.y, alpha: agent.alpha }, { ...east.inside, alpha: 1 },
     'nobody stays half-faded in a closing doorway');
+  assert.equal(agent.draggable, true, 'returning to the threshold permits pickup while waiting again');
   for (let i = 0; i < 300 && agent.room !== b; i++) world.update(0.1);
   assert.equal(agent.room, b, 'the authorized agent reopens the door and finishes crossing');
 });
@@ -969,7 +970,7 @@ test('authorized agents walking through the doorway keep the door open behind th
   assert.equal(agent.room, a);
 });
 
-test('a door that never reopens makes the agent give up and become pickable again', (t) => {
+test('a door that never reopens makes the agent give up and cancel queued movement', (t) => {
   const { world, a, east } = connectedRooms();
   const agent = world.spawn(staff('2', 'nagi'), a, east.inside);
   const state = world.passageDoorFor(east);
@@ -979,12 +980,12 @@ test('a door that never reopens makes the agent give up and become pickable agai
   agent.leaving = true;
   agent.setPlan(world, [exitThroughDoor(east), exitThroughDoor(east)]);
   world.update(0.1);
-  assert.equal(agent.draggable, false);
+  assert.equal(agent.draggable, true, 'waiting at the door no longer locks pickup');
   for (let i = 0; i < 60; i++) world.update(0.1);
   assert.equal(agent.room, a);
   assert.equal(agent.alpha, 1);
   assert.equal(agent.leaving, false);
-  assert.equal(agent.draggable, true, 'the stalled crossing releases the pickup lock');
+  assert.equal(agent.draggable, true);
   assert.ok(warnings.some((message) => message.includes('gave up waiting')));
 });
 

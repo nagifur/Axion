@@ -156,6 +156,7 @@ export function placeActor(world: World, agent: CameraActor, target: DropTarget)
   }
   const switchOn = target.kind === 'prop' && !target.prop.on;
   agent.setPlan(world, []);
+  agent.leaving = false;
   if (agent.room !== target.room) {
     agent.room = target.room;
     agent.enteredRoomAt = world.time;

@@ -26,8 +26,10 @@ export interface Task {
   interruptible: boolean;
   /** This task takes place while seated at a reserved spot. */
   sitting?: boolean;
-  /** Door/elevator transitions cannot be picked up midway. */
+  /** Movement between rooms or in/out of the facility. */
   transport?: boolean;
+  /** A transport task can allow pickup until the actual crossing or boarding begins. */
+  draggable?: boolean;
   /** The specific passage this task intentionally opens or crosses. */
   passageDoor?: Door;
   falling?: boolean;
@@ -212,7 +214,11 @@ export class Agent {
   }
 
   get draggable() {
-    return !this.incapacitated && !this.security?.target && !this.staffEscort && this.exposed;
+    const task = this.task ?? this.plan[0];
+    return !this.incapacitated && !this.security?.target && !this.staffEscort &&
+      !this.removed && !this.held && !this.swallowed && !this.insideProp && this.layer === 'room' && this.alpha >= 1 &&
+      !this.task?.falling && !this.plan[0]?.falling &&
+      ((!this.leaving && !task?.transport) || (task?.transport === true && task.draggable === true));
   }
 
   get sitting() {

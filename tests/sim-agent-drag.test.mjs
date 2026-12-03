@@ -3,7 +3,7 @@ import test, { beforeEach } from 'node:test';
 import { cellDoorAt, dropTarget, placeAgent } from '../src/lib/sim/agentDrag.ts';
 import { wait } from '../src/lib/sim/tasks.ts';
 import { startConversation } from '../src/lib/sim/conversation.ts';
-import { enterThroughDoor } from '../src/lib/sim/transport.ts';
+import { enterThroughDoor, exitThroughDoor, rideElevatorOut } from '../src/lib/sim/transport.ts';
 import { loadRoom } from '../src/lib/sim/roomLoader.ts';
 import { propImage } from '../src/lib/sim/roomAssets.ts';
 import { LIGHTS_OFF_SECONDS, Room } from '../src/lib/sim/room.ts';
@@ -519,6 +519,7 @@ test('agents in transitions, leaving, removed, or inside the elevator cannot be 
   const { world, room, agent } = await setup();
   assert.equal(agent.draggable, true);
   agent.setPlan(world, [enterThroughDoor(room.doors[0])]);
+  assert.equal(agent.draggable, false, 'queued arrivals are also protected');
   agent.update(world, 0);
   assert.equal(agent.draggable, false);
   agent.setPlan(world, [wait(60, 'Standing')]);
@@ -532,6 +533,114 @@ test('agents in transitions, leaving, removed, or inside the elevator cannot be 
   agent.removed = true;
   assert.equal(agent.draggable, false);
 });
+
+test('grabbing a departing agent on the way to a door cancels the trip on a valid drop', (t) => {
+  const { world, hall, agent, door } = cellSetup(t);
+  agent.leaving = true;
+  agent.setPlan(world, [exitThroughDoor(door)]);
+  assert.equal(agent.draggable, true, 'departure can be grabbed before the task starts');
+  world.update(0.1);
+  assert.equal(agent.draggable, true);
+  assert.equal(agent.exposed, false, 'autonomous interactions still cannot interrupt departure');
+  const position = [agent.x, agent.y];
+  agent.held = true;
+  world.update(2);
+  assert.deepEqual([agent.x, agent.y], position);
+  const target = dropTarget(world, agent, { x: 150, y: 150 });
+  agent.held = false;
+  assert.equal(placeAgent(world, agent, target), true);
+  assert.equal(agent.leaving, false);
+  world.update(0);
+  assert.equal(agent.activity, 'Repositioned');
+  assert.equal(agent.room, hall);
+  assert.equal(agent.passageDoor, undefined);
+});
+
+test('waiting at a closed door permits pickup, but crossing an open door does not', (t) => {
+  const { world, agent, door, state } = cellSetup(t);
+  agent.setPlan(world, [exitThroughDoor(door)]);
+  agent.update(world, 10);
+  agent.update(world, 0.1);
+  assert.equal(state.open, 0);
+  assert.equal(agent.draggable, true);
+  state.open = 1;
+  agent.update(world, 0);
+  assert.equal(agent.alpha, 1, 'pickup locks before the first fading step');
+  assert.equal(agent.draggable, false);
+  assert.equal(dropTarget(world, agent, { x: 150, y: 150 }).kind, 'invalid');
+});
+
+async function elevatorDragSetup(t) {
+  t.mock.method(Math, 'random', () => 0.5);
+  const room = new Room(await loadRoom('level-0-main-entrance'));
+  const world = new World({ roster: [], rooms: [room] });
+  world.arrive = () => undefined;
+  const departures = [];
+  world.elevatorDeparted = (agent) => departures.push(agent);
+  const agent = world.spawn(character('rider'), room, room.nearestWalkable({
+    x: room.elevator.front.x + 100, y: room.elevator.front.y,
+  }));
+  const elevator = world.elevatorFor(room);
+  let request;
+  const originalRequest = elevator.request.bind(elevator);
+  elevator.request = (...args) => (request = originalRequest(...args));
+  agent.leaving = true;
+  agent.setPlan(world, [rideElevatorOut()]);
+  world.update(0.1);
+  assert.equal(request, undefined, 'still walking across the room');
+  assert.equal(agent.draggable, true);
+  agent.update(world, 10);
+  agent.update(world, 0);
+  assert.ok(request);
+  return { world, room, agent, elevator, request, departures };
+}
+
+for (const phase of ['queued', 'holding']) {
+  test(`dropping a held ${phase} elevator rider cancels their request and frees the car`, async (t) => {
+    const { world, agent, elevator, request, departures } = await elevatorDragSetup(t);
+    assert.equal(agent.draggable, true);
+    agent.held = true;
+    const position = [agent.x, agent.y];
+    if (phase === 'holding') {
+      for (let i = 0; i < 40; i++) world.update(0.1);
+      assert.equal(elevator.phase, 'holding');
+      assert.equal(request.board, true);
+      assert.equal(request.ready, false);
+      assert.deepEqual([agent.x, agent.y], position, 'car arrival cannot board a held rider');
+    }
+    const target = dropTarget(world, agent, agent);
+    assert.equal(target.kind, 'floor');
+    agent.held = false;
+    assert.equal(agent.draggable, true, 'a car arriving during the drag cannot invalidate release');
+    assert.equal(placeAgent(world, agent, target), true);
+    assert.equal(request.cancelled, true);
+    assert.equal(agent.leaving, false);
+    for (let i = 0; i < 50; i++) world.update(0.1);
+    assert.equal(elevator.busy, false);
+    assert.deepEqual(departures, []);
+    assert.equal(agent.removed, false);
+    assert.equal(agent.layer, 'room');
+  });
+}
+
+for (const release of ['cancel', 'invalid']) {
+  test(`${release} elevator pickup resumes the original request and locks pickup at boarding`, async (t) => {
+    const { world, agent, elevator, request } = await elevatorDragSetup(t);
+    agent.held = true;
+    for (let i = 0; i < 40; i++) world.update(0.1);
+    assert.equal(elevator.phase, 'holding');
+    agent.held = false;
+    if (release === 'invalid') {
+      assert.equal(placeAgent(world, agent, dropTarget(world, agent, { x: -1, y: 0 })), false);
+    }
+    assert.equal(request.cancelled, false);
+    assert.equal(agent.leaving, true);
+    world.update(0);
+    assert.equal(agent.activity, 'Taking the elevator');
+    assert.equal(agent.layer, 'room', 'boarding locks pickup even before entering the car');
+    assert.equal(agent.draggable, false);
+  });
+}
 
 test('previewing other floors leaves the agent in the source room until a valid drop', async () => {
   const { world, room, destination, agent } = await setup('level-3-checkpoint');

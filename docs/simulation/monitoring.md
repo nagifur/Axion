@@ -181,8 +181,13 @@ regardless of clearance, like other explicit scripted moves. A carrying label
 follows the cursor outside the feed. Physical transfers update motion-sensor
 lighting immediately, even while paused. Esc, pointer cancellation, or losing focus
 cancels a pickup and leaves the agent in their original room.
-Doorway and elevator transitions cannot be
-picked up. Paused feeds accept drops, with tasks starting when the feed resumes.
+Agents approaching a door or elevator, including those leaving the facility, can
+be picked up. Waiting elevator riders can also be grabbed: holding pauses their
+boarding, so the car may wait until they are released. A valid drop cancels the
+pending trip and elevator request; cancelling the drag or making an invalid drop
+resumes the original trip. Once doorway crossing or elevator boarding starts,
+pickup is blocked, as it is during arrivals.
+Paused feeds accept drops, with tasks starting when the feed resumes.
 Player drops do not trigger the file-selection ping (or reveal disguised entities);
 ordinary clicks still do. Drop resolution lives in
 [`agentDrag.ts`](../../src/lib/sim/agentDrag.ts).
