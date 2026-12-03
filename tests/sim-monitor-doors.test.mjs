@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { doorAppearance } from '../src/lib/sim/door.ts';
-import { DoorNavigation, doorCameraTargets } from '../src/lib/sim/monitorDoors.ts';
+import { DoorNavigation, doorArrowStyle, doorCameraTargets, nearestDoorTarget } from '../src/lib/sim/monitorDoors.ts';
 import { EventListeners } from '../src/lib/sim/monitorDom.ts';
 import { Room } from '../src/lib/sim/room.ts';
 
@@ -38,7 +38,7 @@ test('arrows sit inward from each threshold, stay in the feed, and reveal around
   const { source, world } = fixture();
   source.doors.push(...['north', 'south', 'west', 'east'].map((side) => makeDoor(side)));
   assert.deepEqual(doorCameraTargets(world, source).map(({ point }) => point), [
-    { x: 200, y: 136 }, { x: 200, y: 104 }, { x: 218, y: 128 }, { x: 182, y: 128 },
+    { x: 200, y: 136 }, { x: 200, y: 104 }, { x: 214, y: 120 }, { x: 186, y: 120 },
   ]);
   source.doors[0].inside = { x: 0, y: 240 };
   source.doors[0].appearance = doorAppearance('north', { x: 70, y: 30, w: 46, h: 69 }, {
@@ -47,6 +47,28 @@ test('arrows sit inward from each threshold, stay in the feed, and reveal around
   const [target] = doorCameraTargets(world, source);
   assert.deepEqual(target.point, { x: 16, y: 224 });
   assert.deepEqual(target.bounds, { x: 77, y: 39, w: 46, h: 69 });
+});
+
+test('arrows mirror for the opposite wall and flip vertically on walls drawn with the other slope', () => {
+  const style = (side, artSide) => doorArrowStyle({
+    ...makeDoor(side), ...(artSide ? { appearance: doorAppearance(side, { x: 0, y: 0, w: 26, h: 96 }, { clearance: 1, artSide }) } : {}),
+  });
+  assert.deepEqual(style('north'), { sprite: 'straight', flipX: false, flipY: false });
+  assert.deepEqual(style('south'), { sprite: 'straight', flipX: false, flipY: true });
+  assert.deepEqual(style('west'), { sprite: 'side', flipX: false, flipY: false });
+  assert.deepEqual(style('east'), { sprite: 'side', flipX: true, flipY: false });
+  // Dorm corridors: both walls slope like an east wall.
+  assert.deepEqual(style('west', 'east'), { sprite: 'side', flipX: false, flipY: true });
+  assert.deepEqual(style('east', 'west'), { sprite: 'side', flipX: true, flipY: true });
+});
+
+test('only the door nearest the pointer reveals its arrow when doors are packed together', () => {
+  const door = (x) => ({ point: { x: x + 20, y: 100 }, bounds: { x, y: 20, w: 26, h: 96 } });
+  const targets = [door(100), door(150), door(200)];
+  const scale = { x: 1, y: 1 };
+  assert.equal(nearestDoorTarget(targets, { x: 160, y: 80 }, scale), targets[1]);
+  assert.equal(nearestDoorTarget(targets, { x: 130, y: 80 }, scale), targets[0]);
+  assert.equal(nearestDoorTarget(targets, { x: 400, y: 300 }, scale), undefined);
 });
 
 function setup(t) {
@@ -60,7 +82,7 @@ function setup(t) {
   class FakeElement {
     children = [];
     dataset = {};
-    style = {};
+    style = { setProperty(name, value) { this[name] = value; } };
     attributes = new Map();
     listeners = new Map();
     classes = new Set();

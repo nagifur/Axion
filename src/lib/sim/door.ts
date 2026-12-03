@@ -50,6 +50,8 @@ export interface DoorAppearance {
   clearance: number;
   big: boolean;
   style?: DoorStyle;
+  /** Wall whose slope the artwork is drawn for; differs from the door's side on mirrored walls. */
+  artSide: DoorSide;
   asset: string;
   panelAsset: string;
   x: number;
@@ -142,6 +144,7 @@ export function doorAppearance(side: DoorSide, bounds: Rect, config: DoorConfig)
     clearance: config.clearance,
     big: config.big ?? false,
     ...(config.style ? { style: config.style } : {}),
+    artSide,
     asset: passageDoorAsset(config.clearance, artSide, config.big, config.style),
     panelAsset: passagePanelAsset(artSide, config.style),
     x, y,

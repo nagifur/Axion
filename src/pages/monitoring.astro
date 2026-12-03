@@ -195,7 +195,12 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
             ></canvas>
             <div
               class="monitor-door-nav" data-monitor-door-nav
-              style={`--door-arrow:url("${cameraArrow.src}");--door-arrow-side:url("${cameraArrowSide.src}")`}
+              style={[
+                `--door-arrow:url("${cameraArrow.src}")`,
+                `--door-arrow-width:${cameraArrow.width}`, `--door-arrow-height:${cameraArrow.height}`,
+                `--door-arrow-side:url("${cameraArrowSide.src}")`,
+                `--door-arrow-side-width:${cameraArrowSide.width}`, `--door-arrow-side-height:${cameraArrowSide.height}`,
+              ].join(';')}
             ></div>
             <div class="monitor-tags" data-monitor-tags></div>
           </div>
@@ -641,22 +646,29 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
 
   .monitor-door-nav{ position:absolute; inset:0; pointer-events:none }
   .monitor-door-camera{
-    position:absolute; transform:translate(-50%, -50%); min-width:32px; max-width:64px; aspect-ratio:1;
+    position:absolute; transform:translate(-50%, -50%);
+    /* Native sprite size in room pixels, scaled with the feed like the rest of the pixel art. */
+    width:calc(var(--sprite-width) / var(--room-width) * 100%);
+    height:calc(var(--sprite-height) / var(--room-height) * 100%);
     padding:0; border:0; border-radius:4px; background:none; cursor:pointer; touch-action:manipulation;
     opacity:0; pointer-events:none; transition:opacity 0.15s ease;
+    --sprite-width:var(--door-arrow-width); --sprite-height:var(--door-arrow-height);
     --arrow-flip-x:1; --arrow-flip-y:1; --arrow-bounce-x:0px; --arrow-bounce-y:-3px;
   }
-  .monitor-door-camera[data-side="south"]{ --arrow-flip-y:-1; --arrow-bounce-y:3px }
-  /* arrow_side.png points down-right (east); west mirrors it. */
-  .monitor-door-camera[data-side="west"]{ --arrow-flip-x:-1; --arrow-bounce-x:-3px; --arrow-bounce-y:2px }
-  .monitor-door-camera[data-side="east"]{ --arrow-bounce-x:3px; --arrow-bounce-y:2px }
+  /* Small feeds still get a comfortable hit target. */
+  .monitor-door-camera::before{ content:''; position:absolute; inset:-6px }
+  /* Bounce is set in the sprite's own direction and mirrored with it. */
+  .monitor-door-camera[data-sprite="side"]{
+    --sprite-width:var(--door-arrow-side-width); --sprite-height:var(--door-arrow-side-height);
+    --arrow-bounce-x:-3px; --arrow-bounce-y:2px;
+  }
   .monitor-door-arrow{
-    display:block; position:absolute; inset:8%; image-rendering:pixelated;
-    background:var(--door-arrow) center / contain no-repeat;
+    display:block; position:absolute; inset:0; image-rendering:pixelated;
+    background:var(--door-arrow) center / 100% 100% no-repeat;
     transform:scale(var(--arrow-flip-x), var(--arrow-flip-y));
     filter:drop-shadow(0 2px 1px #05080d);
   }
-  .monitor-door-camera:is([data-side="west"], [data-side="east"]) .monitor-door-arrow{ background-image:var(--door-arrow-side) }
+  .monitor-door-camera[data-sprite="side"] .monitor-door-arrow{ background-image:var(--door-arrow-side) }
   .monitor-door-camera:is(.is-near, :focus-visible){ opacity:1; pointer-events:auto }
   .monitor-door-camera:is(.is-near, :focus-visible) .monitor-door-arrow{ animation:door-arrow-bounce 1.2s ease-in-out infinite }
   .monitor-door-camera:hover{ filter:brightness(1.2) }
@@ -667,7 +679,10 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
   body.animations-off :is(.monitor-door-camera, .monitor-door-arrow){ animation:none !important; transition:none !important }
   @keyframes door-arrow-bounce{
     0%, 60%, 100%{ translate:0 0; scale:1 }
-    20%{ translate:var(--arrow-bounce-x) var(--arrow-bounce-y); scale:0.94 1.08 }
+    20%{
+      translate:calc(var(--arrow-bounce-x) * var(--arrow-flip-x)) calc(var(--arrow-bounce-y) * var(--arrow-flip-y));
+      scale:0.94 1.08;
+    }
     38%{ translate:0 0; scale:1.08 0.94 }
   }
   @media (hover:none){

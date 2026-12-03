@@ -71,7 +71,12 @@ Move the pointer near a linked doorway to reveal a yellow arrow on the floor. Cl
 to view the connected room, using the same camera navigation (and stopping following)
 as the camera map. Only links to another on-camera room get arrows; door locks, damage
 and clearance do not restrict viewing. Positions and directions come from the room's
-existing door data, with no extra room configuration.
+existing door data, with no extra room configuration. Only the door nearest the pointer
+shows its arrow, so packed rows of doors (like the dorms) stay readable.
+Arrows use `src/sim_assets/icons/arrow.png` (north doors) and `arrow_side.png` (west doors
+on a west-sloping wall), drawn at native size in room pixels. Other doors mirror these: the
+opposite wall flips horizontally (south flips vertically), and a side door whose `artSide`
+gives its wall the other slope also flips vertically.
 [`monitorDoors.ts`](../../src/lib/sim/monitorDoors.ts) owns the overlay and updates destination
 titles as room ownership changes. Arrows also appear on keyboard focus, stay visible on
 touch devices, and respect reduced-motion preferences. They are hidden during actor
