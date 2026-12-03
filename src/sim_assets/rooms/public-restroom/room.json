@@ -2,7 +2,6 @@
   "name": "Restroom",
   "roomType": "restroom",
   "level": 1,
-  "camera": "CAM 1-33",
   "doors": {
     "south": { "clearance": 0, "style": "public_restroom" }
   },

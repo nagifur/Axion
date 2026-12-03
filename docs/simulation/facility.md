@@ -10,8 +10,7 @@ Set a room's behavioral role in its `room.json`:
 {
   "name": "Offices",
   "roomType": "work",
-  "level": 1,
-  "camera": "CAM 1-01"
+  "level": 1
 }
 ```
 
@@ -126,6 +125,20 @@ dropping staff on a desk checks them in, or the drop label explains a refusal.
 The Dorms room places the `check_in` desk for its personal rooms.
 
 ### Camera titles
+
+Camera labels are automatic: omit `camera` from `room.json` to get
+`CAM <level>-<number>` (for example, `CAM 1-01`). Numbering starts at 01 on each
+floor, follows room folders in alphabetical load order, and expands templates
+in their `instances` array order. It is independent of the camera map's spatial
+order. Adding, removing or renaming folders, or reordering instances, can renumber
+later cameras; door links and saved selections use room IDs, not camera labels.
+
+To give a camera a custom label, set `"camera": "Reception"` on the room or
+individual instance. Labels are trimmed, must be non-empty text, and must be
+unique across the facility (case-insensitive). Automatic numbering skips labels
+reserved by custom cameras, even those loaded later. Invalid or duplicate custom
+labels stop the build with an explanatory error. A standalone `loadRoom()` load
+numbers only that room, starting at 01, unless it has a custom label.
 
 A room's `name` from `room.json` is its fixed identity. The monitoring UI shows
 `roomTitle(world, room)` instead ([`roomTitles.ts`](../../src/lib/sim/roomTitles.ts)),
@@ -399,7 +412,7 @@ by `exits` in `room.json`, so update those references when renaming a room:
 rooms/level-1-offices/
 |-- room.png        # The room art. Leave the elevator opening transparent.
 |-- nav_map.png      # Same size as room.png, painted with the colours below.
-|-- room.json       # Name, camera label, and where props are placed.
+|-- room.json       # Name, optional custom camera label, and where props are placed.
 |-- fg_ceiling.png  # Optional foreground layer; same canvas size as room.png.
 `-- prototype.png   # Optional mockup; not used by the site.
 ```
@@ -408,23 +421,22 @@ rooms/level-1-offices/
 
 When rooms have the same layout, artwork and starting props, one folder can define
 multiple independent room instances. Add `cameraGroup` and an `instances` array to
-the template's `room.json`, with a unique ID, name, camera label and exits for
-each instance. The template's own name and camera are still required, but the
-template itself is not a camera. Put exits on the instances, not the template.
+the template's `room.json`, with a unique ID, name and exits for each instance.
+Camera labels are automatic; an instance can optionally set `camera` to a custom
+label. The template's own name is still required, but the template itself is not
+a camera and its `camera` label is not inherited. Put exits on the instances, not the template.
 For example:
 
 ```json
 {
   "name": "Heavy Containment Cell",
   "level": 3,
-  "camera": "Cell template",
   "cameraGroup": "Heavy Containment Cells",
   "containmentCell": true,
   "instances": [
     {
       "id": "level-3-heavy-cell-01",
       "name": "Cell 01",
-      "camera": "CAM 3-03",
       "exits": {
         "south": { "room": "level-3-heavy-containment-room", "door": "north-1" }
       }
@@ -551,7 +563,6 @@ type in [`propTypes.ts`](../../src/lib/sim/propTypes.ts) brings its own seats an
 {
   "name": "Offices",
   "level": 1,
-  "camera": "CAM 1-01",
   "props": [
     { "type": "bench", "x": 62, "y": 114 },
     { "type": "chair", "x": 403, "y": 105, "flip": true }

@@ -10,7 +10,7 @@ export interface DeclaredExit {
 export interface LoadedRoom {
   data: RoomData;
   exits: Map<string, DeclaredExit>;
-  instances?: { id: string; name: string; camera: string; exits: Map<string, DeclaredExit> }[];
+  instances?: { id: string; name: string; camera?: string; exits: Map<string, DeclaredExit> }[];
 }
 
 export const roomJsonPath = (id: string) => `sim_assets/rooms/${id}/room.json`;

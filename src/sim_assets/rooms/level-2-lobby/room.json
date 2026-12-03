@@ -2,7 +2,6 @@
   "name": "Entrance",
   "roomType": "entrance",
   "level": 2,
-  "camera": "CAM 2-01",
   "elevators": { "shaft": "side" },
   "doors": {
     "west": { "clearance": 2 },

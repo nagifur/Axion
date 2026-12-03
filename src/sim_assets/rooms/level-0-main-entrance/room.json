@@ -2,7 +2,6 @@
   "name": "Main Entrance",
   "roomType": "entrance",
   "level": 0,
-  "camera": "CAM 0-01",
   "elevators": { "shaft": "main", "big": true },
   "doors": {
     "west-1": { "clearance": 0 },

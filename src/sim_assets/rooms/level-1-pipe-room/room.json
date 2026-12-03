@@ -2,7 +2,6 @@
   "name": "Pipe Room",
   "roomType": "work",
   "level": 1,
-  "camera": "CAM 1-03",
   "doors": {
     "west": { "clearance": 1 },
     "east": { "clearance": 1 }

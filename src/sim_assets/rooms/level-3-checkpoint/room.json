@@ -2,7 +2,6 @@
   "name": "Checkpoint",
   "roomType": "work",
   "level": 3,
-  "camera": "CAM 3-02",
   "elevators": { "shaft": "side" },
   "doors": {
     "west": { "clearance": 3 },

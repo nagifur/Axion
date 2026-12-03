@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { FacilityEventDirector } from '../src/lib/sim/facilityEvents.ts';
 import { Item } from '../src/lib/sim/item.ts';
 import { exitThroughDoor, leaveFacility, rideElevatorOut } from '../src/lib/sim/transport.ts';
 import { AGENT_ACTIVITIES, planNext } from '../src/lib/sim/planning.ts';
 import { Room } from '../src/lib/sim/room.ts';
-import { checkShafts, linkRooms, loadFacility, orderRooms } from '../src/lib/sim/roomLoader.ts';
+import { checkShafts, linkRooms, loadFacility, loadRoom, orderRooms } from '../src/lib/sim/roomLoader.ts';
 import { cameraGroupsOnLevel } from '../src/lib/sim/facilityLayout.ts';
 import { seededRandom, setRandomSource } from '../src/lib/sim/random.ts';
 import { World } from '../src/lib/sim/world.ts';
@@ -82,6 +85,90 @@ test('lays rooms out on a grid, with north up', () => {
 });
 
 const facility = async () => (await loadFacility()).map((data) => new Room(data));
+
+async function cameraAssets(t, definitions) {
+  const assets = await mkdtemp(path.join(tmpdir(), 'axion-cameras-'));
+  t.after(() => rm(assets, { recursive: true, force: true }));
+  for (const [id, json] of Object.entries(definitions)) {
+    const folder = path.join(assets, 'rooms', id);
+    await mkdir(folder, { recursive: true });
+    for (const file of ['room.png', 'nav_map.png']) {
+      await copyFile(path.join('src/sim_assets/rooms/level-3-heavy-cell', file), path.join(folder, file));
+    }
+    await writeFile(path.join(folder, 'room.json'), JSON.stringify(json));
+  }
+  return assets;
+}
+
+test('facility camera labels are unique and automatically numbered on every floor', async () => {
+  const rooms = await loadFacility();
+  assert.equal(new Set(rooms.map((room) => room.camera.toLowerCase())).size, rooms.length);
+  for (const level of new Set(rooms.map((room) => room.level))) {
+    const onLevel = rooms.filter((room) => room.level === level);
+    assert.deepEqual(
+      onLevel.map((room) => room.camera).sort(),
+      onLevel.map((_, index) => `CAM ${level}-${String(index + 1).padStart(2, '0')}`).sort(),
+    );
+  }
+});
+
+test('camera numbering follows sorted folders and instance order, reserving custom labels first', async (t) => {
+  const assets = await cameraAssets(t, {
+    'z-custom': { name: 'Custom', level: 1, camera: ' cam 1-01 ' },
+    'c-other-floor': { name: 'Other floor', level: 2 },
+    'b-template': {
+      name: 'Template', level: 1, camera: 'Unused template label', cameraGroup: 'Rooms',
+      instances: [
+        { id: 'room-z', name: 'First instance' },
+        { id: 'room-a', name: 'Custom instance', camera: ' Reception ' },
+        { id: 'room-b', name: 'Last instance' },
+      ],
+    },
+    'a-normal': { name: 'Normal', level: 1 },
+  });
+  const labels = (rooms) => Object.fromEntries(rooms.map((room) => [room.id, room.camera]));
+  const expected = {
+    'a-normal': 'CAM 1-02',
+    'room-z': 'CAM 1-03',
+    'room-a': 'Reception',
+    'room-b': 'CAM 1-04',
+    'c-other-floor': 'CAM 2-01',
+    'z-custom': 'cam 1-01',
+  };
+  assert.deepEqual(labels(await loadFacility(assets)), expected);
+  assert.deepEqual(labels(await loadFacility(assets)), expected, 'reloading keeps the same labels');
+  assert.equal((await loadRoom('a-normal', assets)).camera, 'CAM 1-01', 'standalone loads number only that room');
+  assert.equal((await loadRoom('z-custom', assets)).camera, 'cam 1-01');
+});
+
+test('invalid and duplicate custom camera labels give actionable errors', async (t) => {
+  const template = {
+    name: 'Template', level: 1, cameraGroup: 'Rooms',
+    instances: [{ id: 'first', name: 'First' }, { id: 'second', name: 'Second' }],
+  };
+  const assets = await cameraAssets(t, {
+    template,
+    custom: { name: 'Custom', level: 2, camera: 'Reception' },
+  });
+  const write = () => writeFile(path.join(assets, 'rooms/template/room.json'), JSON.stringify(template));
+  for (const invalid of ['', ' ', null, 42]) {
+    template.camera = invalid;
+    await write();
+    await assert.rejects(loadFacility(assets), /rooms\/template\/room.json: "camera" needs a non-empty custom label/);
+    delete template.camera;
+    template.instances[0].camera = invalid;
+    await write();
+    await assert.rejects(loadFacility(assets), /instance 1: "camera" needs a non-empty custom label/);
+    delete template.instances[0].camera;
+  }
+  template.instances[0].camera = 'Security';
+  template.instances[1].camera = ' security ';
+  await write();
+  await assert.rejects(loadFacility(assets), /duplicate camera label "security" on rooms "first" and "second"/);
+  template.instances[1].camera = ' reception ';
+  await write();
+  await assert.rejects(loadFacility(assets), /duplicate camera label "reception" on rooms "custom" and "second"/);
+});
 
 const character = (id, behavior = {}) => ({
   id, name: id, href: `/Personnel/${id}`, tint: '#fff', scale: 1, position: 'Test', species: 'Test',
