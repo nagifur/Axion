@@ -14,6 +14,8 @@ export function bindCameraControls(
   const cameraButtons = [...root.querySelectorAll<HTMLButtonElement>('[data-monitor-camera]')];
   const levelButtons = [...root.querySelectorAll<HTMLButtonElement>('[data-monitor-level]')];
   const levelRows = [...root.querySelectorAll<HTMLElement>('[data-monitor-level-row]')];
+  const cameraGroups = [...root.querySelectorAll<HTMLElement>('[data-monitor-camera-group]')]
+    .map((element) => ({ element, revealedBy: new Set(element.dataset.monitorCameraGroup!.split(' ')) }));
   const maxRoomWidth = Math.max(...world.rooms.map((room) => room.width));
   let staticTimer = 0;
   const lastRoomOnLevel = new Map<number, Room>();
@@ -45,6 +47,7 @@ export function bindCameraControls(
       button.classList.toggle('is-active', active);
       button.setAttribute('aria-pressed', String(active));
     }
+    for (const group of cameraGroups) group.element.hidden = !group.revealedBy.has(room.id);
     // Show this floor's row of cameras.
     lastRoomOnLevel.set(room.level, room);
     for (const row of levelRows) row.hidden = Number(row.dataset.monitorLevelRow) !== room.level;

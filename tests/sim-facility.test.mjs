@@ -6,6 +6,7 @@ import { exitThroughDoor, leaveFacility, rideElevatorOut } from '../src/lib/sim/
 import { AGENT_ACTIVITIES, planNext } from '../src/lib/sim/planning.ts';
 import { Room } from '../src/lib/sim/room.ts';
 import { checkShafts, linkRooms, loadFacility, orderRooms } from '../src/lib/sim/roomLoader.ts';
+import { cameraGroupsOnLevel } from '../src/lib/sim/facilityLayout.ts';
 import { seededRandom, setRandomSource } from '../src/lib/sim/random.ts';
 import { World } from '../src/lib/sim/world.ts';
 import { WALK_CYCLES } from '../src/lib/sim/sprites.ts';
@@ -89,6 +90,42 @@ const character = (id, behavior = {}) => ({
 });
 const roster = Array.from({ length: 14 }, (_, i) => character(`staff-${i}`));
 const noon = () => new Date(2026, 0, 1, 12);
+
+test('camera groups connect personal rooms to Dorms and cells to Heavy Containment', async () => {
+  const rooms = await loadFacility();
+  for (const [level, name, connectingRoom] of [
+    [1, 'Personal Rooms', 'level-1-dorms'],
+    [3, 'Heavy Containment Cells', 'level-3-heavy-containment-room'],
+  ]) {
+    const groups = cameraGroupsOnLevel(rooms, level);
+    assert.equal(groups.length, 1);
+    assert.equal(groups[0].name, name);
+    assert.equal(groups[0].rooms.length, 10, 'shared groups combine template variants');
+    assert.deepEqual(groups[0].connections.map((room) => room.id), [connectingRoom]);
+  }
+  assert.deepEqual(cameraGroupsOnLevel(rooms, 0), []);
+});
+
+test('camera group connections are deduplicated, floor-local and based on links, not names', () => {
+  const room = (id, level, cameraGroup, targets = []) => ({
+    ...fakeRoom(id, []).data, level, cameraGroup,
+    links: Object.fromEntries(targets.map((target, i) => [i, { room: target, door: 'south' }])),
+  });
+  const rooms = [
+    room('hall', 1, undefined, ['room-1', 'room-2']),
+    room('other-hall', 1, undefined),
+    room('room-1', 1, 'Private feeds', ['hall', 'other-hall', 'room-2']),
+    room('room-2', 1, 'Private feeds', ['hall']),
+    room('remote-hall', 2, undefined, ['room-1']),
+    room('remote-room', 2, 'Private feeds', ['remote-hall']),
+    room('isolated', 1, 'Standalone feeds'),
+  ];
+  const groups = cameraGroupsOnLevel(rooms, 1);
+  assert.deepEqual(groups[0].rooms.map((room) => room.id), ['room-1', 'room-2']);
+  assert.deepEqual(groups[0].connections.map((room) => room.id), ['hall', 'other-hall']);
+  assert.deepEqual(groups[1].connections, []);
+  assert.deepEqual(cameraGroupsOnLevel(rooms, 2)[0].connections.map((room) => room.id), ['remote-hall']);
+});
 
 test('loads the rooms in floor-plan order, level by level', async () => {
   const rooms = await facility();

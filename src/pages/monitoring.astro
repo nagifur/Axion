@@ -9,6 +9,7 @@ import type { MonitorConfig } from '../lib/sim/monitor';
 import { itemPreview, listPropTypes, loadFacility, propPreview } from '../lib/sim/roomLoader';
 import { particleAsset } from '../lib/sim/particles';
 import { propTypeOf } from '../lib/sim/sprites';
+import { cameraGroupsOnLevel } from '../lib/sim/facilityLayout';
 import characterSheet from '../sim_assets/characters/char_spritesheet.png';
 import securitySheet from '../sim_assets/characters/security_spritesheet.png';
 import creatureSheet from '../sim_assets/creatures/creature_spritesheet.png';
@@ -56,11 +57,7 @@ const foregroundAssets = Object.fromEntries(rooms.flatMap((room) => {
 // Grid tracks alternate between rooms and thin corridor tracks that show which rooms connect.
 const levels = [...new Set(rooms.map((room) => room.level))].map((level) => {
   const onLevel = rooms.filter((room) => room.level === level && !room.cameraGroup);
-  const grouped = rooms.filter((room) => room.level === level && room.cameraGroup);
-  const groups = [...new Set(grouped.map((room) => room.cameraGroup!))].map((name) => ({
-    name,
-    rooms: grouped.filter((room) => room.cameraGroup === name),
-  }));
+  const groups = cameraGroupsOnLevel(rooms, level);
   const cols = Math.max(0, ...onLevel.map((room) => room.map!.col + 1));
   const rows = Math.max(0, ...onLevel.map((room) => room.map!.row + 1));
   const colWidth = (col: number) => Math.max(1, ...onLevel.filter((room) => room.map!.col === col).map((room) => room.width));
@@ -80,7 +77,7 @@ const levels = [...new Set(rooms.map((room) => room.level))].map((level) => {
     rooms: onLevel,
     groups,
     corridors,
-    columns: Array.from({ length: cols }, (_, col) => `${colWidth(col)}fr`).join(' 10px '),
+    columns: Array.from({ length: cols }, (_, col) => `minmax(120px, ${colWidth(col)}fr)`).join(' 10px '),
     rows: Array.from({ length: rows }, () => 'auto').join(' 8px '),
   };
 });
@@ -202,7 +199,7 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
         {levels.map(({ level, rooms: onLevel, groups, corridors, columns, rows }) => (
           <div class="monitor-map-level" data-monitor-level-row={level} hidden={level !== initialRoom.level}>
             {levels.length === 1 && <span class="monitor-map-label">L{level}</span>}
-            {onLevel.length > 0 && <div class="monitor-map-grid" style={`grid-template-columns:${columns};grid-template-rows:${rows}`}>
+            {onLevel.length > 0 && <div class="monitor-map-plan"><div class="monitor-map-grid" style={`grid-template-columns:${columns};grid-template-rows:${rows}`}>
               {onLevel.map((room) => (
                 <button
                   type="button"
@@ -216,15 +213,43 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
                   <span class="monitor-map-count" title="Personnel and creatures on camera">
                     <span data-monitor-camera-count>0</span><span class="sr-only"> on camera</span>
                   </span>
+                  {groups.filter((group) => group.connections.some((connection) => connection.id === room.id)).map((group) => (
+                    <span class="monitor-map-linked-feeds">{group.name} · {group.rooms.length} feeds</span>
+                  ))}
                 </button>
               ))}
               {corridors.map(({ col, row, dir }) => (
                 <span class={`monitor-map-door is-${dir}`} style={`grid-column:${col};grid-row:${row}`} aria-hidden="true"></span>
               ))}
-            </div>}
-            {groups.map((group) => (
-              <section class="monitor-camera-group" aria-label={group.name}>
-                <span class="monitor-camera-group-title">{group.name}</span>
+            </div></div>}
+            {groups.map((group, index) => {
+              // Linked groups only appear while one of their feeds or connecting rooms is being watched.
+              const revealedBy = group.connections.length ? [...group.connections, ...group.rooms].map((room) => room.id) : [];
+              return (
+              <section
+                class="monitor-camera-group"
+                aria-labelledby={`camera-group-${level}-${index}`}
+                data-monitor-camera-group={revealedBy.join(' ') || undefined}
+                hidden={revealedBy.length > 0 && !revealedBy.includes(initialRoom.id)}
+              >
+                <header class="monitor-camera-group-header">
+                  <h3 class="monitor-camera-group-title" id={`camera-group-${level}-${index}`}>{group.name}</h3>
+                  <span class="monitor-camera-group-total">{group.rooms.length} feeds</span>
+                  <div class="monitor-camera-group-connections">
+                    <span>{group.connections.length ? 'Connected to' : 'No linked room on this floor'}</span>
+                    {group.connections.map((room) => (
+                      <button
+                        type="button"
+                        class:list={['monitor-camera-group-parent', { 'is-active': room.id === initialRoom.id }]}
+                        data-monitor-camera={room.id}
+                        aria-pressed={String(room.id === initialRoom.id)}
+                      >
+                        <span class="monitor-map-name">{room.name}</span>
+                        <span class="monitor-map-cam">{room.camera}</span>
+                      </button>
+                    ))}
+                  </div>
+                </header>
                 <div class="monitor-camera-group-grid">
                   {group.rooms.map((room) => (
                     <button
@@ -242,7 +267,8 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
                   ))}
                 </div>
               </section>
-            ))}
+              );
+            })}
           </div>
         ))}
         </div>
@@ -459,10 +485,35 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
   .monitor-floor.is-active{ color:var(--text); border-color:var(--neon-orange); background:color-mix(in srgb, var(--neon-orange) 18%, var(--panel)) }
   .monitor-floor-count{ min-width:1.6em; padding:0 4px; border-radius:var(--radius-pill); background:rgba(5, 8, 13, 0.6); color:var(--text); text-align:center; font-variant-numeric:tabular-nums }
   .monitor-map-label{ align-self:center; min-width:2.2em; color:var(--muted); font-size:0.68rem; letter-spacing:0.14em }
+  .monitor-map-plan{ min-width:0; overflow-x:auto }
   .monitor-map-grid{ flex:1; display:grid; align-content:center; min-width:0 }
-  .monitor-camera-group{ min-width:0 }
-  .monitor-camera-group-title{ display:block; margin-bottom:4px; color:var(--muted); font-size:0.62rem; letter-spacing:0.12em; text-transform:uppercase }
-  .monitor-camera-group-grid{ display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 120px), 1fr)); gap:4px }
+  .monitor-camera-group{
+    min-width:0; padding:10px; border:1px solid var(--line-soft); border-radius:var(--radius-sm);
+    background:color-mix(in srgb, var(--panel) 92%, #000);
+  }
+  .monitor-camera-group[hidden]{ display:none }
+  .monitor-camera-group:has(.monitor-camera-group-grid .is-active){ border-color:var(--neon-cyan) }
+  .monitor-camera-group-header{ display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; margin-bottom:8px }
+  .monitor-camera-group-title{ margin:0; color:var(--text); font-size:0.78rem; font-weight:600; letter-spacing:0.02em }
+  .monitor-camera-group-total{ margin-left:auto; color:var(--muted); font-size:0.68rem; white-space:nowrap }
+  .monitor-camera-group-connections{ flex-basis:100%; display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; color:var(--muted); font-size:0.7rem }
+  .monitor-camera-group-parent{
+    min-width:0; max-width:100%; display:inline-flex; align-items:center; flex-wrap:wrap; gap:4px 8px;
+    padding:4px 8px; border:1px solid var(--line-soft); border-radius:var(--radius-sm);
+    background:transparent; color:var(--text); font:inherit; text-align:left; cursor:pointer;
+  }
+  .monitor-camera-group-parent .monitor-map-name{ font-size:inherit; white-space:normal; overflow-wrap:anywhere }
+  .monitor-camera-group-parent:hover, .monitor-camera-group-parent.is-active{ border-color:var(--neon-cyan); background:color-mix(in srgb, var(--neon-cyan) 14%, var(--panel)) }
+  .monitor-camera-group-parent:focus-visible{ outline:2px solid var(--neon-cyan); outline-offset:2px }
+  .monitor-camera-group-grid{ display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap:4px }
+  .monitor-camera-group-grid .monitor-map-name{ white-space:normal; overflow-wrap:anywhere }
+  .monitor-camera-group-grid .monitor-map-cam{ white-space:nowrap }
+  .monitor-map-linked-feeds{ grid-column:1 / -1; margin-top:4px; color:var(--muted); font-size:0.65rem; line-height:1.4; overflow-wrap:anywhere }
+  @media (max-width:600px){
+    .monitor-map{ flex-direction:column }
+    .monitor-floors{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)) }
+    .monitor-floor{ min-height:32px }
+  }
   .monitor-map-room{
     min-width:0; display:grid; grid-template-columns:1fr auto; align-items:center; gap:0 8px;
     padding:6px 10px; border:1px solid var(--line-soft); border-radius:var(--radius-sm);

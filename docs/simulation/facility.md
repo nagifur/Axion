@@ -436,7 +436,15 @@ For example:
 The shared image, nav map, props and items come from the template folder. Each
 instance has its own runtime props, items, doors and ID; the prop editor points
 back to the shared template, so saved placement changes apply to all instances.
-Their cameras appear in a responsive group below the normal floor-plan map.
+Their cameras appear in a responsive group below the normal floor-plan map,
+shown only while its connecting room or one of its own feeds is being watched.
+Each group shows its feed count and clickable **Connected to** room labels:
+Personal Rooms connect to Dorms, and Heavy Containment Cells connect to Heavy
+Containment. Matching group labels and feed counts appear on those floor-plan
+buttons. Connections come from the resolved door links on the same floor, not
+room names; groups can show multiple connecting rooms. Templates with the same
+group name on the same floor share a group. A group without a floor-plan
+connection is explicitly labelled as such and always stays visible.
 Each linked door has one shared state across its two views, but a separate state
 from the other cells.
 

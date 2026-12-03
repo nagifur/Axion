@@ -133,6 +133,20 @@ export function orderRooms(rooms: RoomData[]): RoomData[] {
     .sort((a, b) => a.level - b.level);
 }
 
+/** Group feeds by floor and resolve their connecting floor-plan rooms from actual door links. */
+export function cameraGroupsOnLevel(rooms: RoomData[], level: number) {
+  const onLevel = rooms.filter((room) => room.level === level);
+  const grouped = onLevel.filter((room) => room.cameraGroup);
+  return [...new Set(grouped.map((room) => room.cameraGroup!))].map((name) => {
+    const members = grouped.filter((room) => room.cameraGroup === name);
+    const memberIds = new Set(members.map((room) => room.id));
+    const connectedIds = new Set(members.flatMap((room) => Object.values(room.links).map((link) => link.room)));
+    const connections = onLevel.filter((room) => !room.cameraGroup &&
+      (connectedIds.has(room.id) || Object.values(room.links).some((link) => memberIds.has(link.room))));
+    return { name, rooms: members, connections };
+  });
+}
+
 /** A shaft can only stop once per level: two of its elevators on the same floor would be two different lifts. */
 export function checkShafts(rooms: RoomData[]) {
   const stops = new Map<string, RoomData>();
