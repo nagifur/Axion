@@ -15,8 +15,10 @@
     "east": {"room": "level-1-dorms", "door": "west-6"}
   },
   "props": [
-  { "type": "light", "x": 395, "y": 21 }
+  { "type": "light", "x": 395, "y": 21 },
+  { "type": "vending_machine", "x": 367, "y": 36 }
 ],
 "items": []
+
  
 }
