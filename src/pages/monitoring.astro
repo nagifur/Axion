@@ -184,7 +184,7 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
 
         <div class="monitor-screen" data-monitor-screen style={`--feed-aspect:${screenAspect}`}>
           <canvas class="monitor-backdrop" data-monitor-backdrop width="48" height="22" aria-hidden="true"></canvas>
-          <div class="monitor-stage" data-monitor-stage style={`--room-aspect:${roomAspect(initialRoom)}`}>
+          <div class="monitor-stage" data-monitor-stage style={`--room-aspect:${roomAspect(initialRoom)}`} tabindex="0" aria-label="Camera view. When zoomed in, drag empty space or use arrow keys to pan.">
             <canvas
               data-monitor-canvas
               width={initialRoom.width}
@@ -212,10 +212,17 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
         </div>
 
         <div class="monitor-controls">
+          <div class="monitor-zoom" role="group" aria-label="Camera zoom">
+            <button type="button" class="btn secondary" data-monitor-zoom-out aria-label="Zoom out" disabled>−</button>
+            <output data-monitor-zoom-level aria-label="Camera zoom level" aria-live="polite">100%</output>
+            <button type="button" class="btn secondary" data-monitor-zoom-in aria-label="Zoom in">+</button>
+            <button type="button" class="btn secondary" data-monitor-zoom-reset disabled>Fit room</button>
+          </div>
           <button type="button" class="btn secondary" data-monitor-toggle-tags aria-pressed="true">Name tags: On</button>
           <button type="button" class="btn secondary" data-monitor-toggle-pause aria-pressed="false">Pause feed</button>
           <button type="button" class="btn secondary" data-monitor-toggle-follow aria-pressed="false" disabled>Follow selected</button>
           <span class="monitor-follow-status" data-monitor-follow-status role="status"></span>
+          <span class="monitor-zoom-help">Zoom in for a closer view. Drag empty space or focus the feed and use arrow keys to pan.</span>
           <div class="monitor-debug" data-monitor-debug hidden>
             <span class="monitor-debug-label">Debug</span>
             <button type="button" class="btn" data-debug="impostor">Impostor</button>
@@ -611,7 +618,8 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
     background:#05080d; border:2px solid var(--line-soft); border-radius:var(--radius-sm);
   }
   .monitor-stage{
-    position:relative; width:min(100cqw, 100cqh * var(--room-aspect));
+    position:absolute; width:min(100cqw, 100cqh * var(--room-aspect));
+    touch-action:none;
     translate:var(--camera-shake-x, 0px) var(--camera-shake-y, 0px);
     box-shadow:0 0 0 1px rgba(126, 245, 255, 0.14), 0 0 28px 6px rgba(0, 0, 0, 0.7);
   }
@@ -727,6 +735,12 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
   .monitor-tag:focus-visible .monitor-tag-name{ opacity:1; outline:2px solid var(--neon-cyan); outline-offset:1px }
 
   .monitor-controls{ display:flex; flex-wrap:wrap; align-items:center; gap:8px }
+  .monitor-zoom{ display:flex; align-items:center; gap:6px }
+  .monitor-zoom output{ min-width:4ch; text-align:center; font-size:0.75rem; color:var(--neon-cyan) }
+  .monitor-zoom-help{ flex-basis:100%; font-size:0.75rem; color:var(--muted) }
+  .monitor-stage.is-zoomed{ cursor:grab }
+  .monitor-stage:focus-visible{ outline:2px solid var(--neon-cyan); outline-offset:-2px }
+  .monitor-page.is-panning .monitor-stage{ cursor:grabbing; user-select:none }
   .monitor-follow-status{ color:var(--neon-cyan); font-size:0.75rem }
   .monitor-drag-help{ flex:1 1 320px; margin:0; color:var(--muted); font-size:0.75rem }
   .monitor-carry{

@@ -60,7 +60,7 @@ function setup(t) {
   const renderer = {
     isTagVisible: () => visible,
     tagProp: (actor) => (actor.vore.inside?.predator ?? actor).insideProp,
-    headPosition: () => ({ x: 200, y: 50 }),
+    headPosition: () => ({ x: 200, y: 50, height: 48 }),
   };
   const state = { viewed: room, showAll: false, hovered: null, selected: null };
   let selected = null;
@@ -183,6 +183,27 @@ test('prop tags at the top and sides of a feed stay visible without overlapping'
   assert.ok(right.y <= 100);
 });
 
+test('zoomed tags stay inside the visible crop instead of the full room', () => {
+  const positions = layoutTags([
+    { head: { x: 110, y: 60 }, width: 60, height: 18, depth: 1, keepInView: true },
+    { head: { x: 110, y: 60 }, width: 60, height: 18, depth: 2, keepInView: true },
+  ], { width: 400, height: 200 }, { width: 800, height: 400 },
+  { x: 100, y: 50, width: 200, height: 100 });
+  assert.deepEqual(positions, [{ x: 230, y: 137 }, { x: 230, y: 118 }]);
+});
+
+test('off-screen tags are hidden and unselectable until panning brings their actor into view', (t) => {
+  const { state, sync, button, tags, agent } = setup(t);
+  state.viewport = { x: 0, y: 0, width: 100, height: 100 };
+  sync();
+  assert.equal(button.hidden, true);
+  assert.equal(tags.actorFor(button.children[2]), null);
+  state.viewport.x = 150;
+  sync();
+  assert.equal(button.hidden, false);
+  assert.equal(tags.actorFor(button.children[2]), agent);
+});
+
 test('pointer selection and following work on a non-draggable prop occupant tag', (t) => {
   const { layer } = setup(t);
   const { room, world, renderer, prop } = propFixture();
@@ -213,6 +234,7 @@ test('pointer selection and following work on a non-draggable prop occupant tag'
   };
   const input = bindFeedInput({
     root, canvas, inputSurface: surface, tagLayer: layer, world, selection,
+    viewport: { zoom: 1, canPan: false },
     listeners: { listen: (target, type, listener) => target.addEventListener(type, listener) },
     editorPanel: { active: false, editor: null }, currentRoom: () => room,
     getRenderer: () => renderer, getPropPicker: () => null,

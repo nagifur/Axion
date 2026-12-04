@@ -4,6 +4,7 @@ import type { EventListeners } from './monitorDom.ts';
 import type { EditorPanel } from './monitorEditor.ts';
 import type { MonitorSelection } from './monitorSelection.ts';
 import { NameTags } from './monitorTags.ts';
+import type { MonitorViewport } from './monitorViewport.ts';
 import type { ForegroundReveal, PropPicker, Renderer } from './render.ts';
 import type { Remains } from './remains.ts';
 import type { Point, Room } from './room.ts';
@@ -22,6 +23,7 @@ interface FeedInput {
   listeners: EventListeners;
   editorPanel: EditorPanel;
   selection: MonitorSelection;
+  viewport: MonitorViewport;
   currentRoom(): Room;
   getRenderer(): Renderer | null;
   getPropPicker(): PropPicker | null;
@@ -33,7 +35,7 @@ interface FeedInput {
 
 /** Pointer capture, carry/drop gestures and their on-screen feedback share one lifetime. */
 export function bindFeedInput({
-  root, canvas, inputSurface, tagLayer, world, listeners, editorPanel, selection,
+  root, canvas, inputSurface, tagLayer, world, listeners, editorPanel, selection, viewport,
   currentRoom, getRenderer, getPropPicker, cameraOnLevel, switchCamera, updateCameraCounts, log,
 }: FeedInput) {
   const tagsToggle = root.querySelector<HTMLButtonElement>('[data-monitor-toggle-tags]');
@@ -53,6 +55,12 @@ export function bindFeedInput({
   let dragSwitchPoint: Point | null = null;
   let suppressClick = false;
   let suppressDoubleClick = false;
+  let pan: { pointerId: number; start: Point; last: Point; active: boolean } | null = null;
+  const screen = root.querySelector<HTMLElement>('[data-monitor-screen]');
+  const insideFeed = (clientX: number, clientY: number) => {
+    const rect = (screen ?? canvas).getBoundingClientRect();
+    return clientX >= rect.left && clientX < rect.right && clientY >= rect.top && clientY < rect.bottom;
+  };
 
   const tags = new NameTags(tagLayer, {
     select: selection.select,
@@ -79,7 +87,8 @@ export function bindFeedInput({
     const event = { clientX: drag.client.x, clientY: drag.client.y };
     const pointer = toRoom(event);
     const room = currentRoom();
-    if (pointer.x < 0 || pointer.y < 0 || pointer.x >= room.width || pointer.y >= room.height) {
+    if (!insideFeed(event.clientX, event.clientY) ||
+      pointer.x < 0 || pointer.y < 0 || pointer.x >= room.width || pointer.y >= room.height) {
       return { kind: 'invalid', label: 'Drop inside the camera feed' };
     }
     const partner = actorAt(event, pointer);
@@ -156,6 +165,20 @@ export function bindFeedInput({
     pointer = event.pointerType === 'touch' ? null : { clientX: event.clientX, clientY: event.clientY };
     const renderer = getRenderer();
     if (!renderer) return;
+    if (pan && pan.pointerId === event.pointerId) {
+      if (!pan.active && Math.hypot(event.clientX - pan.start.x, event.clientY - pan.start.y) >= DRAG_START_PX) {
+        pan.active = true;
+        selection.stopFollowing();
+        root.classList.add('is-panning');
+      }
+      if (pan.active) {
+        event.preventDefault();
+        viewport.pan(event.clientX - pan.last.x, event.clientY - pan.last.y);
+        suppressClick = suppressDoubleClick = true;
+      }
+      pan.last = { x: event.clientX, y: event.clientY };
+      return;
+    }
     const point = toRoom(event);
     const editor = editorPanel.editor;
     if (editor?.active) {
@@ -191,7 +214,7 @@ export function bindFeedInput({
     hovered = renderer.hitTest(world, point.x, point.y);
     hoveredRemains = hovered ? null : renderer.remainsAt(point.x, point.y);
     canvas.style.cursor = hovered ? (hovered.draggable ? 'grab' : 'pointer')
-      : hoveredRemains ? 'pointer' : '';
+      : hoveredRemains ? 'pointer' : viewport.canPan ? 'grab' : '';
   };
   const onPointerLeave = () => {
     pointer = null;
@@ -234,7 +257,7 @@ export function bindFeedInput({
   };
   const onPointerDown = (event: PointerEvent) => {
     const renderer = getRenderer();
-    if (!renderer || event.button !== 0 || !event.isPrimary || drag) return;
+    if (!renderer || event.button !== 0 || !event.isPrimary || drag || pan) return;
     if (event.target && event.target instanceof Element && event.target.closest('[data-monitor-door-camera]')) return;
     if (event.detail <= 1) suppressDoubleClick = false;
     suppressClick = false;
@@ -245,7 +268,16 @@ export function bindFeedInput({
     }
     const point = toRoom(event);
     const agent = actorAt(event, point);
-    if (!agent) return;
+    if (!agent) {
+      if (viewport.canPan && !renderer.remainsAt(point.x, point.y)) {
+        pan = {
+          pointerId: event.pointerId, start: { x: event.clientX, y: event.clientY },
+          last: { x: event.clientX, y: event.clientY }, active: false,
+        };
+        inputSurface.setPointerCapture(event.pointerId);
+      }
+      return;
+    }
     drag = {
       agent, pointerId: event.pointerId, start: { x: event.clientX, y: event.clientY },
       client: { x: event.clientX, y: event.clientY },
@@ -255,6 +287,10 @@ export function bindFeedInput({
     inputSurface.setPointerCapture(event.pointerId);
   };
   const onPointerUp = (event: PointerEvent) => {
+    if (pan?.pointerId === event.pointerId) {
+      cancelPan();
+      return;
+    }
     if (editorPanel.editor?.active) {
       editorPanel.editor.pointerUp();
       if (inputSurface.hasPointerCapture(event.pointerId)) inputSurface.releasePointerCapture(event.pointerId);
@@ -278,13 +314,39 @@ export function bindFeedInput({
       suppressClick = true;
     }
   };
+  const cancelPan = () => {
+    if (!pan) return;
+    const { pointerId } = pan;
+    pan = null;
+    root.classList.remove('is-panning');
+    if (inputSurface.hasPointerCapture(pointerId)) inputSurface.releasePointerCapture(pointerId);
+  };
   const onPointerCancel = () => {
     pointer = null;
+    cancelPan();
     cancelDrag();
     editorPanel.editor?.pointerUp();
   };
   const onKeyDown = (event: KeyboardEvent) => {
     const target = event.target instanceof Element ? event.target : null;
+    if (event.key === 'Escape' && pan) {
+      event.preventDefault();
+      cancelPan();
+      return;
+    }
+    if (target === inputSurface && viewport.canPan && !editorPanel.active && !drag) {
+      const directions: Record<string, Point> = {
+        ArrowLeft: { x: 48, y: 0 }, ArrowRight: { x: -48, y: 0 },
+        ArrowUp: { x: 0, y: 48 }, ArrowDown: { x: 0, y: -48 },
+      };
+      const direction = directions[event.key];
+      if (direction) {
+        event.preventDefault();
+        selection.stopFollowing();
+        viewport.pan(direction.x, direction.y);
+        return;
+      }
+    }
     if (event.key === 'Escape' && drag) {
       event.preventDefault();
       cancelDrag();
@@ -357,7 +419,8 @@ export function bindFeedInput({
       renderer.drawHeld(drag.agent, drag.point, target.kind !== 'invalid');
       setDragStatus(`${drag.agent.character.name}: ${navigationHint ?? target.label}`);
       if (carry) {
-        carry.hidden = pointer.x >= 0 && pointer.y >= 0 && pointer.x < viewed.width && pointer.y < viewed.height;
+        carry.hidden = insideFeed(drag.client.x, drag.client.y) &&
+          pointer.x >= 0 && pointer.y >= 0 && pointer.x < viewed.width && pointer.y < viewed.height;
         carry.textContent = `Carrying ${drag.agent.character.name}`;
         carry.style.left = `${Math.max(8, Math.min(drag.client.x + 12, window.innerWidth - carry.offsetWidth - 8))}px`;
         carry.style.top = `${Math.max(8, Math.min(drag.client.y + 12, window.innerHeight - carry.offsetHeight - 8))}px`;
@@ -366,15 +429,24 @@ export function bindFeedInput({
   }
 
   function syncTags(renderer: Renderer) {
+    const rect = canvas.getBoundingClientRect();
+    const clip = screen?.getBoundingClientRect();
+    const viewed = currentRoom();
     tags.sync(world, renderer, {
-      viewed: currentRoom(), showAll: showAllTags, hovered, selected: selection.selected,
+      viewed, showAll: showAllTags, hovered, selected: selection.selected,
+      viewport: clip && viewport.zoom > 1 ? {
+        x: Math.max(0, clip.left - rect.left) * viewed.width / rect.width,
+        y: Math.max(0, clip.top - rect.top) * viewed.height / rect.height,
+        width: Math.max(0, Math.min(rect.right, clip.right) - Math.max(rect.left, clip.left)) * viewed.width / rect.width,
+        height: Math.max(0, Math.min(rect.bottom, clip.bottom) - Math.max(rect.top, clip.top)) * viewed.height / rect.height,
+      } : undefined,
       heldHead: drag?.active ? { agent: drag.agent, head: drag.head } : undefined,
     });
   }
 
   return {
     get held() { return drag?.active ? drag.agent : null; },
-    cancelDrag, validatePickup, updateDragCameraHover, highlights, foregroundReveal, drawHeld, syncTags,
+    cancelDrag, cancelPan, validatePickup, updateDragCameraHover, highlights, foregroundReveal, drawHeld, syncTags,
     clearHover() {
       hovered = null;
       hoveredRemains = null;

@@ -9,12 +9,15 @@ import { clock, EventListeners } from './monitorDom.ts';
 import { DoorNavigation } from './monitorDoors.ts';
 import { EditorPanel } from './monitorEditor.ts';
 import { MonitorFile } from './monitorFile.ts';
+import { followCameraTarget } from './monitorFollow.ts';
 import { bindFrameLoop } from './monitorFrameLoop.ts';
 import { IncidentFeed } from './monitorIncidents.ts';
 import { bindFeedInput } from './monitorInput.ts';
 import { loadProgress } from './monitorProgress.ts';
 import { bindSelection } from './monitorSelection.ts';
 import { VitalsHud } from './monitorVitals.ts';
+import { bindViewport } from './monitorViewport.ts';
+import { Remains } from './remains.ts';
 import { PropEditor } from './propEditor.ts';
 import { PropEmissionSampler, PropPicker, Renderer, loadAssets } from './render.ts';
 import type { SimCharacter, SimCreature, SimImpostor } from './roster.ts';
@@ -103,14 +106,16 @@ function bootMonitor(
   const achievements = bindAchievements(root, world, config.roster, progress, currentRoom, diagnostics);
   const { log, achieve } = achievements;
   const selection = bindSelection(root, world, listeners, achievements.identify, achieve);
+  const viewport = bindViewport(root, stage, listeners);
   function navigate(room: Room) {
+    input.cancelPan();
     selection.stopFollowing();
     switchCamera(room);
   }
   const cameras = bindCameraControls(root, canvas, stage, world, listeners, currentRoom, navigate);
   const editorPanel = new EditorPanel(root.querySelector<HTMLElement>('[data-monitor-editor]'), root);
   const input = bindFeedInput({
-    root, canvas, inputSurface, tagLayer, world, listeners, selection, editorPanel,
+    root, canvas, inputSurface, tagLayer, world, listeners, selection, editorPanel, viewport,
     currentRoom, getRenderer: () => renderer, getPropPicker: () => propPicker,
     cameraOnLevel: cameras.cameraOnLevel, updateCameraCounts: cameras.updateCameraCounts, switchCamera, log,
   });
@@ -129,6 +134,8 @@ function bootMonitor(
     cameras.show(room, changed);
     doors?.show(room);
     if (changed) {
+      viewport.cameraChanged();
+      viewport.update(room, null, !!input.held || editorPanel.active);
       input.clearHover();
       renderer?.setRoom(room);
       editorPanel.editor?.setRoom(room);
@@ -150,7 +157,7 @@ function bootMonitor(
   ) : null;
 
   const snapshot = () => ({
-    camera: viewed.id, paused, speed, clockOffset, simulationTime: world.time,
+    camera: viewed.id, zoom: viewport.zoom, paused, speed, clockOffset, simulationTime: world.time,
     simulationClock: world.now().toISOString(), visibility: document.visibilityState,
     selected: selection.selected?.character.id ?? null, followed: selection.followed?.character.id ?? null,
     held: input.held instanceof Creature ? input.held.character.id : input.held?.uid ?? null,
@@ -279,6 +286,17 @@ function bootMonitor(
     diagnostics.phase('drag-and-highlights');
     input.validatePickup();
     selection.track(viewed, !!input.held, switchCamera);
+    const target = selection.followed ? followCameraTarget(world, selection.followed) : null;
+    let focus = null;
+    if (target?.room === viewed) {
+      const subject = target.subject;
+      if (subject instanceof Remains) focus = { x: subject.x, y: subject.y - (subject.flight?.lift ?? 0) };
+      else {
+        const head = renderer.headPosition(subject);
+        focus = { x: head.x, y: head.y + head.height / 2 };
+      }
+    }
+    viewport.update(viewed, selection.followed && !target ? undefined : focus, !!input.held || editorPanel.active);
     const navigationHint = input.updateDragCameraHover();
     const highlights = input.highlights();
     diagnostics.phase('renderer.draw');
@@ -318,6 +336,7 @@ function bootMonitor(
   });
 
   return () => {
+    input.cancelPan();
     input.cancelDrag();
     disposed = true;
     delete root.dataset.monitorActive;
@@ -326,6 +345,7 @@ function bootMonitor(
     listeners.dispose();
     achievements.dispose();
     cameras.dispose();
+    viewport.dispose();
     doors?.dispose();
     editorPanel.dispose();
     resizeObserver.disconnect();

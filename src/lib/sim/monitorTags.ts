@@ -26,7 +26,14 @@ const TAG_MIN_HEAD_Y = 8;
  * moving down instead when there is no room above.
  * Returns each tag's centre-bottom anchor in layer pixels, in input order.
  */
-export function layoutTags(tags: TagBox[], room: { width: number; height: number }, layer: { width: number; height: number }): Point[] {
+export function layoutTags(
+  tags: TagBox[], room: { width: number; height: number }, layer: { width: number; height: number },
+  viewport = { x: 0, y: 0, width: room.width, height: room.height },
+): Point[] {
+  const bounds = {
+    left: viewport.x / room.width * layer.width, top: viewport.y / room.height * layer.height,
+    width: viewport.width / room.width * layer.width, height: viewport.height / room.height * layer.height,
+  };
   const positions: Point[] = new Array(tags.length);
   const placed: { left: number; right: number; top: number; bottom: number }[] = [];
   const order = tags.map((_, index) => index).sort((a, b) => tags[b].depth - tags[a].depth);
@@ -35,9 +42,9 @@ export function layoutTags(tags: TagBox[], room: { width: number; height: number
     let x = (tag.head.x / room.width) * layer.width;
     let bottom = (Math.max(TAG_MIN_HEAD_Y, tag.head.y - 1) / room.height) * layer.height;
     if (tag.keepInView) {
-      const halfWidth = Math.min(tag.width, layer.width) / 2;
-      x = Math.max(halfWidth, Math.min(layer.width - halfWidth, x));
-      bottom = Math.max(Math.min(tag.height, layer.height), Math.min(layer.height, bottom));
+      const halfWidth = Math.min(tag.width, bounds.width) / 2;
+      x = Math.max(bounds.left + halfWidth, Math.min(bounds.left + bounds.width - halfWidth, x));
+      bottom = Math.max(bounds.top + Math.min(tag.height, bounds.height), Math.min(bounds.top + bounds.height, bottom));
     }
     const left = x - tag.width / 2;
     const right = x + tag.width / 2;
@@ -46,11 +53,11 @@ export function layoutTags(tags: TagBox[], room: { width: number; height: number
       const hit = placed.find((box) => left < box.right + TAG_GAP && right > box.left - TAG_GAP && bottom - tag.height < box.bottom && bottom > box.top);
       if (!hit) break;
       const above = hit.top - 1;
-      if (!tag.keepInView || (!movingDown && above >= tag.height)) bottom = above;
+      if (!tag.keepInView || (!movingDown && above >= bounds.top + tag.height)) bottom = above;
       else {
         movingDown = true;
         const below = hit.bottom + 1 + tag.height;
-        if (below > layer.height) break;
+        if (below > bounds.top + bounds.height) break;
         bottom = below;
       }
     }
@@ -76,6 +83,8 @@ export interface TagState {
   selected: CameraActor | null;
   /** Head position override for the actor being dragged. */
   heldHead?: { agent: CameraActor; head: Point };
+  /** Visible crop in room pixels when zoomed; off-screen tags must not receive keyboard focus. */
+  viewport?: { x: number; y: number; width: number; height: number };
 }
 
 interface TagEvents {
@@ -163,7 +172,13 @@ export class NameTags {
 
       const held = agent.held;
       const insideProp = !!renderer.tagProp(agent);
-      const shown = renderer.isTagVisible(agent, world) || (held && agent.room === state.viewed);
+      const anchor = renderer.headPosition(agent);
+      const head = held && state.heldHead?.agent === agent ? state.heldHead.head : anchor;
+      const crop = state.viewport;
+      const inCrop = !crop || (crop.width > 0 && crop.height > 0 &&
+        head.x >= crop.x && head.x <= crop.x + crop.width &&
+        head.y + anchor.height >= crop.y && head.y <= crop.y + crop.height);
+      const shown = inCrop && (renderer.isTagVisible(agent, world) || (held && agent.room === state.viewed));
       const highlighted = agent === state.hovered || agent === state.selected;
       tag.button.hidden = !shown;
       tag.button.classList.toggle('is-held', held);
@@ -171,17 +186,17 @@ export class NameTags {
       tag.button.classList.toggle('is-quiet', !state.showAll && !highlighted && !insideProp);
       tag.button.classList.toggle('is-active', highlighted);
       if (shown) {
-        const head = held && state.heldHead?.agent === agent ? state.heldHead.head : renderer.headPosition(agent);
         visible.push({ agent, button: tag.button, head, insideProp });
       }
     }
 
     const positions = layoutTags(
       visible.map(({ agent, button, head, insideProp }) => ({
-        head, width: button.offsetWidth, height: button.offsetHeight, depth: agent.y, keepInView: insideProp,
+        head, width: button.offsetWidth, height: button.offsetHeight, depth: agent.y, keepInView: insideProp || !!state.viewport,
       })),
       state.viewed,
       { width: this.layer.clientWidth, height: this.layer.clientHeight },
+      state.viewport,
     );
     visible.forEach(({ button }, index) => {
       button.style.left = `${positions[index].x}px`;

@@ -61,11 +61,24 @@ at build time: the room shape that leaves the least empty space on average acros
 room layouts (instances of one template count once), kept between 16:9 and 12:5. Its width
 follows the column, capped so the HUD, screen and controls fit in the viewport height.
 
-Each room is fitted inside the screen without cropping (`--room-aspect` on the stage, set by
-[`monitorCameras.ts`](../../src/lib/sim/monitorCameras.ts)), so zoom varies by camera. Any strip
+Each room starts fitted inside the screen without cropping. **Zoom in** and **Zoom out**
+step through 100%, 150%, 200%, 300%, and 400% of that fitted view; **Fit room** resets to 100%.
+Zoom is kept when switching cameras, while manual pan resets to the room's center.
+Drag empty space to pan, or focus the feed and use arrow keys. Panning stops following;
+dragging sprites and tags still picks up actors. Zoom controls are disabled during
+pickups and prop editing.
+
+While following and zoomed in, the camera centers on the actor's sprite (or their
+occupied prop). Swallowed actors and carried remains track their carrier; disposed
+remains track the pile, including its airborne position. Off-camera travel holds the
+last view until they return. Near room edges, following may reveal the backdrop so the
+subject stays centered rather than being pushed to the screen edge.
+[`monitorViewport.ts`](../../src/lib/sim/monitorViewport.ts) owns fit-relative geometry and
+zoom controls. It sizes and positions the whole stage, without scaling its DOM text,
+so tags remain readable and existing pointer, doorway, pickup and editor coordinates
+continue to use the canvas's on-screen box. Any strip
 left over glows with a blurred copy of the live feed
 ([`monitorBackdrop.ts`](../../src/lib/sim/monitorBackdrop.ts)) instead of showing flat black.
-Pointer input and name tags use the canvas's on-screen box, so they need no extra offsets.
 
 Move the pointer near a linked doorway to reveal a yellow arrow on the floor. Click it
 to view the connected room, using the same camera navigation (and stopping following)

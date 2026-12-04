@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { followCameraRoom } from '../src/lib/sim/monitorFollow.ts';
+import { followCameraRoom, followCameraTarget } from '../src/lib/sim/monitorFollow.ts';
 import { Remains } from '../src/lib/sim/remains.ts';
 import { Room } from '../src/lib/sim/room.ts';
 import { loadRoom } from '../src/lib/sim/roomLoader.ts';
 import { World } from '../src/lib/sim/world.ts';
-import { toSimCreature } from '../src/lib/sim/roster.ts';
+import { toSimCharacter, toSimCreature } from '../src/lib/sim/roster.ts';
 import { VORE_TYPES } from '../src/lib/sim/vore.ts';
 
 const staff = (id) => ({
@@ -21,6 +21,7 @@ test('following staff tracks room changes and waits for elevator arrival', async
   world.arrive = () => undefined;
   const agent = world.spawn(staff('followed'), from, from.randomFloorPoint());
   assert.equal(followCameraRoom(world, agent), from);
+  assert.equal(followCameraTarget(world, agent).subject, agent);
 
   agent.room = to;
   assert.equal(followCameraRoom(world, agent), to);
@@ -50,6 +51,7 @@ test('following a creature uses its current camera and waits while it is absent'
   const world = new World({ rooms: [home, hall], roster: [], creatureRoster: [creature] });
   const [actor] = world.creatures;
   assert.equal(followCameraRoom(world, actor), home);
+  assert.equal(followCameraTarget(world, actor).subject, actor);
   actor.room = hall;
   assert.equal(followCameraRoom(world, actor), hall);
   actor.escaped = true;
@@ -76,6 +78,7 @@ test('following held remains waits for elevator arrival and stays with the pile 
   });
   carrier.vore.remains.push(pile);
   assert.equal(followCameraRoom(world, prey), from);
+  assert.equal(followCameraTarget(world, prey).subject, carrier);
 
   world.elevatorDeparted(carrier, to);
   assert.equal(world.agents.includes(carrier), false, 'the carrier is only in the elevator roster');
@@ -87,4 +90,20 @@ test('following held remains waits for elevator arrival and stays with the pile 
   world.remove(carrier, 'door');
   assert.ok(to.remains.includes(pile));
   assert.equal(followCameraRoom(world, prey), to, 'the remains stay on camera after the carrier departs');
+  assert.equal(followCameraTarget(world, prey).subject, pile);
+});
+
+test('zoom follows swallowed passengers through their carrier rather than stale prey coordinates', async () => {
+  const room = new Room(await loadRoom('level-0-main-entrance'));
+  const world = new World({ rooms: [room], roster: [] });
+  world.arrive = () => undefined;
+  const profile = (id, role, height) => toSimCharacter({ id, data: {
+    title: id, position: 'Researcher', species: 'Human', height, accessLevel: 3,
+    employeeID: 1, positiveTraits: [], negativeTraits: [], vorePreference: [role],
+  } });
+  const predator = world.spawn(profile('predator', 'Predator', '6 m'), room, room.randomFloorPoint());
+  const prey = world.spawn(profile('prey', 'Prey', '1.7 m'), room, { x: predator.x, y: predator.y });
+  assert.equal(world.vore.swallow(predator, prey, 'oral'), true);
+  predator.x += 100;
+  assert.deepEqual(followCameraTarget(world, prey), { room, subject: predator });
 });
