@@ -6,7 +6,8 @@
   "props": [
   { "type": "light", "x": 179, "y": 21 },
   { "type": "big_bathtub", "x": -41, "y": 94 },
-  { "type": "big_fake_window", "x": 201, "y": -52 }
+  { "type": "big_fake_window", "x": 201, "y": -52 },
+  { "type": "table", "x": 130, "y": 134 }
 ],
   "items": [],
   "instances": [
