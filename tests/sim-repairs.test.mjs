@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { beforeEach } from 'node:test';
 import { planRepair, REPAIR_SECONDS } from '../src/lib/sim/repairs.ts';
+import { isTrespassing, reactToTrespassing } from '../src/lib/sim/trespass.ts';
 import { planNext } from '../src/lib/sim/planning.ts';
 import { Room } from '../src/lib/sim/room.ts';
 import { wait, trip } from '../src/lib/sim/tasks.ts';
@@ -288,6 +289,14 @@ test('a work order clears maintenance for critical damage on other floors until 
   assert.equal(trip.repairTarget.room, b);
   assert.equal(agent.workOrderClearance, 4);
   assert.ok(world.canAgentUsePassage(agent, a.doors[0]), 'the order opens the route');
+
+  const guard = world.spawn(staff('guard', 'Security guard', '4'), b, { x: 60, y: 110 });
+  guard.security = { post: b, relieved: false };
+  agent.room = b;
+  assert.equal(isTrespassing(agent), false, 'guards respect the work order');
+  reactToTrespassing(guard, world);
+  assert.equal(guard.task ?? guard.plan[0], undefined, 'no escort is started');
+  agent.room = a;
 
   b.props[0].repair();
   const away = world.spawn(staff('away', 'Maintenance', '1'), b, { x: 110, y: 110 });
