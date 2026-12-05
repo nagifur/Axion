@@ -436,4 +436,8 @@ turns them into a pile). Removing **Dead** restores full HP; removing a remains 
 restores the original actor, who stays dead unless **Dead** is removed too. The row
 also has a **Hurt −20 HP** button, for previewing the
 [vitals HUD](#selected-actor-vitals-hud) and [remains statuses](behavior.md#remains-statuses).
+**Hunger −20** and **Thirst −20** lower the selected agent or creature's corresponding
+pool, clamped at zero. Depletion applies **Starving** or **Dehydrated** immediately,
+including while paused; health damage waits for simulation updates.
+Creature metabolism remains disabled, so these buttons do not enable creature depletion damage.
 Achievements and the last camera watched are stored in the visitor's browser (`localStorage`).

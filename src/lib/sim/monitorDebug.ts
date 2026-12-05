@@ -5,6 +5,7 @@ import { trip } from './tasks.ts';
 import type { CameraActor, LogTone, World } from './world.ts';
 import type { Room } from './room.ts';
 import type { EventListeners } from './monitorDom.ts';
+import { NEEDS, type Need } from './needs.ts';
 
 /** What the debug buttons (shown with ?debug) can poke at. */
 export interface DebugControls {
@@ -34,6 +35,7 @@ const TIME_PRESETS: { label: string; hour?: number; minute?: number }[] = [
   { label: '02:00 Night', hour: 2, minute: 0 },
 ];
 const DEBUG_HURT_HP = 20;
+const DEBUG_LOWER_NEED = 20;
 
 /** Every effect that can land on an agent or creature, for the debug status picker; permanent ones are marked. */
 function debugStatusOptions() {
@@ -114,6 +116,13 @@ export function bindDebugPanel(panel: HTMLElement, controls: DebugControls, list
     actor.stats.hp.current -= DEBUG_HURT_HP;
     return `${name} lost ${DEBUG_HURT_HP} HP.`;
   });
+  const lowerNeed = (need: Need) => onSelected((actor, name) => {
+    const pool = actor.stats[need];
+    const before = pool.current;
+    pool.current = Math.max(0, before - DEBUG_LOWER_NEED);
+    if (pool.current === 0) actor.statuses.apply(NEEDS[need].status);
+    return `${name} lost ${before - pool.current} ${need} (${pool.current} / ${pool.max}).`;
+  });
 
   let timePreset = 0;
   const cycleTime = () => {
@@ -155,6 +164,8 @@ export function bindDebugPanel(panel: HTMLElement, controls: DebugControls, list
     'status-apply': () => changeStatus(true),
     'status-remove': () => changeStatus(false),
     hurt,
+    hunger: () => lowerNeed('hunger'),
+    thirst: () => lowerNeed('thirst'),
   };
   const onClick = (event: MouseEvent) => {
     const action = (event.target as HTMLElement).closest<HTMLElement>('[data-debug]')?.dataset.debug;
