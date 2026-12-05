@@ -213,7 +213,7 @@ test('only reachable damage in the current room is considered, preferring the ne
   const away = makeRoom('away', 1, [prop.toData()]);
   world.rooms.push(away);
   room.setProps([]);
-  assert.equal(planRepair(agent, world), undefined, 'does not scan remote rooms');
+  assert.equal(planRepair(agent, world), undefined, 'does not travel for remote non-critical damage');
 
   const divided = new Room({
     id: 'divided', name: 'divided', level: 1, camera: '', width: 220, height: 140,
@@ -224,4 +224,80 @@ test('only reachable damage in the current room is considered, preferring the ne
   assert.equal(planRepair(stranded, world), undefined, 'does not walk across disconnected floor');
   stranded.character.behavior.ghost = true;
   assert.ok(planRepair(stranded, world), 'ghosts keep their existing ability to cross obstacles');
+});
+
+test('maintenance travels to remote damage that cuts off provisions or routes, but not cosmetic damage', () => {
+  const a = makeRoom('a', 1, [], true);
+  const b = makeRoom('b', 1, [{ type: 'glass', asset: 'glass', x: 50, y: 35, w: 70, h: 40, flip: false, start: { broken: true } }], true);
+  const world = new World({ rooms: [a, b], roster: [] });
+  world.arrive = () => undefined;
+  const agent = world.spawn(staff('worker', 'Maintenance', '5'), a, { x: 30, y: 110 });
+  assert.equal(planRepair(agent, world), undefined, 'broken glass elsewhere is not worth a trip');
+  b.setProps([...b.props.map((prop) => prop.toData()),
+    { type: 'vending_machine', asset: 'vending_machine', x: 20, y: 30, w: 48, h: 48, flip: false, start: { broken: true } }]);
+  world.time += 10;
+  const [trip] = planRepair(agent, world);
+  assert.match(trip.activity, /Heading to repair the vending machine in the b/);
+  assert.equal(trip.repairTarget.prop.type, 'vending_machine');
+  const other = world.spawn(staff('other', 'Maintenance', '5'), a, { x: 60, y: 110 });
+  agent.setPlan(world, [trip]);
+  world.time += 10;
+  assert.equal(planRepair(other, world), undefined, 'a remote claim is shared');
+});
+
+test('remote repairs that reconnect someone to provisions come before nearer critical damage', () => {
+  const exit = (id, x) => ({
+    id, kind: 'door', side: 'north', bounds: { x, y: 0, w: 46, h: 69 },
+    threshold: { x: x + 23, y: 85 }, base: { x: x + 23, y: 69 },
+  });
+  const vending = (x, broken) => ({ type: 'vending_machine', asset: 'vending_machine', x, y: 30, w: 48, h: 48, flip: false,
+    start: { broken } });
+  const room = (id, exits, props, links) => new Room({
+    id, name: id, level: 1, camera: id, width: 220, height: 140,
+    nav: { floor: Array.from({ length: 140 }, () => [0, 220]), exits },
+    props, doors: Object.fromEntries(exits.map(({ id: door }) => [door, { clearance: 4 }])), links,
+  });
+  const hub = room('hub', [exit('toNear', 150), exit('toFar', 10)], [vending(80, false)],
+    { toNear: { room: 'near', door: 'north' }, toFar: { room: 'far', door: 'north' } });
+  const near = room('near', [exit('north', 150)], [vending(20, true)], { north: { room: 'hub', door: 'toNear' } });
+  const far = room('far', [exit('north', 150)], [vending(20, true)], { north: { room: 'hub', door: 'toFar' } });
+  const world = new World({ rooms: [hub, near, far], roster: [] });
+  world.arrive = () => undefined;
+  const agent = world.spawn(staff('worker', 'Maintenance', '5'), hub, { x: 110, y: 110 });
+
+  const [first] = planRepair(agent, world);
+  assert.equal(first.repairTarget.room, near, 'with nobody cut off, the first critical target in floor order wins');
+
+  // Without clearance for the far door, this staffer's only drink is the broken machine beside them.
+  world.spawn(staff('guard', 'Security', '1'), far, { x: 110, y: 110 });
+  const [trip] = planRepair(agent, world);
+  assert.equal(trip.repairTarget.room, far);
+  assert.match(trip.activity, /Heading to repair the vending machine in the far/);
+});
+
+test('a work order clears maintenance for critical damage on other floors until they are back on a cleared one', () => {
+  const a = makeRoom('a', 1, [], true);
+  const b = makeRoom('b', 4, [{ type: 'vending_machine', asset: 'vending_machine', x: 20, y: 30, w: 48, h: 48, flip: false,
+    start: { broken: true } }], true);
+  const world = new World({ rooms: [a, b], roster: [] });
+  world.arrive = () => undefined;
+  const agent = world.spawn(staff('worker', 'Maintenance', '1'), a, { x: 30, y: 110 });
+  assert.equal(world.canAgentUsePassage(agent, a.doors[0]), false, 'not normally cleared for the door or floor');
+
+  const [trip] = planRepair(agent, world);
+  assert.equal(trip.repairTarget.room, b);
+  assert.equal(agent.workOrderClearance, 4);
+  assert.ok(world.canAgentUsePassage(agent, a.doors[0]), 'the order opens the route');
+
+  b.props[0].repair();
+  const away = world.spawn(staff('away', 'Maintenance', '1'), b, { x: 110, y: 110 });
+  away.workOrderClearance = 4;
+  const [home] = planRepair(away, world);
+  assert.equal(home.activity, 'Returning from a repair');
+  assert.equal(home.repairTarget, undefined);
+
+  const back = world.spawn(staff('back', 'Maintenance', '1'), a, { x: 30, y: 110 });
+  back.workOrderClearance = 4;
+  assert.equal(planRepair(back, world), undefined);
+  assert.equal(back.workOrderClearance, undefined, 'the order lapses on a cleared floor');
 });

@@ -7,7 +7,7 @@ import { directionTo, type Door, type Point, type Room, type Spot } from './room
 import { ParticleSystem } from './particles.ts';
 import { RoomEffects } from './roomEffects.ts';
 import { WorldPopulation } from './worldPopulation.ts';
-import type { PassageDoor } from './door.ts';
+import type { PassageDoor, PassagePart } from './door.ts';
 import { Elevator } from './elevator.ts';
 import { PassageNetwork } from './passages.ts';
 import * as routing from './routing.ts';
@@ -142,13 +142,35 @@ export class World {
       startingItemTypes(character).some((type) => (accessCardLevel({ type }) ?? -1) >= state.clearance)));
   }
 
-  canAgentUsePassage(agent: Agent, door: Door): boolean {
+  canAgentUsePassage(agent: Agent, door: Door, clearance = -1): boolean {
     const state = this.passageDoorFor(door);
     const personal = this.personalPassageAccess(agent.character, door);
     if (personal !== undefined) return personal && !state?.blocked;
-    return !state || (!state.blocked &&
-      (state.clearance === 0 || state.stuckOpen || !!agent.impostor || agent.hasAccessCard(state.clearance) ||
-        (agent.security?.containmentClearance ?? -1) >= state.clearance));
+    return !state || (!state.blocked && this.authorizedFor(agent, state, clearance));
+  }
+
+  /** Desperate staff may pry a jammed door they would otherwise be cleared to use. */
+  canAgentForcePassage(agent: Agent, door: Door, clearance = -1): boolean {
+    const state = this.passageDoorFor(door);
+    if (!state?.jammed) return false;
+    return this.personalPassageAccess(agent.character, door) ?? this.authorizedFor(agent, state, clearance);
+  }
+
+  /**
+   * Whether the agent could use, or desperately pry, this passage once `part` is repaired.
+   * Fixing only the panel leaves a broken leaf impassable; fixing the leaf of a dead panel makes it pryable.
+   */
+  canAgentUseRepairedPassage(agent: Agent, door: Door, part: PassagePart, clearance = -1): boolean {
+    const state = this.passageDoorFor(door);
+    if (!state) return true;
+    if (part === 'panel' && state.broken && !state.forcedOpen) return false;
+    return this.personalPassageAccess(agent.character, door) ?? this.authorizedFor(agent, state, clearance);
+  }
+
+  /** `clearance`: extra clearance for a trip being considered, on top of the agent's cards and duties. */
+  private authorizedFor(agent: Agent, state: PassageDoor, clearance = -1): boolean {
+    return state.clearance === 0 || state.stuckOpen || !!agent.impostor || agent.hasAccessCard(state.clearance) ||
+      Math.max(agent.dutyClearance, clearance) >= state.clearance;
   }
 
   /** Locked doors need authorization; anyone may slip through a door that is at least half open. */

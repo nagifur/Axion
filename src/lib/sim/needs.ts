@@ -17,6 +17,8 @@ export interface NeedDefinition {
   /** Seconds to empty a full pool while idle, before individual variation. */
   drainSeconds: number;
   seekBelow: number;
+  /** Already out provisioning, staff also refill this need below this fraction before returning. */
+  topUpBelow: number;
   status: string;
   damageFractionPerSecond: number;
   speedMultiplier: number;
@@ -25,12 +27,12 @@ export interface NeedDefinition {
 
 export const NEEDS: Record<Need, NeedDefinition> = {
   hunger: {
-    drainSeconds: 1800, seekBelow: 0.3, status: 'starving',
+    drainSeconds: 1800, seekBelow: 0.3, topUpBelow: 0.6, status: 'starving',
     damageFractionPerSecond: 0.001, speedMultiplier: 0.75,
     exertion: { idle: 1, walking: 1.2, working: 1.4, running: 2 },
   },
   thirst: {
-    drainSeconds: 1200, seekBelow: 0.3, status: 'dehydrated',
+    drainSeconds: 1200, seekBelow: 0.3, topUpBelow: 0.6, status: 'dehydrated',
     damageFractionPerSecond: 0.002, speedMultiplier: 0.7,
     exertion: { idle: 1, walking: 1.3, working: 1.5, running: 2.5 },
   },
@@ -40,9 +42,12 @@ export const METABOLISM_VARIATION = { min: 0.85, max: 1.15 };
 
 const metabolism = new WeakMap<NeedsUser, Record<Need, number>>();
 
-export const lowNeeds = (actor: NeedsUser): Need[] => NEED_IDS
-  .filter((need) => actor.stats[need].current / actor.stats[need].max <= NEEDS[need].seekBelow)
+export const lowNeeds = (actor: NeedsUser, threshold: 'seekBelow' | 'topUpBelow' = 'seekBelow'): Need[] => NEED_IDS
+  .filter((need) => actor.stats[need].current / actor.stats[need].max <= NEEDS[need][threshold])
   .sort((a, b) => actor.stats[a].current / actor.stats[a].max - actor.stats[b].current / actor.stats[b].max);
+
+/** Depleted staff are desperate: they will pry jammed doors and, for hunger, hunt. */
+export const depleted = (actor: NeedsUser, need: Need): boolean => actor.stats[need].current <= 0;
 
 /** Shared metabolism; the world currently opts staff in, not contained creatures. */
 export function updateNeeds(actor: NeedsUser, dt: number, exertion: Exertion = 'idle') {

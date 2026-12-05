@@ -537,7 +537,12 @@ Damage logs a warning and shows an exclamation bubble. Runtime damage lasts unti
 `world.passageDoorFor(door).repair()` or `.repairPanel()` is called; repairs are
 independent and do not change room configuration.
 Maintenance staff can repair either component from their side without opening or
-crossing the damaged door, regardless of its required clearance.
+crossing the damaged door, regardless of its required clearance. Blocked passages
+are critical damage that maintenance travels to from elsewhere in the facility, under a
+work order that clears them for the door; those that cut someone off from food or drink
+come first.
+A door with a dead panel or no power is `jammed`: desperate staff with matching
+clearance can `pry()` it fully open, after which it stays stuck open.
 
 The artwork is in `src/sim_assets/props/`, but is reserved for passage assemblies,
 not ordinary props. For clearance `N`, use `door_levelN.png` for north/south walls,

@@ -1,6 +1,7 @@
 import type { Agent } from './agent.ts';
 import { canVisitLevel, type SimCharacter } from './roster.ts';
 import type { Door, Point, Room } from './room.ts';
+import type { PassageDoor, PassagePart } from './door.ts';
 import type { World } from './world.ts';
 import type { Creature } from './creature.ts';
 import { roomTypeDefinition } from './roomTypes.ts';
@@ -74,10 +75,20 @@ export function stepTowardWork(world: World, character: SimCharacter, room: Room
   return travelStep(world, character, room, agent, (next) => targets.has(next.room));
 }
 
+export interface RouteOptions {
+  sameLevelOnly?: boolean;
+  /** Also plan through jammed doors the agent is cleared for; the first such door must be pried open. */
+  forcing?: boolean;
+  /** Plan as if this damaged part were already repaired, e.g. to see whether a repair reconnects someone. */
+  repaired?: { state: PassageDoor; part: PassagePart };
+  /** Extra clearance for a trip being considered, e.g. a maintenance work order. */
+  clearance?: number;
+}
+
 /** Route to the right floor area, not just to any entrance of the destination room. */
-export function stepTowardRoom(world: World, agent: Agent, destination: Room, point?: Point, sameLevelOnly = false) {
+export function stepTowardRoom(world: World, agent: Agent, destination: Room, point?: Point, options: RouteOptions = {}) {
   return travelStep(world, agent.character, agent.room, agent,
-    (next) => next.room === destination && (!point || reachable(next, point, agent)), sameLevelOnly);
+    (next) => next.room === destination && (!point || reachable(next, point, agent)), options);
 }
 
 /** Creatures can leave through exterior doors but cannot enter cells. */
@@ -96,14 +107,18 @@ export function stepTowardCreatureRoom(world: World, creature: Creature, destina
 }
 
 function travelStep(world: World, character: SimCharacter, room: Room, agent: Agent | undefined,
-  goal: (location: Location) => boolean, sameLevelOnly = false): Door | Room | undefined {
+  goal: (location: Location) => boolean, { sameLevelOnly = false, forcing = false, repaired, clearance = -1 }: RouteOptions = {}): Door | Room | undefined {
+  const usable = (agent: Agent, door: Door) => world.canAgentUsePassage(agent, door, clearance) ||
+    (forcing && world.canAgentForcePassage(agent, door, clearance)) ||
+    (!!repaired && world.passageDoorFor(door) === repaired.state &&
+      world.canAgentUseRepairedPassage(agent, door, repaired.part, clearance));
   return firstStepToward<Door | Room>({ room, point: agent?.ghost ? undefined : agent }, (location) => {
     const current = location.room;
     const steps: { next: Location; step: Door | Room }[] = [];
     for (const door of current.linkedDoors) {
       const next = doorDestination(world, door, !!agent && !agent.ghost);
       if (next && reachable(location, door.inside, agent) &&
-        (agent ? world.canAgentUsePassage(agent, door) : world.canUsePassage(character, door))) {
+        (agent ? usable(agent, door) : world.canUsePassage(character, door))) {
         steps.push({ next, step: door });
       }
     }
@@ -114,7 +129,7 @@ function travelStep(world: World, character: SimCharacter, room: Room, agent: Ag
       }
     }
     return steps.filter(({ next }) => (!sameLevelOnly || next.room.level === room.level) &&
-      (canVisitLevel(character, next.room.level) || (agent?.security?.containmentClearance ?? -1) >= next.room.level));
+      (canVisitLevel(character, next.room.level) || Math.max(agent?.dutyClearance ?? -1, clearance) >= next.room.level));
   }, goal);
 }
 
@@ -153,8 +168,7 @@ export function canSlipOut(world: World, agent: Agent): boolean {
 
 /** Whether an agent may choose to be in `room`: impostors ignore clearance. */
 export function canAgentVisit(agent: Agent, room: Room): boolean {
-  return !!agent.impostor || canVisitLevel(agent.character, room.level) ||
-    (agent.security?.containmentClearance ?? -1) >= room.level;
+  return !!agent.impostor || canVisitLevel(agent.character, room.level) || agent.dutyClearance >= room.level;
 }
 
 /** Doors to neighbouring rooms on camera that an agent may choose to wander through. */

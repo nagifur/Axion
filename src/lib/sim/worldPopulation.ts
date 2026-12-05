@@ -1,3 +1,4 @@
+import { provisionLevel } from './needsPlanning.ts';
 import { generateNpc } from './npc.ts';
 import { chance, pick, range, weightedPick } from './random.ts';
 import type { Door, Room } from './room.ts';
@@ -74,8 +75,9 @@ export class WorldPopulation {
       if (guard.security && (guard.dead || guard.swallowed)) guard.security.relieved = true;
     }
     if (assigned) return assigned;
+    // Guards are cleared for their post and for the floor where they can eat and drink.
     const character = generateNpc(this.nextNpcBadge++, {
-      position: 'Security guard', accessLevel: String(post.level), schedule: securitySchedule(world.now()),
+      position: 'Security guard', accessLevel: String(Math.max(post.level, provisionLevel(world))), schedule: securitySchedule(world.now()),
     });
     const guard = initial ? world.spawn(character, post, postPoint(post)) : world.arriveByElevator(character, post);
     guard.security = { post, relieved: false };

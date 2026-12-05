@@ -255,6 +255,18 @@ export class PassageDoor {
     return (this.forcedOpen || this.panelBroken || !this.powered) && this.passable;
   }
 
+  /** The leaf is intact but its controls are dead, so it stays wherever it is pushed. */
+  get jammed(): boolean {
+    return !this.broken && !this.forcedOpen && (this.panelBroken || !this.powered);
+  }
+
+  /** Manually hauls a jammed door further open; it then stays stuck open until repaired or powered. */
+  pry(amount: number): boolean {
+    if (!this.jammed || this.open >= 1) return false;
+    this.open = Math.min(1, this.open + Math.max(0, amount));
+    return true;
+  }
+
   break(): boolean {
     return !this.broken && this.statuses.apply('broken');
   }

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { FacilityEventDirector } from '../src/lib/sim/facilityEvents.ts';
 import { Item } from '../src/lib/sim/item.ts';
+import { findNeedSource } from '../src/lib/sim/needsPlanning.ts';
 import { exitThroughDoor, leaveFacility, rideElevatorOut } from '../src/lib/sim/transport.ts';
 import { AGENT_ACTIVITIES, planNext } from '../src/lib/sim/planning.ts';
 import { Room } from '../src/lib/sim/room.ts';
@@ -474,4 +475,16 @@ test('walking through the gallery north door into the trophy room and back', asy
   agent.setPlan(world, [exitThroughDoor(south)]);
   for (let t = 0; t < 40 && agent.room !== gallery; t += 0.1) world.update(0.1);
   assert.equal(agent.room, gallery, 'and back through the same doors');
+});
+
+test('every elevator guard is cleared to reach food and drink from their post', async () => {
+  const world = new World({ roster: [], rooms: await facility(), now: noon });
+  world.populate();
+  const guards = world.agents.filter((agent) => agent.security);
+  assert.ok(guards.some((guard) => guard.room.level === 0), 'covers posts below the cafeteria');
+  for (const guard of guards) {
+    for (const need of ['hunger', 'thirst']) {
+      assert.ok(findNeedSource(guard, world, need), `${guard.security.post.id} guard can reach ${need} provisions`);
+    }
+  }
 });

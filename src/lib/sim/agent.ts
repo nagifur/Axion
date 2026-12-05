@@ -70,6 +70,8 @@ export class Agent {
   /** Swallowing and being swallowed; see vore.ts and voreSystem.ts. */
   readonly vore = new VoreState();
   security?: SecurityDuty;
+  /** Floor and door clearance for a maintenance trip to critical damage; kept until back on a cleared floor. */
+  workOrderClearance?: number;
   staffEscort?: StaffEscort;
   revealed = false;
   /** The room this agent is currently in. */
@@ -191,6 +193,11 @@ export class Agent {
   /** The current or next queued task can be dropped for something more pressing. */
   get interruptible() {
     return (this.task ?? this.plan[0])?.interruptible ?? true;
+  }
+
+  /** Extra clearance granted by current duties: recapturing a creature or a maintenance work order. */
+  get dutyClearance(): number {
+    return Math.max(this.security?.containmentClearance ?? -1, this.workOrderClearance ?? -1);
   }
 
   get disposingRemains() {

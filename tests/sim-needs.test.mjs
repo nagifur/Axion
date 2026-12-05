@@ -5,7 +5,7 @@ import { Creature } from '../src/lib/sim/creature.ts';
 import { Item, itemActions } from '../src/lib/sim/item.ts';
 import { useItem } from '../src/lib/sim/itemTasks.ts';
 import { NEEDS, replenishNeed, updateNeeds } from '../src/lib/sim/needs.ts';
-import { findNeedSource, planNeeds } from '../src/lib/sim/needsPlanning.ts';
+import { findNeedSource, planNeeds, starvationEmergency } from '../src/lib/sim/needsPlanning.ts';
 import { Prop } from '../src/lib/sim/prop.ts';
 import { toSimCharacter, toSimCreature, toSimImpostor } from '../src/lib/sim/roster.ts';
 import { Room } from '../src/lib/sim/room.ts';
@@ -261,4 +261,85 @@ test('a disguised starving actor uses its entity size and swallowing capability,
   assert.equal(world.vore.eligible(disguise, prey, 'starvation'), true);
   assert.equal(world.vore.swallow(disguise, prey, 'oral', 'starvation'), true);
   assert.equal(prey.swallowed, true);
+});
+
+test('once out provisioning, staff top up other moderately low needs before returning', (t) => {
+  const { world, agent } = setup(t, flat([dispenser('vending_machine'), dispenser('big_lunch_deposit', 200)]));
+  agent.stats.thirst.current = 10;
+  agent.stats.hunger.current = 50;
+  assert.match(planNeeds(agent, world).at(-1).activity, /vending machine/i, 'the urgent need goes first');
+  replenishNeed(agent, 'thirst', 100);
+  assert.match(planNeeds(agent, world).at(-1).activity, /lunch deposit/i, 'tops up hunger on the same trip');
+  replenishNeed(agent, 'hunger', 100);
+  assert.equal(planNeeds(agent, world), undefined);
+  agent.stats.hunger.current = 50;
+  assert.equal(planNeeds(agent, world), undefined, 'a new trip only starts below the seek threshold');
+});
+
+const doorRoom = (id, props = [], clearance = 1) => new Room({
+  id, name: id, camera: id, level: 1, width: 220, height: 140,
+  nav: {
+    floor: Array.from({ length: 140 }, () => [0, 220]),
+    exits: [{
+      id: 'north', kind: 'door', side: 'north', bounds: { x: 150, y: 0, w: 46, h: 69 },
+      threshold: { x: 173, y: 85 }, base: { x: 173, y: 69 },
+    }],
+  },
+  props, doors: { north: { clearance } }, links: { north: { room: id === 'hall' ? 'cafeteria' : 'hall', door: 'north' } },
+});
+
+function jammedSetup(t, clearance = 1) {
+  t.mock.method(Math, 'random', () => 0.5);
+  t.mock.method(Prop.prototype, 'breakOnUse', () => false);
+  const hall = doorRoom('hall', [], clearance);
+  const cafeteria = doorRoom('cafeteria', [dispenser()], clearance);
+  const world = new World({ rooms: [hall, cafeteria], roster: [], creatureRoster: [] });
+  world.arrive = () => undefined;
+  const agent = world.spawn(person('Staff'), hall, { x: 40, y: 110 });
+  const state = world.passageDoorFor(hall.doors[0]);
+  state.breakPanel();
+  return { world, hall, cafeteria, agent, state };
+}
+
+test('only depleted staff pry a jammed door they are cleared for, which then stays open until repaired', (t) => {
+  const { world, cafeteria, agent, state } = jammedSetup(t);
+  assert.equal(state.blocked, true);
+  agent.stats.hunger.current = 10;
+  assert.equal(planNeeds(agent, world), undefined, 'low but not depleted staff wait for repairs');
+  agent.stats.hunger.current = 0;
+  assert.equal(starvationEmergency(agent, world), false, 'a pryable route to food beats hunting');
+  assert.match(planNeeds(agent, world)[0].activity, /Prying open the north door/);
+  agent.setPlan(world, []);
+  for (let i = 0; i < 900 && agent.stats.hunger.current < 90; i++) world.update(0.1);
+  assert.equal(agent.room, cafeteria);
+  assert.ok(agent.stats.hunger.current > 90);
+  assert.equal(state.open, 1);
+  assert.equal(state.panelBroken, true, 'prying does not repair the panel');
+  assert.equal(state.stuckOpen, true);
+  state.repairPanel();
+  world.update(10);
+  assert.equal(state.open, 0, 'a repaired panel closes the door again');
+});
+
+test('prying never bypasses clearance or a broken door leaf', (t) => {
+  for (const [clearance, breakLeaf] of [[4, false], [1, true]]) {
+    const { world, agent, state } = jammedSetup(t, clearance);
+    if (breakLeaf) state.break();
+    agent.stats.hunger.current = 0;
+    assert.equal(findNeedSource(agent, world, 'hunger', { forcing: true }), undefined);
+    assert.equal(planNeeds(agent, world), undefined);
+    t.mock.restoreAll();
+  }
+});
+
+test('depleted staff with no route at all pry any jammed exit, but never a cell door', (t) => {
+  const { world, hall, agent, state } = jammedSetup(t);
+  world.rooms.splice(1, 1);
+  agent.stats.thirst.current = 0;
+  assert.match(planNeeds(agent, world)[0].activity, /Prying open the north door/);
+  hall.doors[0].cell = true;
+  assert.equal(planNeeds(agent, world), undefined);
+  hall.doors[0].cell = false;
+  state.pry(1);
+  assert.equal(planNeeds(agent, world), undefined, 'an already pried door needs no more prying');
 });

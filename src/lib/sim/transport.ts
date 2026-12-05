@@ -209,6 +209,37 @@ function giveUpOnDoor(agent: Agent, world: World, door: Door) {
 }
 
 /** Walks through a door into the neighbouring room on camera. */
+export const PRY_SECONDS = 6;
+
+/** Desperate staff walk up to a jammed door and haul it fully open; it then stays stuck open until repaired. */
+export function pryDoorOpen(door: Door): Task {
+  let path: Point[] | null = null;
+  let prying = false;
+  return {
+    activity: `Prying open the ${door.id} door`,
+    interruptible: false,
+    exertion: 'working',
+    start(agent) {
+      path = agent.room.route(agent, door.inside, agent.ghost);
+    },
+    update(agent, world, dt) {
+      const state = world.passageDoorFor(door);
+      if (!path || !state || !agent.room.doors.includes(door) || !world.canAgentForcePassage(agent, door)) return true;
+      if (!prying) {
+        if (!agent.moveAlongPath(path, dt)) return false;
+        prying = true;
+        agent.facing = 'back';
+        agent.face(door.outside);
+        world.log(`${agent.character.name} is prying open the jammed ${door.id} door in the ${agent.room.name}.`, 'warn');
+      }
+      state.pry(Math.max(0, dt) / PRY_SECONDS);
+      if (state.open < 1) return false;
+      world.log(`${agent.character.name} forced the ${door.id} door in the ${agent.room.name} open.`, 'warn');
+      return true;
+    },
+  };
+}
+
 export function headToNextRoom(world: World, door: Door, speedMul = 1): Task {
   return exitThroughDoor(door, speedMul, `Heading to the ${world.room(door.to!.room)?.name ?? 'next room'}`);
 }

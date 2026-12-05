@@ -81,6 +81,14 @@ export const ITEM_TYPES: Record<string, ItemType> = {
 export const itemActions = (item: Item | null | undefined): readonly ItemAction[] =>
   item ? (item.kind.actions ?? []).filter((action) => !action.activates || item.canActivate) : [];
 
+export const actionRestores = (action: ItemAction, need: Need): boolean =>
+  !!action.satisfiesNeeds?.includes(need) || (action.restoresNeeds?.[need]?.max ?? 0) > 0;
+
+/** Whether an item type (e.g. what a dispenser hands out) restores `need`, or any need when omitted. */
+export const itemTypeRestores = (type: string | undefined, need?: Need): boolean =>
+  !!type && !!ITEM_TYPES[type]?.actions?.some((action) =>
+    need ? actionRestores(action, need) : !!action.satisfiesNeeds?.length || !!action.restoresNeeds);
+
 export interface PlacedItem {
   type: string;
   asset: string;

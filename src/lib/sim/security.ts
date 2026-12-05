@@ -37,7 +37,7 @@ function pursue(agent: Agent, world: World, creature: Creature): Task | undefine
   if (agent.room === creature.room && agent.room.canReach(agent, creature)) {
     return approachCreature(creature, CAPTURE_REACH, activity, PURSUIT_SPEED);
   }
-  const step = stepTowardRoom(world, agent, creature.room, creature, true);
+  const step = stepTowardRoom(world, agent, creature.room, creature, { sameLevelOnly: true });
   return step && travel(step, activity, PURSUIT_SPEED);
 }
 

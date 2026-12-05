@@ -71,7 +71,18 @@ activities, but not conversations, naps, transport, or recovery from a fall/trip
 They walk to the equipment, then spend 12 simulation seconds repairing each component
 (`REPAIR_SECONDS` in [`repairs.ts`](../../src/lib/sim/repairs.ts)). Each component is
 reserved while approached or repaired, including across both camera views of a
-passage; cancellation or removal releases the claim. Repairs stop if the target is
+passage; cancellation or removal releases the claim. With nothing to fix locally,
+they also travel facility-wide (outside cells) to critical damage: passages
+that are currently blocked and broken dispensers of food or drink. Damage whose repair
+would give someone a way to a need they currently cannot restore at all (even by prying
+jammed doors) comes first; floor distance only breaks ties. They route to
+whichever side of a passage they can reach. A trip is a work order
+(`agent.workOrderClearance`): it clears them for the damaged room's floor and the damaged
+door's own clearance, and stays in effect until they are back on a floor their own
+access level allows, which they head to once nothing critical remains. Like a guard's
+recapture `containmentClearance`, it is part of `agent.dutyClearance`, which routing and
+door authorization honour. Only fruitless searches are throttled
+(`REPAIR_DISPATCH_SECONDS`, 5 s), so cosmetic damage elsewhere never triggers a trip. Repairs stop if the target is
 removed, already fixed, or no longer within reach. They preserve power settings
 and exported starting state. Impostors do not repair equipment.
 
@@ -354,9 +365,19 @@ do not count. Ordinary work and voluntary plans can be interrupted; survival pla
 are not repeatedly restarted. Transit, active escorts, danger responses and
 uninterruptible actions retain their existing safety semantics. Low needs wake nappers.
 Lunch fully restores both pools; cans restore a random 45–65% of hydration capacity.
-Ordinary hunting does not compete with low-need plans.
+Ordinary hunting does not compete with low-need plans. Once out provisioning, staff
+also refill any other need at or below `topUpBelow` (60%) before returning, so a guard
+who went for a drink eats too instead of making a second trip.
 
-With zero hunger and no reachable food (including personal inventory), staff may
+A depleted need makes staff desperate: their routes may then pass through *jammed*
+passages (an intact door whose panel is broken or unpowered) that their own cards would
+open. They walk up and pry the door fully open over `PRY_SECONDS` (6 s); it stays stuck
+open for everyone until repaired or re-powered. Broken door leaves and clearance are never
+bypassed. With no route at all, depleted staff pry any reachable jammed non-cell door in
+their room, which can open new routes or a way out of the facility.
+
+With zero hunger and no reachable food (including personal inventory and routes
+through jammed doors), staff may
 desperately stalk the nearest reachable eligible actor. This explicit `'starvation'`
 hunt reason bypasses ordinary role/privacy restrictions, not size, capacity, enabled
 swallowing types, cooldown, post-spit safety, exposure or reachability.
