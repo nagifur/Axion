@@ -1,0 +1,15 @@
+{
+  "name": "Dorms Cafeteria",
+  "roomType": "recreation",
+  "level": 1,
+  "doors": {
+    "north": { "clearance": 1 }
+  },
+  "exits": {
+    "north": "level-1-east-corridor"
+  },
+  "props": [],
+  "items": []
+
+ 
+}
