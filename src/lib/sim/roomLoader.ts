@@ -1,6 +1,6 @@
 // Build-time only: reads room folders from src/sim_assets/rooms/<id>/ and checks them.
 // A room folder holds room.png (the art), nav_map.png (where feet can go) and room.json
-// (name, props, and which room each door leads to). Optional fg_*.png layers cover occupants.
+// (name, props, and which room each door leads to). Optional fg_*.png layers can cover occupants.
 
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -34,6 +34,7 @@ interface RoomJson {
   containmentCell?: unknown;
   restroom?: unknown;
   instances?: unknown;
+  foregroundDepths?: unknown;
 }
 
 type UnlabelledRoom = Omit<LoadedRoom, 'data'> & {
@@ -253,6 +254,21 @@ async function readRoom(id: string, assetsDir: string): Promise<UnlabelledRoom> 
       );
     }
   }
+  const foregroundDepths: Record<string, number> = {};
+  if (json.foregroundDepths !== undefined) {
+    if (!json.foregroundDepths || typeof json.foregroundDepths !== 'object' || Array.isArray(json.foregroundDepths)) {
+      throw new NavMapError(`${label}/room.json: "foregroundDepths" must be an object mapping fg_*.png filenames to floor Y coordinates.`);
+    }
+    for (const [file, depth] of Object.entries(json.foregroundDepths)) {
+      if (!foregrounds.includes(file)) {
+        throw new NavMapError(`${label}/room.json: "foregroundDepths" mentions "${file}", but no matching fg_*.png layer exists.`);
+      }
+      if (typeof depth !== 'number' || !Number.isFinite(depth) || depth < 0 || depth > room.height) {
+        throw new NavMapError(`${label}/room.json: "foregroundDepths" for "${file}" must be a finite floor Y between 0 and ${room.height}.`);
+      }
+      foregroundDepths[file] = depth;
+    }
+  }
   const { data, info } = await sharp(path.join(folder, 'nav_map.png')).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   if (info.width !== room.width || info.height !== room.height) {
     throw new NavMapError(
@@ -341,6 +357,7 @@ async function readRoom(id: string, assetsDir: string): Promise<UnlabelledRoom> 
       id, name: json.name, level: json.level, camera, width: room.width, height: room.height,
       nav, props, items, links: {}, doors: readDoors(json.doors, id, nav), elevator: readElevator(json.elevators, id, nav),
       ...(foregrounds.length ? { foregrounds } : {}),
+      ...(Object.keys(foregroundDepths).length ? { foregroundDepths } : {}),
       ...(typeof json.cameraGroup === 'string' ? { cameraGroup: json.cameraGroup } : {}),
       ...(json.containmentCell ? { containmentCell: true } : {}),
       ...(json.restroom ? { restroom: true } : {}),

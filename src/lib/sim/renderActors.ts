@@ -149,10 +149,11 @@ export abstract class ActorRenderer {
   }
 
   /** Tests painted sprite pixels against a room-sized foreground, not its transparent padding. */
-  protected overlapsForeground(actor: CameraActor, world: World, mask: AlphaMask): boolean {
+  protected overlapsForeground(actor: CameraActor, world: World, mask: AlphaMask, depth?: number): boolean {
     if (!this.isVisible(actor, world)) return false;
     const agent = this.carrier(actor);
     if (!world.actorsIn(this.room).includes(agent)) return false;
+    if (depth !== undefined && agent.layer === 'room' && actorDepth(agent) >= depth) return false;
     const { sheet, frame, flip, x, y } = this.placement(agent);
     for (let py = Math.max(0, y); py < Math.min(mask.h, y + frame.h); py++) {
       for (let px = Math.max(0, x); px < Math.min(mask.w, x + frame.w); px++) {

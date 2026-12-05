@@ -2,6 +2,9 @@
   "name": "Dorms Cafeteria",
   "roomType": "recreation",
   "level": 1,
+  "foregroundDepths": {
+    "fg_counter.png": 243
+  },
   "doors": {
     "north": { "clearance": 1 }
   },

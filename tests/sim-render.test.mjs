@@ -120,6 +120,33 @@ test('foreground layers reveal only painted pixels on hover or over selected and
   renderer.setRoom(room);
   assert.deepEqual(draw({ followed: agent }), [0.2, 1], 'returning to a template instance restores its layers');
   assert.deepEqual(reads, [left, right], 'alpha masks are read once and cached across frames and cameras');
+
+  room.foregroundDepths = { 'fg_ceiling.png': 120 };
+  agent.x = 100;
+  agent.facing = 'right';
+  sheet.alpha.fill(255);
+  agent.y = 119;
+  assert.deepEqual(draw({ selected: agent }), [0.2, 1], 'an actor behind a depth-sorted layer still reveals it');
+  assert.deepEqual(canvas.draws.map(({ image }) => image), [backdrop, sheet.normal, left, right]);
+  for (const y of [120, 121]) {
+    agent.y = y;
+    assert.deepEqual(draw({ followed: agent }), [1, 1], 'an actor at or beyond the floor line does not reveal the layer');
+    assert.deepEqual(canvas.draws.map(({ image }) => image), [backdrop, left, sheet.normal, right],
+      'the actor draws in front of the counter, but behind the unconfigured ceiling');
+  }
+  assert.deepEqual(draw({ pointer: { x: 85, y: 80 } }), [0.2, 1], 'hover reveal remains available in front');
+  agent.y = 119;
+  agent.setPlan({}, [{ activity: 'Resting', interruptible: true, sitting: true, update() { return false; } }]);
+  agent.spot = { propDepth: 130 };
+  agent.update({}, 0);
+  assert.deepEqual(draw({ selected: agent }), [1, 1], 'reveal uses the same seat-adjusted depth as actor rendering');
+  assert.deepEqual(canvas.draws.map(({ image }) => image), [backdrop, left, sheet.normal, right]);
+  agent.setPlan({}, []);
+  agent.spot = null;
+  room.foregroundDepths['fg_wall.png'] = 110;
+  draw();
+  assert.deepEqual(canvas.draws.map(({ image }) => image), [backdrop, right, sheet.normal, left],
+    'configured foregrounds sort by floor depth rather than filename');
 });
 
 test('a room instance draws its shared template image', (t) => {

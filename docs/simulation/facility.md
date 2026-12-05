@@ -576,7 +576,7 @@ The editor and interactions use the visible artwork's tighter bounds without
 changing those coordinates. Everything painted in
 `room.png` is drawn behind characters. Use a prop for depth-sorted objects
 (a railing or pillar that people can walk in front of and behind), or a foreground
-layer for artwork that always covers occupants.
+layer for artwork that covers occupants (optionally with its own floor depth).
 
 ### Foreground Walls and Ceilings
 
@@ -596,6 +596,30 @@ the selected or followed actor's painted sprite pixels. Selection and following
 still work through the layer, including via name tags. It returns to its normal
 opacity when neither trigger applies. Export sections as separate PNGs if they
 should reveal independently. Room instances share their template's layers.
+
+For a counter or railing that characters can walk both behind and in front of,
+opt its layer into scene depth sorting in `room.json`:
+
+```json
+{
+  "foregroundDepths": {
+    "fg_counter.png": 243
+  }
+}
+```
+
+The value is the layer's floor-contact Y in room pixels, between 0 and the room
+height (inclusive), not the top of the artwork. Actors at that floor depth or
+nearer the camera draw in front; props, loose items, remains and particles share
+the same sorting pass. Seated actors retain their seat's existing draw depth.
+Selection/following only reveals a depth-sorted layer when the actor is behind it;
+hover still reveals its painted pixels. Unlisted layers, including existing
+ceilings, keep drawing above the scene. Configuration names must match discovered
+`fg_*.png` files and are shared by template instances.
+
+Each layer has one horizontal depth line. Split artwork into separate layers (or
+use a prop with a sloped `depthLine`) for shapes needing different floor depths.
+This only changes drawing: keep blocked counter footprints in `nav_map.png`.
 
 Images in [`src/sim_assets/props/`](../../src/sim_assets/props/) can be placed by file
 name (`plant.png` → `"type": "plant"`) as plain decoration, except for the reserved

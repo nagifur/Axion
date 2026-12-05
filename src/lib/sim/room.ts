@@ -40,8 +40,10 @@ export interface RoomData {
   camera: string;
   width: number;
   height: number;
-  /** Room-sized foreground PNG filenames, drawn above the occupants. */
+  /** Room-sized foreground PNG filenames; unconfigured layers draw above occupants. */
   foregrounds?: string[];
+  /** Optional floor Y per foreground filename, for layers that share scene depth sorting. */
+  foregroundDepths?: Record<string, number>;
   nav: NavMapData;
   props: PlacedProp[];
   items?: PlacedItem[];
@@ -136,6 +138,7 @@ export class Room {
   readonly width: number;
   readonly height: number;
   readonly foregrounds: readonly string[];
+  readonly foregroundDepths: Readonly<Record<string, number>>;
   props: Prop[] = [];
   items: Item[] = [];
   /** Items placed by room data, kept separate from runtime drops and inventory changes. */
@@ -167,6 +170,7 @@ export class Room {
     this.width = data.width;
     this.height = data.height;
     this.foregrounds = data.foregrounds ?? [];
+    this.foregroundDepths = data.foregroundDepths ?? {};
     this.floor = data.nav.floor;
     this.floorAreas = data.nav.floorAreas;
     this.setProps(data.props);

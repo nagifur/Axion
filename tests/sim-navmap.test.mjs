@@ -37,10 +37,30 @@ test('room foregrounds are discovered automatically and must match the room canv
   const data = await loadRoom('test', assets);
   assert.deepEqual(data.foregrounds, ['fg_ceiling.png', 'fg_wall.png']);
   assert.deepEqual(new Room(data).foregrounds, data.foregrounds);
+  const configure = (foregroundDepths) => writeFile(path.join(folder, 'room.json'),
+    JSON.stringify({ name: 'Test', level: 1, props: [], foregroundDepths }));
+  await configure({ 'fg_wall.png': 0, 'fg_ceiling.png': 16 });
+  const configured = await loadRoom('test', assets);
+  assert.deepEqual(configured.foregroundDepths, { 'fg_wall.png': 0, 'fg_ceiling.png': 16 });
+  assert.deepEqual(new Room(configured).foregroundDepths, configured.foregroundDepths);
+  for (const invalid of [null, [], 10, 'fg_wall.png']) {
+    await configure(invalid);
+    await assert.rejects(loadRoom('test', assets), /"foregroundDepths" must be an object/);
+  }
+  await configure({ 'fg_missing.png': 8 });
+  await assert.rejects(loadRoom('test', assets), /fg_missing\.png.*no matching fg_\*\.png/);
+  for (const invalid of [null, true, '8', {}, -1, 17]) {
+    await configure({ 'fg_wall.png': invalid });
+    await assert.rejects(loadRoom('test', assets), /fg_wall\.png.*finite floor Y between 0 and 16/);
+  }
+  await configure(undefined);
   await png('fg_wall.png', 31, 16, '#ffffff');
   await assert.rejects(loadRoom('test', assets), /fg_wall\.png is 31×16 but room\.png is 32×16/);
   const dorms = await loadRoom('level-1-dorms');
   assert.ok(dorms.foregrounds.includes('fg_ceiling.png'), 'the supplied ceiling is registered');
+  assert.equal(dorms.foregroundDepths, undefined, 'existing ceilings remain overlays');
+  const cafeteria = await loadRoom('level-1-cafeteria');
+  assert.equal(new Room(cafeteria).foregroundDepths['fg_counter.png'], 243);
 });
 
 // Builds RGBA pixels from rows of characters: g = floor, d = door, e = elevator, . = transparent.

@@ -256,21 +256,19 @@ export class Renderer extends ActorRenderer {
     ctx.restore();
   }
 
-  private drawForegrounds(world: World, reveal: ForegroundReveal) {
-    for (const file of this.room.foregrounds ?? []) {
-      const asset = `foreground:${this.room.templateId ?? this.room.id}:${file}`;
-      const image = requireAsset(this.assets, asset);
-      const mask = this.foregroundMasks.get(asset, image, { x: 0, y: 0, w: image.width, h: image.height });
-      const px = reveal.pointer ? Math.floor(reveal.pointer.x) : -1;
-      const py = reveal.pointer ? Math.floor(reveal.pointer.y) : -1;
-      const hovered = px >= 0 && py >= 0 && px < mask.w && py < mask.h && mask.alpha[py * mask.w + px] > 0;
-      const covered = [reveal.selected, reveal.followed].some((actor) =>
-        actor && this.overlapsForeground(actor, world, mask));
-      this.ctx.save();
-      if (hovered || covered) this.ctx.globalAlpha *= FOREGROUND_REVEAL_ALPHA;
-      this.ctx.drawImage(image, 0, 0);
-      this.ctx.restore();
-    }
+  private drawForeground(file: string, world: World, reveal: ForegroundReveal, depth?: number) {
+    const asset = `foreground:${this.room.templateId ?? this.room.id}:${file}`;
+    const image = requireAsset(this.assets, asset);
+    const mask = this.foregroundMasks.get(asset, image, { x: 0, y: 0, w: image.width, h: image.height });
+    const px = reveal.pointer ? Math.floor(reveal.pointer.x) : -1;
+    const py = reveal.pointer ? Math.floor(reveal.pointer.y) : -1;
+    const hovered = px >= 0 && py >= 0 && px < mask.w && py < mask.h && mask.alpha[py * mask.w + px] > 0;
+    const covered = [reveal.selected, reveal.followed].some((actor) =>
+      actor && this.overlapsForeground(actor, world, mask, depth));
+    this.ctx.save();
+    if (hovered || covered) this.ctx.globalAlpha *= FOREGROUND_REVEAL_ALPHA;
+    this.ctx.drawImage(image, 0, 0);
+    this.ctx.restore();
   }
 
   draw(world: World, highlights: ReadonlyMap<CameraActor | Remains, string>, reveal: ForegroundReveal = {}) {
@@ -286,8 +284,14 @@ export class Renderer extends ActorRenderer {
     ctx.drawImage(requireAsset(assets, `room:${room.templateId ?? room.id}`), 0, 0);
     this.drawPassageDoors(world);
 
-    // Props and people share one depth-sorted pass, ordered by where they touch the floor.
+    // Scene objects share one depth-sorted pass, ordered by where they touch the floor.
     const drawables: { depth: number; draw: () => void }[] = [];
+    for (const file of room.foregrounds ?? []) {
+      const floorY = room.foregroundDepths?.[file];
+      if (floorY === undefined) continue;
+      const depth = floorY - 0.5;
+      drawables.push({ depth, draw: () => this.drawForeground(file, world, reveal, depth) });
+    }
     for (const prop of room.props) {
       if (!propTypeOf(prop.type).depthLine) {
         drawables.push({ depth: propDepth(prop) - 0.5, draw: () => this.drawProp(prop, world.time) });
@@ -328,7 +332,9 @@ export class Renderer extends ActorRenderer {
     }
     drawables.sort((a, b) => a.depth - b.depth).forEach((item) => item.draw());
     this.drawPassageDoors(world, true);
-    this.drawForegrounds(world, reveal);
+    for (const file of room.foregrounds ?? []) {
+      if (room.foregroundDepths?.[file] === undefined) this.drawForeground(file, world, reveal);
+    }
 
     // Emergency lighting looks as dim as darkness, tinted red, without changing gameplay darkness.
     const emergency = room.power === 'backup' && room.props.some((prop) => prop.emergency);
