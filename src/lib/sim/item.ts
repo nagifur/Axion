@@ -31,6 +31,8 @@ export interface ItemAction {
   consumes?: boolean;
   /** Activates this item's light once; unavailable while lit or after burnout. */
   activates?: boolean;
+  /** Needs reset to zero (fully satisfied) when the action finishes. */
+  satisfiesNeeds?: readonly ('hunger' | 'thirst')[];
   /** Log line ending, after the agent's name, e.g. "finished a can". */
   done?: string;
 }
@@ -54,6 +56,12 @@ export interface ItemType {
 export const ITEM_TYPES: Record<string, ItemType> = {
   can: {
     actions: [{ id: 'drink', activity: 'Drinking a can', seconds: 4, weight: 2, consumes: true, done: 'finished a can' }],
+  },
+  lunch: {
+    actions: [{
+      id: 'eat', activity: 'Eating lunch', seconds: 8, weight: 2, consumes: true,
+      satisfiesNeeds: ['hunger', 'thirst'], done: 'finished lunch',
+    }],
   },
   glowstick: {
     actions: [{

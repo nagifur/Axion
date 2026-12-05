@@ -13,9 +13,9 @@
   },
  "props": [
   { "type": "light", "x": 413, "y": 23 },
-  { "type": "big_lunch_deposit", "x": 867, "y": 120 },
-  { "type": "big_lunch_deposit", "x": 1017, "y": 120 },
-  { "type": "big_lunch_deposit", "x": 1145, "y": 120 },
+  { "type": "big_lunch_deposit", "x": 837, "y": 95 },
+  { "type": "big_lunch_deposit", "x": 987, "y": 95 },
+  { "type": "big_lunch_deposit", "x": 1115, "y": 94 },
   { "type": "light", "x": 637, "y": 22 },
   { "type": "big_lunch_table", "x": 236, "y": 261 },
   { "type": "big_lunch_table", "x": 497, "y": 261 },

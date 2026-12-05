@@ -9,6 +9,9 @@ import { Room } from '../src/lib/sim/room.ts';
 import { loadRoom } from '../src/lib/sim/roomLoader.ts';
 import { World } from '../src/lib/sim/world.ts';
 import { Prop } from '../src/lib/sim/prop.ts';
+import { propImage } from '../src/lib/sim/roomAssets.ts';
+import { propFrame } from '../src/lib/sim/propSprites.ts';
+import { propSheetFeatures } from '../src/lib/sim/propTypes.ts';
 
 beforeEach((t) => t.mock.method(Prop.prototype, 'breakOnUse', () => false));
 
@@ -33,6 +36,77 @@ const drink = ITEM_TYPES.can.actions.find((action) => action.id === 'drink');
 const run = (world, agent, seconds) => {
   for (let t = 0; t < seconds; t += 0.1) agent.update(world, 0.1);
 };
+
+async function lunchSetup() {
+  const type = 'big_lunch_deposit';
+  const image = await propImage(`src/sim_assets/props/${type}.png`);
+  const frame = propFrame(type, image);
+  const room = new Room({
+    id: 'lunch', name: 'Cafeteria', level: 1, camera: 'lunch', width: 320, height: 240,
+    nav: { floor: Array.from({ length: 240 }, () => [0, 320]), exits: [] },
+    props: [{
+      type, asset: type, x: 40, y: 20, w: frame.w, h: frame.h, flip: false,
+      ...propSheetFeatures(type, image),
+    }],
+    links: {},
+  });
+  const world = new World({ roster: [], rooms: [room], now: () => new Date(2026, 0, 1, 18) });
+  const deposit = room.props[0];
+  const stand = deposit.standPoint(room);
+  return { world, room, deposit, stand };
+}
+
+test('dragging to the lunch deposit obtains a correctly sized carryable lunch', async () => {
+  const { world, room, deposit, stand } = await lunchSetup();
+  assert.equal(deposit.breakable, true, 'the supplied broken row enables breakage');
+  assert.equal(deposit.switchable, false, 'the supplied sheet has no off artwork');
+  assert.equal(deposit.dispensing, 'lunch');
+  assert.ok(room.isWalkable(stand));
+  const agent = world.spawn(character('a'), room, { x: 280, y: 220 });
+  const target = dropTarget(world, agent, {
+    x: deposit.bounds.x + deposit.bounds.w / 2, y: deposit.bounds.y + deposit.bounds.h / 2,
+  }, null, deposit);
+  assert.equal(target.kind, 'prop');
+  assert.match(target.label, /Get a lunch/);
+  assert.deepEqual(target.point, stand);
+  assert.equal(placeAgent(world, agent, target), true);
+  for (let t = 0; t < 4 && !agent.item; t += 0.1) agent.update(world, 0.1);
+  assert.equal(agent.item?.type, 'lunch');
+  assert.equal(agent.item.asset, 'item:lunch');
+  assert.deepEqual([agent.item.w, agent.item.h], [28, 10]);
+  assert.deepEqual(room.items, []);
+  const meal = agent.item;
+  agent.storeItem();
+  agent.retrieveItem(meal);
+  agent.dropItem();
+  assert.deepEqual(room.items, [meal], 'lunch uses normal storage and drop ownership');
+
+  agent.setPlan(world, [getFromDispenser(deposit), wait(10, 'Waiting')]);
+  agent.update(world, 0);
+  deposit.broken = true;
+  run(world, agent, 3);
+  assert.equal(agent.item, null, 'breaking during dispensing grants no lunch');
+  assert.equal(deposit.dispensing, null);
+});
+
+test('the planner offers lunch deposits and eating through the shared dispenser and item activities', async (t) => {
+  const { world, room, deposit } = await lunchSetup();
+  const agent = world.spawn(character('a'), room, { x: 280, y: 220 });
+  const random = t.mock.method(Math, 'random', () => 0);
+  const plans = () => Array.from({ length: 400 }, (_, i) => {
+    random.mock.mockImplementation(() => (i + 0.5) / 400);
+    return planNext(agent, world);
+  });
+  const offersDeposit = (plan) => plan[1]?.activity === 'Using the big lunch deposit';
+  assert.ok(plans().some(offersDeposit));
+  deposit.broken = true;
+  assert.equal(plans().some(offersDeposit), false);
+  deposit.broken = false;
+  agent.receiveItem(Item.create('lunch'));
+  const holdingPlans = plans();
+  assert.equal(holdingPlans.some(offersDeposit), false, 'full hands exclude dispensers');
+  assert.ok(holdingPlans.some((plan) => plan[0]?.activity === 'Eating lunch'));
+});
 
 test('the lobby vending machine dispenses cans only while it is on and working', async () => {
   const { room, machine, stand } = await setup();

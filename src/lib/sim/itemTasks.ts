@@ -31,6 +31,7 @@ export function useItem(action: ItemAction): Task {
         item.activate();
         agent.updateDarkness();
       }
+      for (const need of action.satisfiesNeeds ?? []) agent.stats[need].current = 0;
       if (action.consumes) agent.consumeItem();
       if (action.done) world.log(`${agent.character.name} ${action.done} in the ${agent.room.name}.`, 'muted');
       return true;

@@ -138,6 +138,61 @@ test('item actions refuse to start without the item and stop if it is dropped', 
   assert.deepEqual(world.lines, []);
 });
 
+test('finishing lunch fully satisfies both needs without changing other stats or capacities', async () => {
+  const room = new Room(await loadRoom('level-1-offices'));
+  const agent = new Agent({
+    ...character, name: 'Tester', stats: { hp: 200, stamina: 150, magic: 40, hunger: 250, thirst: 60 },
+  }, room, { x: 200, y: 140 });
+  agent.stats.hp.current = 80;
+  agent.stats.magic.current = 10;
+  agent.stats.hunger.current = 250;
+  agent.stats.thirst.current = 30;
+  const before = structuredClone(agent.stats);
+  const item = Item.create('lunch');
+  agent.receiveItem(item);
+  assert.deepEqual(agent.stats, before, 'obtaining lunch grants no benefit');
+  const action = itemActions(item).find((action) => action.consumes);
+  const world = logWorld();
+  agent.setPlan(world, [useItem(action), wait(10, 'Waiting')]);
+  agent.update(world, action.seconds - 0.5);
+  assert.deepEqual(agent.stats, before, 'needs change only when the meal finishes');
+  assert.equal(agent.item, item);
+  agent.update(world, 0.5);
+  assert.deepEqual(agent.stats, {
+    ...before, hunger: { current: 0, max: 250 }, thirst: { current: 0, max: 60 },
+  });
+  assert.equal(agent.item, null);
+  assert.deepEqual(room.items, [], 'consumed lunch is not dropped');
+  assert.deepEqual(world.lines, [`Tester finished lunch in the ${room.name}.`]);
+});
+
+test('an interrupted lunch grants no benefit and does not consume a replacement item', async () => {
+  const room = new Room(await loadRoom('level-1-offices'));
+  const agent = new Agent(character, room, { x: 200, y: 140 });
+  const world = logWorld();
+  agent.stats.hunger.current = 90;
+  agent.stats.thirst.current = 70;
+  const before = structuredClone(agent.stats);
+  for (const cancelPlan of [false, true]) {
+    const item = Item.create('lunch');
+    agent.receiveItem(item);
+    const action = itemActions(item)[0];
+    agent.setPlan(world, [useItem(action), wait(10, 'Waiting')]);
+    agent.update(world, 1);
+    if (cancelPlan) agent.setPlan(world, [wait(10, 'Waiting')]);
+    else {
+      agent.dropItem();
+      agent.receiveItem(Item.create('lunch'));
+    }
+    const remaining = agent.item;
+    agent.update(world, action.seconds);
+    assert.deepEqual(agent.stats, before);
+    assert.equal(agent.item, remaining);
+    agent.consumeItem();
+  }
+  assert.deepEqual(world.lines, [], 'neither interrupted meal completes');
+});
+
 test('the planner only offers item actions while carrying a matching item', async (t) => {
   const room = new Room(await loadRoom('level-1-offices'));
   const world = new World({ rooms: [room], roster: [], now: () => new Date(2026, 0, 1, 18) });

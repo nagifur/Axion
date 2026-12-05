@@ -105,6 +105,11 @@ export const PROP_TYPES: Record<string, PropType> = {
     impactArea: { x: 14, y: 5, w: 68, h: 90 },
     breakParticles: { set: 'glass' },
   },
+  big_lunch_deposit: {
+    asset: 'big_lunch_deposit',
+    dispenses: 'lunch',
+    interactionSide: 'bottom',
+  },
   stall: {
     asset: 'stall',
     interactionSide: 'bottom',

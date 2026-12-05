@@ -272,6 +272,22 @@ slot and the item is destroyed rather than dropped. `done` adds a log line
 ("Ana finished a can in the Offices."). If the item leaves the agent's hand before
 the action finishes, the action stops without using it up.
 
+### Lunch
+
+The `big_lunch_deposit` prop dispenses a carryable `lunch` item through the same
+planner and drag interactions as other dispensers. It uses the supplied 192px-cell
+sheet; its broken row disables dispensing.
+
+Lunch adds an eight-second **Eating lunch** action. Completing it consumes the item
+and fully satisfies food and drink needs, setting live `hunger.current` and
+`thirst.current` to zero regardless of profile capacities. Receiving, storing or
+dropping lunch does not change stats, and an unfinished meal grants no benefit.
+
+Item actions declare this through `satisfiesNeeds: ['hunger', 'thirst']` in
+`ITEM_TYPES`; the shared `useItem` task applies it only on completion. Other stats
+and existing item actions are unchanged. Lunch uses the normal item rendering,
+pickup, storage and editor systems.
+
 ### Personal light items
 
 The glowstick is available in the debug editor's **Add an item** palette; there is
@@ -309,13 +325,14 @@ active light; omit `lifetime` for unlimited operation. An activation action uses
 `ITEM_SPRITES` and a PNG in `src/sim_assets/items/` to expose a new type in the palette.
 Types without an `ITEM_TYPES` entry remain plain carryable items.
 
-### Dispensers (vending machines)
+### Dispensers
 
 A prop type with `dispenses` in `PROP_TYPES` hands out new items. The vending machine
 dispenses cans:
 
 ```ts
 vending_machine: { asset: 'vending_machine', dispenses: 'can' },
+big_lunch_deposit: { asset: 'big_lunch_deposit', dispenses: 'lunch' },
 ```
 
 Its power switch comes from the sheet's off row, and it keeps its power state when the
