@@ -5,6 +5,8 @@ import { distance } from './navMap.ts';
 import { Item, ITEM_REACH, itemActions, type ItemAction } from './item.ts';
 import { breakPropOnUse } from './tasks.ts';
 import { tryElectricalShock } from './electrical.ts';
+import { NEED_IDS, replenishNeed } from './needs.ts';
+import { range } from './random.ts';
 
 // Tasks for picking up, using, setting down and dispensing items.
 
@@ -31,7 +33,11 @@ export function useItem(action: ItemAction): Task {
         item.activate();
         agent.updateDarkness();
       }
-      for (const need of action.satisfiesNeeds ?? []) agent.stats[need].current = 0;
+      for (const need of NEED_IDS) {
+        const restoration = action.restoresNeeds?.[need];
+        if (action.satisfiesNeeds?.includes(need)) replenishNeed(agent, need, agent.stats[need].max);
+        else if (restoration) replenishNeed(agent, need, agent.stats[need].max * range(restoration.min, restoration.max));
+      }
       if (action.consumes) agent.consumeItem();
       if (action.done) world.log(`${agent.character.name} ${action.done} in the ${agent.room.name}.`, 'muted');
       return true;

@@ -103,7 +103,7 @@ export function planSecurity(agent: Agent, world: World, duty: SecurityDuty): Ta
     world.log(`${agent.character.name} was relieved at the ${post.name} elevator.`, 'muted');
     return [rideElevatorOut()];
   }
-  return [wait(1, 'Guarding the elevator', 'front')];
+  return [{ ...wait(1, 'Guarding the elevator', 'front'), exertion: 'working' }];
 }
 
 /** An unassigned guard can be dispatched while voluntarily disposing of remains. */

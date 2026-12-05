@@ -23,6 +23,7 @@ import { LEVEL_DEFINITIONS, LEVEL_EVENTS, restoreCellContainment } from './level
 import { IncidentTracker } from './incidents.ts';
 import { EventState, type EventDefinition } from './eventState.ts';
 import { FACILITY_EVENTS } from './facilityEvents.ts';
+import { lowNeeds, updateNeeds } from './needs.ts';
 
 export type LogTone = 'default' | 'muted' | 'ok' | 'warn' | 'alert';
 export type CameraActor = Agent | Creature;
@@ -443,7 +444,7 @@ export class World {
     return null;
   }
 
-  /** Tick each item and status owner once, retaining blocked frame time when an effect expires. */
+  /** Tick items, statuses and staff metabolism once, retaining blocked time when an effect expires. */
   private updateStatuses(dt: number): Map<CameraActor, number> {
     const statuses = new Set<StatusEffects>();
     const items = new Set<Item>();
@@ -482,6 +483,12 @@ export class World {
     }
     for (const agent of this.everyone()) agent.updateDarkness();
     for (const effects of statuses) effects.update(this, dt);
+    for (const agent of this.everyone()) {
+      if (!agent.removed) {
+        updateNeeds(agent, dt, this.isRiding(agent) ? 'idle' : agent.needsExertion);
+        if (lowNeeds(agent).length) agent.statuses.wake();
+      }
+    }
     for (const agent of this.everyone()) agent.finishDeath(this);
     return blockedSeconds;
   }

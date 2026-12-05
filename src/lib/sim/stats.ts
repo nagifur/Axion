@@ -85,7 +85,7 @@ export function createLiveStats(overrides?: Partial<SimStats>, onDeath?: () => v
     },
     stamina: { current: max.stamina, max: max.stamina },
     magic: { current: max.magic, max: max.magic },
-    hunger: { current: 0, max: max.hunger },
-    thirst: { current: 0, max: max.thirst },
+    hunger: { current: max.hunger, max: max.hunger },
+    thirst: { current: max.thirst, max: max.thirst },
   };
 }

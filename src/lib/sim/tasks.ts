@@ -169,6 +169,7 @@ export function rest(agent: Agent, spot: Spot, world: World, period: SchedulePer
     activity,
     interruptible: !sleeping,
     sitting: true,
+    exertion: !sleeping && period === 'work' && onChair ? 'working' : 'idle',
     start(agent, world) {
       if (!attempted) {
         attempted = true;

@@ -18,6 +18,7 @@ import { linkRooms, listPropTypes, loadFacility, loadRoom } from '../src/lib/sim
 import { World } from '../src/lib/sim/world.ts';
 import { Item } from '../src/lib/sim/item.ts';
 import { stepTowardRoom, wanderDoors } from '../src/lib/sim/routing.ts';
+import { updateNeeds } from '../src/lib/sim/needs.ts';
 
 beforeEach((t) => {
   t.mock.method(Math, 'random', () => 0.5);
@@ -1568,9 +1569,10 @@ test('an approaching agent can break an open panel, allowing unauthorized crossi
   assert.equal(state.open, 1);
   const logs = [];
   world.hooks.log = (text, tone) => logs.push({ text, tone });
+  const other = stay(world, staff('2', 'other'), b, west.inside);
+  updateNeeds(other, 1);
   let roll = 0;
   t.mock.method(Math, 'random', () => roll++ === 0 ? 0 : 0.5);
-  const other = stay(world, staff('2', 'other'), b, west.inside);
   world.update(0.1);
   assert.equal(state.panelBroken, true);
   assert.equal(state.broken, false);

@@ -70,6 +70,8 @@ export interface SimImpostor {
   /** Relative chance of being picked when an impostor event triggers. */
   weight: number;
   stats: SimStats;
+  heightMeters?: number;
+  vore?: VoreProfile;
 }
 
 export interface SimCreature {
@@ -257,6 +259,9 @@ export interface EntityInput {
     usefulAbilities: string[];
     noteableEvents: string[];
     stats?: Partial<SimStats>;
+    species?: string;
+    height?: string;
+    vorePreference?: string[];
   };
 }
 
@@ -305,5 +310,7 @@ export function toSimImpostor(entry: EntityInput, base = '', image?: string): Si
     // Repeat escapees show up far more often than one-off breaches.
     weight: has(noteableEvents, /keeps escaping/i) ? 1 : 0.15,
     stats: resolveStats(entry.data.stats),
+    heightMeters: parseHeightMeters(entry.data.height) ?? undefined,
+    vore: voreProfile(id, entry.data.vorePreference, entry.data.species ?? '', entry.data.height),
   };
 }

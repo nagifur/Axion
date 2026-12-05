@@ -18,6 +18,7 @@ import { planRemainsDisposal } from './remainsDisposal.ts';
 import { checkInRefusal, freeStandingSlots, planPropTrip } from './propUse.ts';
 import { ROOM_TYPES, roomPreference, roomTypeDefinition, type RoomType } from './roomTypes.ts';
 import { ownedRoom } from './roomAssignments.ts';
+import { planNeeds } from './needsPlanning.ts';
 
 // Decision making: what an idle agent does next.
 
@@ -75,6 +76,9 @@ function planPersonalLight(agent: Agent): Task[] | undefined {
 /** Only security calls can preempt an interruptible disposal plan. */
 export function planInterrupt(agent: Agent, world: World, current?: Task): Task[] | undefined {
   if (!agent.interruptible) return undefined;
+  if (agent.meetingNeeds) return undefined;
+  const needs = planNeeds(agent, world, true);
+  if (needs) return needs;
   if (agent.disposingRemains) {
     const call = planDisposalResponse(agent, world);
     return call && [call];
@@ -89,6 +93,11 @@ export function planNext(agent: Agent, world: World): Task[] {
   if (agent.staffEscort) {
     return agent.staffEscort.leader === agent
       ? planStaffEscort(agent, world, agent.staffEscort) : planEscortedStaff(agent, agent.staffEscort);
+  }
+  const needs = planNeeds(agent, world);
+  if (needs) {
+    agent.propTrip = undefined;
+    return needs;
   }
   const light = planPersonalLight(agent);
   if (light) {
@@ -235,8 +244,11 @@ export const AGENT_ACTIVITIES: AgentActivity[] = [
   {
     id: 'stand',
     weight: ({ working, workStep }) => working ? (workStep ? 1 : 10) : 1,
-    build: ({ working, period }) => [wait(working ? range(30, 60) : range(3, 6),
-      working ? 'Working' : period === 'break' ? 'Taking a break' : period === 'lunch' ? 'Having lunch' : 'Standing around', 'front')],
+    build: ({ working, period }) => [{
+      ...wait(working ? range(30, 60) : range(3, 6),
+        working ? 'Working' : period === 'break' ? 'Taking a break' : period === 'lunch' ? 'Having lunch' : 'Standing around', 'front'),
+      exertion: working ? 'working' : 'idle',
+    }],
   },
   {
     id: 'rest-on-bench',

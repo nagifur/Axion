@@ -13,6 +13,7 @@ import { StatusEffects } from './statusEffects.ts';
 import type { SecurityDuty } from './security.ts';
 import type { StaffEscort } from './trespass.ts';
 import { VoreState, insideActivity } from './vore.ts';
+import type { Exertion } from './needs.ts';
 
 // Agent state and the task runner. The tasks themselves live in tasks.ts, itemTasks.ts,
 // conversation.ts and transport.ts; choosing what to do next lives in planning.ts.
@@ -41,6 +42,9 @@ export interface Task {
   remainsDisposal?: 'travel' | 'activity';
   /** Urgent behavior that must not give way to disposal. */
   urgent?: boolean;
+  /** Survival plan; ordinary interruptions must not restart it mid-approach. */
+  needs?: boolean;
+  exertion?: Exertion;
   /** The carried item this task is using, once it has started. */
   readonly usingItem?: Item | null;
   start?(agent: Agent, world: World): void;
@@ -181,7 +185,7 @@ export class Agent {
 
   get busy() {
     return this.statuses.blocksActions || this.held || !!this.insideProp || !this.task?.interruptible || !!this.conversation ||
-      this.leaving || !!this.staffEscort;
+      this.leaving || !!this.staffEscort || this.meetingNeeds;
   }
 
   /** The current or next queued task can be dropped for something more pressing. */
@@ -201,6 +205,15 @@ export class Agent {
 
   get urgent() {
     return !!(this.task ?? this.plan[0])?.urgent;
+  }
+
+  get meetingNeeds() {
+    return !!(this.task ?? this.plan[0])?.needs;
+  }
+
+  get needsExertion(): Exertion {
+    if (this.dead || this.held || this.swallowed || this.statuses.blocksActions) return 'idle';
+    return this.ranThisFrame ? 'running' : this.moving ? 'walking' : this.task?.exertion ?? 'idle';
   }
 
   get transporting() {
@@ -344,7 +357,7 @@ export class Agent {
   }
 
   movementSpeed(speedMul = 1): number {
-    return BASE_SPEED * this.character.behavior.speed * speedMul;
+    return BASE_SPEED * this.character.behavior.speed * speedMul * this.statuses.speedMultiplier;
   }
 
   /** Consumes reached waypoints, carrying unused frame time into the next segment. */

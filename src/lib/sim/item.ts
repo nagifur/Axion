@@ -1,6 +1,7 @@
 import { ITEM_SPRITES } from './sprites.ts';
 import { clearanceLevel, type SimCharacter } from './roster.ts';
 import { StatusEffects } from './statusEffects.ts';
+import type { Need } from './needs.ts';
 
 /** How far from their feet, in room pixels, an agent can pick up a loose item. */
 export const ITEM_REACH = 12;
@@ -31,8 +32,10 @@ export interface ItemAction {
   consumes?: boolean;
   /** Activates this item's light once; unavailable while lit or after burnout. */
   activates?: boolean;
-  /** Needs reset to zero (fully satisfied) when the action finishes. */
-  satisfiesNeeds?: readonly ('hunger' | 'thirst')[];
+  /** Needs filled to capacity when the action finishes. */
+  satisfiesNeeds?: readonly Need[];
+  /** Random fraction of capacity restored, sampled only on successful completion. */
+  restoresNeeds?: Partial<Record<Need, { min: number; max: number }>>;
   /** Log line ending, after the agent's name, e.g. "finished a can". */
   done?: string;
 }
@@ -55,7 +58,10 @@ export interface ItemType {
 /** Item behavior belongs here, not in character, planner or renderer type checks. */
 export const ITEM_TYPES: Record<string, ItemType> = {
   can: {
-    actions: [{ id: 'drink', activity: 'Drinking a can', seconds: 4, weight: 2, consumes: true, done: 'finished a can' }],
+    actions: [{
+      id: 'drink', activity: 'Drinking a can', seconds: 4, weight: 2, consumes: true,
+      restoresNeeds: { thirst: { min: 0.45, max: 0.65 } }, done: 'finished a can',
+    }],
   },
   lunch: {
     actions: [{

@@ -48,6 +48,14 @@ export const VITAL_BARS: readonly VitalBarDefinition[] = [
     tiers: [{ from: 0, color: '#5b8dff' }],
     shownFor: (actor) => hasMagic(actor.stats),
   },
+  {
+    stat: 'hunger', label: 'Hunger', size: 'minor',
+    tiers: [{ from: 0.3, color: '#e6b65b' }, { from: 0, color: '#ff4552', critical: true }],
+  },
+  {
+    stat: 'thirst', label: 'Thirst', size: 'minor',
+    tiers: [{ from: 0.3, color: '#67cfff' }, { from: 0, color: '#ff4552', critical: true }],
+  },
 ];
 
 export interface VitalReading {

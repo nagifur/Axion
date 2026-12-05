@@ -629,6 +629,28 @@ test('absorbing digested prey heals the predator bit by bit', () => {
   assert.equal(world.vore.active.length, 0);
 });
 
+test('absorption restores hunger progressively, clears starvation, caps nutrition and never pays twice', () => {
+  const { world, pred, meal } = duel();
+  Object.assign(VORE_TUNING, { acidDps: 200, absorbSeconds: 10 });
+  world.vore.swallow(pred, meal, 'oral');
+  pred.stats.hunger.current = 0;
+  pred.statuses.apply('starving');
+  world.update(0.6);
+  assert.equal(pred.stats.hunger.current, 0, 'digestion grants no nutrition');
+  const ingestion = world.vore.active[0];
+  meal.statuses.update(world, 2);
+  world.vore.update(0);
+  assert.ok(Math.abs(pred.stats.hunger.current - 20) < 1e-9);
+  assert.equal(pred.statuses.has('starving'), false);
+  world.vore.update(0);
+  assert.equal(pred.stats.hunger.current, 20, 'the same absorption progress is not counted again');
+  meal.statuses.remove('absorbing');
+  world.vore.update(0);
+  assert.equal(pred.stats.hunger.current, 100);
+  assert.equal(ingestion.phase.kind, 'absorbing');
+  assert.equal(world.vore.active.length, 0);
+});
+
 test('absorbed agents stop being agents but leave their profile, items and name as remains', () => {
   const { world, logs, pred, meal } = duel();
   Object.assign(VORE_TUNING, { acidDps: 200, absorbSeconds: 2 });

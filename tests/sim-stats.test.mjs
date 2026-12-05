@@ -30,8 +30,8 @@ test('default capacities start resources full, needs satisfied, and magic disabl
     hp: { current: 100, max: 100 },
     stamina: { current: 100, max: 100 },
     magic: { current: 0, max: 0 },
-    hunger: { current: 0, max: 100 },
-    thirst: { current: 0, max: 100 },
+    hunger: { current: 100, max: 100 },
+    thirst: { current: 100, max: 100 },
   });
   assert.equal(agent.hasMagic, false);
 });
@@ -42,7 +42,7 @@ test('profile overrides merge independently and magic requires an explicit posit
   const agent = new Agent(character, {}, { x: 0, y: 0 });
   assert.equal(agent.stats.hp.current, 250);
   assert.equal(agent.stats.magic.current, 75);
-  assert.equal(agent.stats.hunger.current, 0);
+  assert.equal(agent.stats.hunger.current, 150);
   assert.equal(agent.stats.hunger.max, 150);
   assert.equal(agent.hasMagic, true);
   agent.stats.magic.current = 0;
@@ -56,7 +56,7 @@ test('live stat pools are independent of profiles, defaults, and other agents', 
   first.stats.hp.current = 20;
   first.stats.thirst.current = 50;
   assert.equal(second.stats.hp.current, 100);
-  assert.equal(second.stats.thirst.current, 0);
+  assert.equal(second.stats.thirst.current, 100);
   assert.equal(character.stats.hp, 100);
   assert.equal(DEFAULT_STATS.hp, 100);
   assert.notEqual(resolveStats(), resolveStats());
@@ -91,7 +91,7 @@ test('creatures get independent live pools from their entity profile capacities'
   const first = new Creature(creature, cell);
   const second = new Creature(creature, cell);
   assert.deepEqual(first.stats.hp, { current: 300, max: 300 });
-  assert.deepEqual(first.stats.thirst, { current: 0, max: 40 });
+  assert.deepEqual(first.stats.thirst, { current: 40, max: 40 });
   assert.equal(first.hasMagic, false);
   first.stats.hp.current = 10;
   assert.equal(second.stats.hp.current, 300);
@@ -108,7 +108,7 @@ test('invalid capacities fail explicitly rather than silently defaulting', () =>
   assert.equal(resolveStats({ magic: 0 }).magic, 0);
 });
 
-test('updates do not automatically drain or restore HP or needs', () => {
+test('dead agents do not automatically drain or restore resources', () => {
   const agent = new Agent(toSimCharacter(personnel()), {}, { x: 0, y: 0 });
   agent.stats.hp.current = 0;
   agent.stats.stamina.current = 20;

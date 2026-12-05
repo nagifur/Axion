@@ -280,12 +280,14 @@ sheet; its broken row disables dispensing.
 
 Lunch adds an eight-second **Eating lunch** action. Completing it consumes the item
 and fully satisfies food and drink needs, setting live `hunger.current` and
-`thirst.current` to zero regardless of profile capacities. Receiving, storing or
+`thirst.current` to their maximum capacities. Receiving, storing or
 dropping lunch does not change stats, and an unfinished meal grants no benefit.
 
 Item actions declare this through `satisfiesNeeds: ['hunger', 'thirst']` in
-`ITEM_TYPES`; the shared `useItem` task applies it only on completion. Other stats
-and existing item actions are unchanged. Lunch uses the normal item rendering,
+`ITEM_TYPES`; the shared `useItem` task applies it only on completion. Cans use
+`restoresNeeds: { thirst: { min: 0.45, max: 0.65 } }`, restoring a random fraction
+of hydration capacity. Restoring a depleted pool immediately clears its debuff.
+Lunch uses the normal item rendering,
 pickup, storage and editor systems.
 
 ### Personal light items

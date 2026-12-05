@@ -328,6 +328,47 @@ This is configured as `SIM_OVERRIDES.reef.trespassResponse` (`swallowChance: 0.1
 `sizeRatio: 1`), not a character-ID branch in the AI. The same policy can be assigned
 to other staff; a zero chance makes them always escort. Disguises never inherit it.
 
+### Hunger and thirst
+
+[`needs.ts`](../../src/lib/sim/needs.ts) owns reusable metabolism and replenishment;
+[`needsPlanning.ts`](../../src/lib/sim/needsPlanning.ts) owns staff survival decisions.
+The world currently ticks staff, including disguises, even while held, swallowed,
+sleeping or off camera. Creatures have full pools but are not opted into drain yet.
+Dead/removed staff do not metabolize.
+
+`NEEDS` declares depletion times, urgency thresholds, activity multipliers, debuff
+IDs and damage rates. Full idle hunger lasts roughly 30 simulation minutes and
+hydration 20 minutes. Each actor samples independent 0.85–1.15 metabolism multipliers
+once; work, walking and especially running accelerate drain without frame-rate-dependent
+random rolls. Profile capacities remain capacities: drain/restoration scale with max.
+
+At zero, `starving`/`dehydrated` apply, reducing speed to 75%/70% respectively
+(multiplicative when both apply). Empty hunger costs 0.1% maximum HP per second;
+empty thirst costs 0.2%. Damage counts only the empty portion of a frame.
+Replenishment clears the corresponding debuff immediately; zero HP follows ordinary death.
+
+At 30% or less, staff prioritize carried/stored provisions, reachable loose food/drinks,
+then accessible dispensers, routing through doors/elevators to the actual source's floor
+area. Powered dispensers can be switched on; broken/unpowered or unreachable sources
+do not count. Ordinary work and voluntary plans can be interrupted; survival plans
+are not repeatedly restarted. Transit, active escorts, danger responses and
+uninterruptible actions retain their existing safety semantics. Low needs wake nappers.
+Lunch fully restores both pools; cans restore a random 45–65% of hydration capacity.
+Ordinary hunting does not compete with low-need plans.
+
+With zero hunger and no reachable food (including personal inventory), staff may
+desperately stalk the nearest reachable eligible actor. This explicit `'starvation'`
+hunt reason bypasses ordinary role/privacy restrictions, not size, capacity, enabled
+swallowing types, cooldown, post-spit safety, exposure or reachability.
+Staff targets still require `staffSizeRatio`; creature targets use `predatorSizeRatio`.
+Existing any-size species retain their size exemption. Disguises use their entity
+profile's size/capability, not the copied staff profile.
+Pursuit rechecks food availability and eligibility, so discovering food cancels the hunt.
+Someone already carrying prey waits for digestion rather than hunting another meal.
+Swallowing alone grants no nourishment: absorption progressively restores hunger,
+with a full prey worth `VORE_TUNING.hungerFraction` of the predator's capacity (default 1),
+alongside the existing health restoration.
+
 ### Hunting and swallowing
 
 `VoreSystem.eligible(predator, prey)` is the single check: the rules above, both standing
@@ -406,7 +447,8 @@ union edit.
    popup), applied for the absorption's length.
 4. **Absorbed.** The `absorbing` status is the stage's clock: as it runs down over
    `absorbSeconds` (45 s, divided by the type's `absorption`) the predator heals by the prey's
-   max HP times `healFraction`, up to its own max. When it runs out the prey takes the
+   max HP times `healFraction`, up to its own max, and gains `hungerFraction` of its
+   hunger capacity progressively. When it runs out the prey takes the
    outcome's remains status (for example `bones`), the `ABSORPTION_HOOKS` run once, and the
    prey becomes **remains**: an agent is `removed` (with everything it carried or stored
    taken from it) and a creature `consumed`, but the profile (`character`: id, name,

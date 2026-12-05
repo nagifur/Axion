@@ -2,12 +2,12 @@ import type { Task } from './agent.ts';
 import { distance } from './navMap.ts';
 import type { Point } from './room.ts';
 import { wait } from './tasks.ts';
-import { VORE_TUNING, type VoreActor, type VoreType } from './vore.ts';
+import { VORE_TUNING, type HuntReason, type VoreActor, type VoreType } from './vore.ts';
 
 // What an agent does once VoreSystem has picked someone for it to swallow.
 
 /** Follows `prey` until within reach, then swallows them. Gives up after a while or once they can't be had. */
-export function stalk(prey: VoreActor, type: VoreType): Task {
+export function stalk(prey: VoreActor, type: VoreType, reason: HuntReason = 'ordinary'): Task {
   let path: Point[] = [];
   let reroute = 0;
   let elapsed = 0;
@@ -16,10 +16,10 @@ export function stalk(prey: VoreActor, type: VoreType): Task {
     interruptible: false,
     update(agent, world, dt) {
       elapsed += dt;
-      if (elapsed > VORE_TUNING.huntTimeout || !world.vore.eligible(agent, prey)) return true;
+      if (elapsed > VORE_TUNING.huntTimeout || !world.vore.eligible(agent, prey, reason)) return true;
       if (distance(agent, prey) <= VORE_TUNING.reach) {
         agent.face(prey);
-        if (world.vore.swallow(agent, prey, type)) {
+        if (world.vore.swallow(agent, prey, type, reason)) {
           agent.setPlan(world, [{ ...wait(VORE_TUNING.gulpSeconds, `Swallowing ${prey.character.name}`), interruptible: false }]);
           return false;
         }

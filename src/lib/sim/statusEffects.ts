@@ -58,6 +58,12 @@ export class StatusEffects {
     return this.effects.has(id);
   }
 
+  get speedMultiplier(): number {
+    let multiplier = 1;
+    for (const { definition } of this.effects.values()) multiplier *= definition.speedMultiplier ?? 1;
+    return multiplier;
+  }
+
   get tripChancePerSecond(): number {
     let chance = 0;
     for (const { definition } of this.effects.values()) chance += definition.tripChancePerSecond ?? 0;

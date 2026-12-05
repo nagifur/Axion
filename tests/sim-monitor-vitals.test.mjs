@@ -69,7 +69,9 @@ test('health bar shifts green to orange to red, and mana only shows for magic us
   agent.stats.hp.current = 29;
   assert.equal(health().tier.color, '#ff4552');
   assert.equal(health().tier.critical, true);
-  assert.deepEqual(readVitals(agent).map(({ definition }) => definition.stat), ['hp', 'stamina']);
+  assert.deepEqual(readVitals(agent).map(({ definition }) => definition.stat), ['hp', 'stamina', 'hunger', 'thirst']);
+  agent.stats.hunger.current = 0;
+  assert.equal(readVitals(agent).find(({ definition }) => definition.stat === 'hunger').tier.critical, true);
 
   const mage = makeAgent('Mage', { magic: 40 });
   mage.stats.magic.current = 10;

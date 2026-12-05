@@ -31,8 +31,9 @@ Character frontmatter supports optional `stats` capacity overrides; see the
 [stats authoring reference](../../templates/README.md#optional-simulation-stats).
 [`stats.ts`](../../src/lib/sim/stats.ts) defines the defaults: HP and stamina 100,
 magic 0 (disabled), hunger and thirst 100. Each spawned agent and creature gets its own
-`stats` pools (`LiveStats`) with `current` and `max`; HP/stamina/magic start full and needs
-start at zero. `hasMagic` is true only with a positive magic capacity.
+`stats` pools (`LiveStats`) with `current` and `max`; all pools start full, including
+hunger/thirst (100 by default). Zero hunger/thirst means depleted.
+`hasMagic` is true only with a positive magic capacity.
 Stats are shared by composition: `Agent` and `Creature` each own a `LiveStats` value
 rather than inheriting from a common base class, so code that only needs stats can
 accept any `{ stats: LiveStats }`.
@@ -46,8 +47,10 @@ stalking, hurrying out) and creatures dashing (escapes, attacks, hunts, fleeing)
 not running. At zero they get the [`exhausted`](behavior.md#exhausted) status and move at walking
 (agents) or pacing (creatures) speed until it wears off. Use `spendStamina`/`recoverStamina`
 from `stats.ts` rather than editing the pool.
-Magic, hunger, and thirst don't change yet. HP changes only through events:
-creature attacks and swallowing acid lower it, absorbing prey restores it, and zero HP
+Staff hunger/thirst drain through the shared [needs system](behavior.md#hunger-and-thirst),
+including disguised staff, held staff, swallowed staff and elevator riders.
+Creature needs do not drain yet; magic is unchanged. Creature attacks, swallowing acid
+and depleted needs lower HP, absorbing prey restores it, and zero HP
 is fatal (see [Status Effects](behavior.md#status-effects) and [The Vore System](behavior.md#the-vore-system)).
 Values last only for that agent or creature instance, not across spawns or reloads.
 All three character collections validate optional stat blocks, including
@@ -106,14 +109,16 @@ Selecting an agent or creature slides a HUD into the feed's top-left corner
 ([`monitorVitals.ts`](../../src/lib/sim/monitorVitals.ts), styled in
 [`monitoring.astro`](../../src/pages/monitoring.astro) under `.monitor-vitals`). It shows the
 name (same name and tint as the name tag, via `actorIdentity` in `monitorTags.ts`), the
-camera they are on when it isn't the one being watched, a health bar, thin stamina and
-mana lines, and one row per status effect. Esc clears the selection and slides it away.
+camera they are on when it isn't the one being watched, a health bar, thin stamina,
+mana, hunger and thirst lines, and one row per status effect. Esc clears the selection
+and slides it away.
 
 - **Bars** come from `VITAL_BARS`: each entry names a `LiveStats` pool, a `label`, a
   `size` (`major` thick bar or `minor` line), colour `tiers` (the first tier whose
   `from` fraction the pool reaches wins; `critical` pulses), and an optional
   `shownFor(actor)` filter. Health goes green (60%+) → orange (30%+) → red, and
-  mana only shows for actors with magic capacity. Lost HP leaves a pale trail that
+  mana only shows for actors with magic capacity. Hunger/thirst pulse red below 30%.
+  Lost HP leaves a pale trail that
   holds for `TRAIL_HOLD_MS`, then catches up (`trailFraction`).
 - **Status rows** list `statusBadges(actor.statuses.active)`: the effect's popup icon
   (or a diamond in its popup colour), a +, − or ring sign coloured by its

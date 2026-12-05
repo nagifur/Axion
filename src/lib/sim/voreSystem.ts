@@ -10,10 +10,12 @@ import { isTrespassing, trespassResponseFor } from './trespass.ts';
 import {
   ABSORPTION_HOOKS, VORE_STAFF_RULES, VORE_TUNING, VORE_TYPES, absorbSeconds, cooldownSeconds, fighterOf, hasVoreTypes,
   heightOf, huntRate, outcomeFor, pickVoreType, rolls, pickRemainsOutcome, startInsideAction, voreTypeLabel,
-  type Ingestion, type VoreActor, type VoreOutcome, type VoreType,
+  type HuntReason, type Ingestion, type VoreActor, type VoreOutcome, type VoreType,
 } from './vore.ts';
 import { stalk } from './voreTasks.ts';
 import type { World } from './world.ts';
+import { lowNeeds, replenishNeed } from './needs.ts';
+import { starvationEmergency } from './needsPlanning.ts';
 
 /**
  * Runs every swallow in the world: who goes after whom, carrying prey inside their predator, the
@@ -58,12 +60,20 @@ export class VoreSystem {
    * Whether `predator` could swallow `prey` right now: roles, sizes, staff rules, both standing in
    * the same room and free to be caught, and room inside. Distance doesn't matter.
    */
-  eligible(predator: VoreActor, prey: VoreActor): boolean {
-    if (predator === prey || predator.room !== prey.room || predator.dead || !this.grounded(predator) ||
-      predator.vore.contents.length >= (predator.character.vore?.capacity ?? 0) ||
-      !hasVoreTypes(predator.character.vore) || !this.catchable(prey)) return false;
+  eligible(predator: VoreActor, prey: VoreActor, reason: HuntReason = 'ordinary'): boolean {
     const hunter = fighterOf(predator);
     const target = fighterOf(prey);
+    if (predator === prey || predator.room !== prey.room || predator.dead || !this.grounded(predator) ||
+      predator.vore.contents.length >= (hunter.vore?.capacity ?? 0) ||
+      !hasVoreTypes(hunter.vore) || !this.catchable(prey)) return false;
+    if (reason === 'starvation') {
+      if (!(predator instanceof Agent) || predator.statuses.blocksActions || predator.vore.cooldown > 0 ||
+        !starvationEmergency(predator, this.world)) return false;
+      if (hunter.vore?.anySize) return true;
+      const ratio = prey instanceof Agent ? VORE_TUNING.staffSizeRatio : VORE_TUNING.predatorSizeRatio;
+      const required = heightOf(target) * ratio;
+      return heightOf(hunter) >= required - Number.EPSILON * Math.abs(required);
+    }
     if (predator instanceof Agent && prey instanceof Agent) {
       const response = trespassResponseFor(predator);
       if (response && isTrespassing(prey)) {
@@ -81,9 +91,9 @@ export class VoreSystem {
   }
 
   /** Swallows `prey` whole. Returns false, changing nothing, when the rules don't allow it right now. */
-  swallow(predator: VoreActor, prey: VoreActor, type?: VoreType): boolean {
-    if (!this.eligible(predator, prey)) return false;
-    const selectedType = type ?? pickVoreType(predator.character.vore);
+  swallow(predator: VoreActor, prey: VoreActor, type?: VoreType, reason: HuntReason = 'ordinary'): boolean {
+    if (!this.eligible(predator, prey, reason)) return false;
+    const selectedType = type ?? pickVoreType(fighterOf(predator).vore);
     if (!Object.hasOwn(VORE_TYPES, selectedType)) throw new Error(`Unknown vore type "${selectedType}".`);
     const { world } = this;
     const ingestion: Ingestion = { predator, prey, type: selectedType, phase: { kind: 'digesting', action: startInsideAction() } };
@@ -173,7 +183,7 @@ export class VoreSystem {
   private ready(actor: VoreActor): boolean {
     if (actor instanceof Agent) {
       return actor.exposed && !actor.statuses.blocksActions && actor.interruptible && !actor.disposingRemains && !actor.conversation &&
-        !actor.security && !actor.staffEscort && !actor.impostor;
+        !actor.security && !actor.staffEscort && !actor.impostor && !actor.meetingNeeds && !lowNeeds(actor).length;
     }
     return actor.idle && !actor.disposingRemains;
   }
@@ -253,11 +263,13 @@ export class VoreSystem {
     const { predator, prey } = ingestion;
     const status = prey.statuses.get('absorbing');
     const left = status ? status.remaining ?? phase.left : 0;
-    const amount = (prey.stats.hp.max * VORE_TUNING.healFraction * Math.max(0, phase.left - left)) / phase.total;
+    const progress = Math.max(0, phase.left - left) / phase.total;
+    const amount = prey.stats.hp.max * VORE_TUNING.healFraction * progress;
     phase.left = left;
-    if (amount > 0 && !predator.dead) {
+    if (progress > 0 && !predator.dead) {
       const { hp } = predator.stats;
       hp.current = Math.min(hp.max, hp.current + amount);
+      replenishNeed(predator, 'hunger', predator.stats.hunger.max * VORE_TUNING.hungerFraction * progress);
     }
     if (left <= 0) this.finish(ingestion, phase.outcome);
   }

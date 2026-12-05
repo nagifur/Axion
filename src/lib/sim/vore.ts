@@ -11,6 +11,7 @@ export type VoreRole = 'predator' | 'prey' | 'switch' | 'none';
 export type VoreStance = 'predator' | 'prey';
 export type VoreType = keyof typeof VORE_TYPES;
 export type VoreActor = Agent | Creature;
+export type HuntReason = 'ordinary' | 'starvation';
 
 /** Unknown heights count as the base character sprite. */
 export const DEFAULT_HEIGHT_METERS = 1.9;
@@ -179,6 +180,8 @@ export const VORE_TUNING = {
   absorbSeconds: 45,
   /** Share of the prey's max HP the predator heals while absorbing. */
   healFraction: 1,
+  /** Share of the predator's hunger capacity gained from one fully absorbed prey. */
+  hungerFraction: 1,
   /** Seconds before disposing becomes a priority; the activity itself takes additional time. */
   disposalDelay: { min: 20, max: 45 },
   itemSpread: { first: 12, step: 10, depth: 2 },
@@ -273,7 +276,8 @@ export function createVoreProfile(
 export const heightOf = (fighter: Pick<VoreFighter, 'heightMeters'>) => fighter.heightMeters ?? DEFAULT_HEIGHT_METERS;
 
 export function fighterOf(actor: VoreActor): VoreFighter {
-  const { character, stats } = actor;
+  const character = ('impostor' in actor && actor.impostor) || actor.character;
+  const { stats } = actor;
   return { vore: character.vore, heightMeters: character.heightMeters, hp: stats.hp.current / stats.hp.max };
 }
 

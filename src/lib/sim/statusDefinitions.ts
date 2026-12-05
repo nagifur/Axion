@@ -5,6 +5,7 @@ import type { Item } from './item.ts';
 import type { Prop } from './prop.ts';
 import type { World } from './world.ts';
 import { VORE_TUNING, VORE_TYPES } from './vore.ts';
+import { NEEDS } from './needs.ts';
 
 export type StatusTarget =
   | { kind: 'agent'; entity: Agent }
@@ -63,6 +64,8 @@ export interface StatusEffectDefinition {
   tripChancePerSecond?: number;
   /** Encourages leaving this room and defers ordinary work travel. */
   avoidsRoom?: boolean;
+  /** Multiplicative walking/running speed modifier. */
+  speedMultiplier?: number;
   /** Simulation seconds; omitted means permanent until removed. */
   duration?: number;
   /** Never expires or receives a duration override; explicit removal is still allowed. */
@@ -109,6 +112,16 @@ function remainsForm(label: string, look: string, icon: string, color: string, b
 
 /** Add effects here; no artwork is required for simulation-only effects. */
 export const STATUS_EFFECTS: Record<string, StatusEffectDefinition> = {
+  starving: {
+    label: 'Starving', polarity: 'negative', targets: ['agent', 'creature'],
+    speedMultiplier: NEEDS.hunger.speedMultiplier,
+    popup: { color: '#f0aa55' },
+  },
+  dehydrated: {
+    label: 'Dehydrated', polarity: 'negative', targets: ['agent', 'creature'],
+    speedMultiplier: NEEDS.thirst.speedMultiplier,
+    popup: { color: '#e2c26b' },
+  },
   dead: {
     label: 'Dead',
     polarity: 'negative',

@@ -42,6 +42,7 @@ function repair(target: RepairTarget): Task {
   return {
     activity: `Repairing the ${targetName(target)}`,
     interruptible: false,
+    exertion: 'working',
     repairTarget: target,
     update(agent, world, dt) {
       if (agent.room !== target.room || !needsRepair(target)) return true;

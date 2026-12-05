@@ -7,6 +7,7 @@ import { Prop } from '../src/lib/sim/prop.ts';
 import { Room } from '../src/lib/sim/room.ts';
 import { PROP_TYPES, propCellOccupancy, propFrames } from '../src/lib/sim/sprites.ts';
 import { World } from '../src/lib/sim/world.ts';
+import { updateNeeds } from '../src/lib/sim/needs.ts';
 
 const character = (id = 'a') => ({
   id, name: id, href: `/Personnel/${id}`, tint: '#fff', scale: 1, position: 'Test', species: 'Human',
@@ -228,6 +229,7 @@ test('falling only rolls on landing, damages the destination prop, and emits par
   const destination = room([pane], (y) => y >= 100 ? [20, 180] : [], 'destination');
   world.rooms.push(destination);
   agent.setPlan(world, [wait(60, 'Original task')]);
+  updateNeeds(agent, 1);
   const random = t.mock.method(Math, 'random', () => 0);
   const target = dropTarget(world, agent, { x: 100, y: 10 }, null, null, destination);
   assert.equal(target.kind, 'fall');

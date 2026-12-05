@@ -145,7 +145,7 @@ test('finishing lunch fully satisfies both needs without changing other stats or
   }, room, { x: 200, y: 140 });
   agent.stats.hp.current = 80;
   agent.stats.magic.current = 10;
-  agent.stats.hunger.current = 250;
+  agent.stats.hunger.current = 0;
   agent.stats.thirst.current = 30;
   const before = structuredClone(agent.stats);
   const item = Item.create('lunch');
@@ -159,7 +159,7 @@ test('finishing lunch fully satisfies both needs without changing other stats or
   assert.equal(agent.item, item);
   agent.update(world, 0.5);
   assert.deepEqual(agent.stats, {
-    ...before, hunger: { current: 0, max: 250 }, thirst: { current: 0, max: 60 },
+    ...before, hunger: { current: 250, max: 250 }, thirst: { current: 60, max: 60 },
   });
   assert.equal(agent.item, null);
   assert.deepEqual(room.items, [], 'consumed lunch is not dropped');
