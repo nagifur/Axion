@@ -278,3 +278,140 @@ test('editing items keeps the room layout, so creatures keep their current plans
   assert.equal(room.items.length, 0);
   assert.equal(room.props, props);
 });
+
+/** A canvas whose sprites are opaque everywhere, so picking hits each object's whole box. */
+function opaqueCanvas(t) {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'document', original);
+    else delete globalThis.document;
+  });
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {
+      createElement: () => ({
+        getContext: () => ({
+          drawImage() {},
+          getImageData: (_x, _y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4).fill(255) }),
+        }),
+      }),
+    },
+  });
+}
+
+function groupRoom() {
+  const crate = (x, y, extra = {}) => ({ type: 'crate', asset: 'crate', x, y, w: 96, h: 96, flip: false, ...extra });
+  const room = new Room({
+    id: 'group', name: 'Group', level: 1, camera: 'test', width: 600, height: 400,
+    nav: { floor: Array.from({ length: 400 }, () => [0, 600]), exits: [] },
+    props: [crate(0, 0), crate(150, 0, { brokenLook: true, start: { broken: true } }), crate(400, 250)],
+    items: [{ type: 'can', asset: 'item:can', x: 300, y: 50, w: 12, h: 12, flip: false }],
+    links: {},
+  });
+  const assets = { crate: { width: 96, height: 96 }, 'item:can': { width: 96, height: 96 } };
+  return { room, editor: new PropEditor(assets, room, () => {}) };
+}
+
+const press = (key, modifiers = {}) => ({ key, shiftKey: false, metaKey: false, ctrlKey: false, ...modifiers });
+
+test('shift-click builds a group that drags, nudges and cancels together', (t) => {
+  opaqueCanvas(t);
+  const { room, editor } = groupRoom();
+  const [a, b, c] = room.props;
+  editor.pointerDown({ x: 10, y: 10 });
+  editor.pointerUp();
+  editor.pointerDown({ x: 160, y: 10 }, 0, { additive: true });
+  editor.pointerUp();
+  assert.deepEqual([...editor.selection], [a, b]);
+  assert.equal(editor.selected, null, 'single-object controls are off for a group');
+
+  const blocked = room.blockedAreas;
+  editor.pointerDown({ x: 10, y: 10 });
+  editor.pointerMove({ x: 30, y: 15 });
+  assert.equal(room.blockedAreas, blocked, 'navigation is rebuilt on drop, not every drag frame');
+  editor.pointerUp();
+  assert.deepEqual([[a.x, a.y], [b.x, b.y], [c.x, c.y]], [[20, 5], [170, 5], [400, 250]]);
+  assert.deepEqual([...editor.selection], [a, b], 'dragging a member keeps the group');
+
+  editor.key(press('ArrowRight', { shiftKey: true }));
+  assert.deepEqual([a.x, b.x], [30, 180]);
+  editor.pointerDown({ x: 40, y: 10 });
+  editor.pointerMove({ x: 140, y: 110 });
+  editor.key(press('Escape'));
+  assert.deepEqual([[a.x, a.y], [b.x, b.y]], [[30, 5], [180, 5]], 'Esc mid-drag puts the group back');
+  assert.deepEqual([...editor.selection], [a, b]);
+
+  editor.pointerDown({ x: 40, y: 10 });
+  editor.pointerUp();
+  assert.equal(editor.selected, a, 'a plain click without dragging narrows the group to that object');
+  editor.pointerDown({ x: 40, y: 10 }, 0, { additive: true });
+  assert.ok(editor.selection.isEmpty, 'shift-clicking a selected object removes it');
+});
+
+test('dragging across empty floor box-selects props and items, and Shift adds to the selection', (t) => {
+  opaqueCanvas(t);
+  const { room, editor } = groupRoom();
+  const [a, b, c] = room.props;
+  const [can] = room.items;
+  editor.pointerDown({ x: 240, y: 120 });
+  editor.pointerMove({ x: 241, y: 120 });
+  assert.equal(editor.marquee, null, 'tiny movements stay a click');
+  editor.pointerMove({ x: 320, y: 20 });
+  assert.deepEqual(editor.marquee, { x: 240, y: 20, w: 80, h: 100 });
+  assert.deepEqual([...editor.selection], [b, can], 'objects the box touches are selected live');
+  editor.pointerUp();
+  assert.equal(editor.marquee, null);
+
+  editor.pointerDown({ x: 590, y: 390 }, 0, { additive: true });
+  editor.pointerMove({ x: 480, y: 300 });
+  editor.pointerUp();
+  assert.deepEqual(new Set(editor.selection), new Set([b, can, c]));
+
+  editor.pointerDown({ x: 590, y: 390 });
+  editor.pointerUp();
+  assert.ok(editor.selection.isEmpty, 'clicking empty floor clears the selection');
+  assert.equal(editor.key(press('a', { metaKey: true })), true);
+  assert.deepEqual(new Set(editor.selection), new Set([a, b, c, can]));
+  assert.equal(editor.key(press('f', { metaKey: true })), false, 'browser shortcuts such as Cmd+F are not taken over');
+  assert.ok(room.props.every((prop) => !prop.flip));
+});
+
+test('copy and paste duplicate a group under the cursor with its layout and starting state', (t) => {
+  opaqueCanvas(t);
+  const { room, editor } = groupRoom();
+  const [a, b] = room.props;
+  const [can] = room.items;
+  editor.selection.set([a, b, can]);
+  editor.flip();
+  assert.equal(editor.key(press('c', { ctrlKey: true })), true);
+  a.x = 50;
+
+  editor.pointerMove({ x: 300, y: 380 });
+  assert.equal(editor.key(press('v', { metaKey: true })), true);
+  const pasted = [...editor.selection];
+  assert.equal(pasted.length, 3);
+  assert.ok(pasted.every((object) => ![a, b, can].includes(object)), 'the pasted objects are new and selected');
+  assert.deepEqual(pasted.map((object) => [object.type, object.x, object.y, object.flip]), [
+    ['crate', 144, 284, true], ['crate', 294, 284, true], ['can', 444, 334, true],
+  ], 'copied positions, not later edits; the group stands on the cursor');
+  assert.equal(pasted[1].start?.broken, true);
+  assert.equal(pasted[1].look, 'broken');
+  assert.equal(room.props.length, 5);
+  assert.ok(room.authoredItems.has(pasted[2]));
+  assert.deepEqual(room.blockedAreas.length, room.props.filter((prop) => prop.blockedBounds).length);
+  const snippet = JSON.parse(`{${editor.snippet()}}`);
+  assert.equal(snippet.props.length, 5);
+  assert.deepEqual(snippet.items.at(-1), { type: 'can', x: 444, y: 334, flip: true });
+
+  editor.remove();
+  assert.equal(room.props.length, 3);
+  assert.equal(room.items.length, 1);
+  editor.pointerLeave();
+  editor.paste();
+  editor.paste();
+  assert.deepEqual([...editor.selection].map((object) => [object.x, object.y]), [[20, 20], [170, 20], [320, 70]],
+    'without a cursor each paste steps further from the originals');
+  editor.reset();
+  assert.equal(room.props.length, 3);
+  assert.equal(editor.isEdited(), false);
+});

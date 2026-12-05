@@ -344,6 +344,14 @@ camera and press **Edit props / items**:
 2. Drag props to move them. Arrow keys nudge the selected prop by 1px (Shift: 10px),
    **F** flips it, **B** makes it start broken, **O** makes a light start off,
    **Delete** removes it, **Esc** cancels.
+   To work on several objects at once, **Shift**-click to add or remove them, or drag
+   across empty floor to box-select everything the box touches (**Shift**-drag adds to
+   the selection; **Ctrl/⌘+A** selects the whole room). Dragging any selected object moves
+   the group, and the keys above apply to every selected object (**B**/**O** skip props
+   that can't break or switch off). **Esc** during a drag puts the objects back.
+   **Ctrl/⌘+C** copies the selection and **Ctrl/⌘+V** pastes fresh copies standing under
+   the cursor, keeping their layout, flips, interaction sides and starting state. The
+   editor clipboard survives camera switches, so a group can be copied into another room.
 3. Press **Copy** and replace the `"props"` and `"items"` lists in the room's `room.json` with it.
    The editor supports moving, nudging, flipping, deleting and resetting both; power
    and broken-state controls apply only to props. The copied item list reflects the

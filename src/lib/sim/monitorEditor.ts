@@ -5,6 +5,8 @@ import { isPropSide, propTypeOf } from './propTypes.ts';
 
 const COPIED_MS = 1500;
 
+const countLabel = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
+
 /** The debug prop-editor side panel: mirrors the PropEditor state and forwards its buttons. */
 export class EditorPanel {
   editor: PropEditor | null = null;
@@ -42,8 +44,10 @@ export class EditorPanel {
   readonly render = () => {
     const { editor, panel } = this;
     if (!editor || !panel) return;
-    const { room, selected, selectedDoor, placing } = editor;
+    const { room, selected, selection, selectedDoor, placing } = editor;
     const prop = selected instanceof Prop ? selected : null;
+    const breakable = selection.props.filter((candidate) => candidate.breakable);
+    const switchable = selection.props.filter((candidate) => candidate.switchable);
     const edited = editor.isEdited();
     panel.querySelector('[data-editor-room]')!.textContent = `${room.camera} · ${room.name}${edited ? ' · unsaved changes' : ''}`;
     panel.querySelector('[data-editor-file]')!.textContent = `src/sim_assets/rooms/${room.templateId ?? room.id}/room.json`;
@@ -55,8 +59,10 @@ export class EditorPanel {
       : selected
         ? `${selected.type} · x ${selected.x}, y ${selected.y}${selected.flip ? ' · flipped' : ''}` +
           `${prop?.start?.broken ? ' · broken' : ''}${prop?.start?.on === false ? ' · starts off' : ''}`
+      : selection.size > 1
+        ? `${selection.size} selected · ${countLabel(selection.props.length, 'prop')}, ${countLabel(selection.items.length, 'item')}`
         : 'Nothing selected';
-    panel.querySelector<HTMLButtonElement>('[data-editor-flip]')!.disabled = !selected;
+    panel.querySelector<HTMLButtonElement>('[data-editor-flip]')!.disabled = selection.isEmpty;
     const side = panel.querySelector<HTMLSelectElement>('[data-editor-side]')!;
     const placingKind = placing && !placing.startsWith('item:') ? propTypeOf(placing) : null;
     side.disabled = placing ? !placingKind || !!placingKind.seats?.length : !prop || !!prop.kind.seats?.length;
@@ -67,12 +73,14 @@ export class EditorPanel {
       ? mirrorPropSide(prop.kind.interactionSide ?? 'bottom') : prop?.kind.interactionSide ?? 'bottom');
     side.options[0].textContent = `Default (${defaultSide})`;
     const broken = panel.querySelector<HTMLButtonElement>('[data-editor-broken]')!;
-    broken.disabled = !prop?.breakable && !selectedDoor;
-    broken.setAttribute('aria-pressed', String(selectedDoor ? selectedDoor.state.isBroken(selectedDoor.part) : !!prop?.start?.broken));
+    broken.disabled = !breakable.length && !selectedDoor;
+    broken.setAttribute('aria-pressed', String(selectedDoor
+      ? selectedDoor.state.isBroken(selectedDoor.part)
+      : !!breakable.length && breakable.every((candidate) => candidate.start?.broken)));
     const off = panel.querySelector<HTMLButtonElement>('[data-editor-off]')!;
-    off.disabled = !prop?.switchable;
-    off.setAttribute('aria-pressed', String(prop?.start?.on === false));
-    panel.querySelector<HTMLButtonElement>('[data-editor-delete]')!.disabled = !selected;
+    off.disabled = !switchable.length;
+    off.setAttribute('aria-pressed', String(!!switchable.length && switchable.every((candidate) => candidate.start?.on === false)));
+    panel.querySelector<HTMLButtonElement>('[data-editor-delete]')!.disabled = selection.isEmpty;
     for (const button of panel.querySelectorAll<HTMLElement>('[data-editor-add]')) {
       button.setAttribute('aria-pressed', String(button.dataset.editorAdd === placing));
     }

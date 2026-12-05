@@ -7,6 +7,8 @@ import type { Door, Point, Room } from './room.ts';
 import type { Rect } from './navMap.ts';
 import { itemFrame, propFrame, propSheetFeatures, propTypeOf, type PropSide } from './sprites.ts';
 import { passagePartBounds, type PassageDoor, type PassagePart } from './door.ts';
+import { EditorSelection, editorBounds, rectsOverlap, type EditorObject } from './propEditorSelection.ts';
+import { EditorClipboard } from './propEditorClipboard.ts';
 
 /** A passage door or its panel. Their damage is live only; room.json can't start them broken. */
 export interface DoorSelection {
@@ -17,11 +19,33 @@ export interface DoorSelection {
 
 type Outlined = Rect & { type: string };
 
-interface Drag {
-  prop: Prop | Item;
-  offset: Point;
-  moved: boolean;
+/** What the pointer is doing between pointerDown and pointerUp. */
+type Gesture =
+  | {
+    kind: 'move';
+    /** Where the pointer went down; objects move by the distance from here. */
+    anchor: Point;
+    origins: Map<EditorObject, Point>;
+    moved: boolean;
+    /** A plain click on part of a group selects just that object, unless it is dragged. */
+    collapseTo: EditorObject | null;
+  }
+  | {
+    kind: 'marquee';
+    start: Point;
+    end: Point;
+    /** Selection kept from before a Shift-drag; empty for a plain drag. */
+    base: EditorObject[];
+    dragging: boolean;
+  };
+
+export interface PointerModifiers {
+  /** Shift: toggle clicked objects and add marquee hits to the current selection. */
+  additive?: boolean;
 }
+
+/** Room pixels the pointer must travel before a press on empty floor becomes a marquee. */
+const MARQUEE_THRESHOLD = 2;
 
 const COLORS = {
   floor: 'rgba(5, 255, 0, 0.12)',
@@ -30,6 +54,7 @@ const COLORS = {
   outline: 'rgba(255, 255, 255, 0.45)',
   selected: '#f5d970',
   ghost: '#33ff99',
+  marquee: 'rgba(245, 217, 112, 0.12)',
   interaction: '#7ef5ff',
   unavailable: '#ff6060',
 };
@@ -56,13 +81,14 @@ export function itemsSnippet(items: PlacedItem[]): string {
 export class PropEditor {
   active = false;
   room: Room;
-  selected: Prop | Item | null = null;
+  readonly selection = new EditorSelection();
+  readonly clipboard = new EditorClipboard();
   selectedDoor: DoorSelection | null = null;
   /** Prop type or item:<type> waiting to be placed with the next click. */
   placing: string | null = null;
   placingSide?: PropSide;
   cursor: Point | null = null;
-  private drag: Drag | null = null;
+  private gesture: Gesture | null = null;
   private readonly picker: PropPicker;
   /** Original room layouts, for change detection and reset. */
   private readonly original = new Map<Room, Prop[]>();
@@ -81,6 +107,15 @@ export class PropEditor {
     this.setRoom(room);
   }
 
+  /** The selected object when exactly one is selected; single-object controls act on it. */
+  get selected(): EditorObject | null {
+    return this.selection.single;
+  }
+
+  set selected(object: EditorObject | null) {
+    this.selection.set(object ? [object] : []);
+  }
+
   setRoom(room: Room) {
     if (!this.original.has(room)) this.original.set(room, clone(room.props));
     if (!this.originalItems.has(room)) {
@@ -89,11 +124,7 @@ export class PropEditor {
       this.authoredItems.set(room, new Map([...originalItems.keys()].map((item) => [item, item.toData()])));
     }
     this.room = room;
-    this.selected = null;
-    this.selectedDoor = null;
-    this.placing = null;
-    this.placingSide = undefined;
-    this.drag = null;
+    this.deselect();
     this.onChange();
   }
 
@@ -138,11 +169,7 @@ export class PropEditor {
     this.room.authoredItems.clear();
     for (const item of restoredAuthoredItems.keys()) this.room.authoredItems.add(item);
     this.authoredItems.set(this.room, restoredAuthoredItems);
-    this.selected = null;
-    this.selectedDoor = null;
-    this.placing = null;
-    this.placingSide = undefined;
-    this.drag = null;
+    this.deselect();
     this.onChange();
   }
 
@@ -150,14 +177,15 @@ export class PropEditor {
   add(type: string) {
     this.placing = this.placing === type ? null : type;
     this.placingSide = undefined;
-    this.selected = null;
+    this.selection.clear();
     this.selectedDoor = null;
     this.onChange();
   }
 
+  /** Mirrors every selected object in place. */
   flip() {
-    if (!this.selected) return;
-    this.selected.flip = !this.selected.flip;
+    if (this.selection.isEmpty) return;
+    for (const object of this.selection) object.flip = !object.flip;
     this.commit();
   }
 
@@ -172,7 +200,10 @@ export class PropEditor {
     }
   }
 
-  /** Whether the selected prop starts broken, or breaks/repairs the selected door part right away. */
+  /**
+   * Whether the selected props start broken, or breaks/repairs the selected door part right away.
+   * A mixed selection is made all broken first, like a tri-state checkbox.
+   */
   toggleBroken() {
     if (this.selectedDoor) {
       const { state, part } = this.selectedDoor;
@@ -180,115 +211,242 @@ export class PropEditor {
       this.onChange();
       return;
     }
-    if (!(this.selected instanceof Prop) || !this.selected.breakable) return;
-    this.selected.setStart({ broken: !this.selected.start?.broken });
+    const props = this.selection.props.filter((prop) => prop.breakable);
+    if (!props.length) return;
+    const broken = !props.every((prop) => prop.start?.broken);
+    for (const prop of props) prop.setStart({ broken });
     this.commit();
   }
 
-  /** Whether the selected prop starts switched off. */
+  /** Whether the selected switchable props start switched off; a mixed selection is switched off first. */
   toggleOff() {
-    if (!(this.selected instanceof Prop) || !this.selected.switchable) return;
-    this.selected.setStart({ on: this.selected.start?.on === false });
+    const props = this.selection.props.filter((prop) => prop.switchable);
+    if (!props.length) return;
+    const on = props.every((prop) => prop.start?.on === false);
+    for (const prop of props) prop.setStart({ on });
     this.commit();
   }
 
   remove() {
-    const removed = this.selected;
-    if (!removed) return;
-    this.selected = null;
-    if (removed instanceof Item) {
-      this.room.items = this.room.items.filter((item) => item !== removed);
-      this.authoredItems.get(this.room)?.delete(removed);
-      this.room.authoredItems.delete(removed);
-      this.onChange();
-      return;
+    if (this.selection.isEmpty) return;
+    const { props, items } = this.selection;
+    this.selection.clear();
+    if (items.length) {
+      this.room.items = this.room.items.filter((item) => !items.includes(item));
+      for (const item of items) {
+        this.authoredItems.get(this.room)?.delete(item);
+        this.room.authoredItems.delete(item);
+      }
     }
-    this.room.props = this.room.props.filter((prop) => prop !== removed);
-    this.commit();
+    if (props.length) this.room.setProps(this.room.props.filter((prop) => !props.includes(prop)));
+    this.onChange();
   }
 
   nudge(dx: number, dy: number) {
-    if (!this.selected) return;
-    this.selected.x += dx;
-    this.selected.y += dy;
+    if (this.selection.isEmpty) return;
+    for (const object of this.selection) {
+      object.x += dx;
+      object.y += dy;
+    }
     this.commit();
   }
 
-  pointerDown(point: Point, time = 0) {
+  /** Copies the selection to the editor clipboard; returns whether anything was copied. */
+  copy(): boolean {
+    if (this.selection.isEmpty) return false;
+    this.clipboard.copy(this.selection);
+    this.onChange();
+    return true;
+  }
+
+  /** Pastes the clipboard onto the cursor (or beside the originals) and selects the copies. */
+  paste(): boolean {
+    const pasted = this.clipboard.paste(this.cursor);
+    if (!pasted.length) return false;
+    this.deselect();
+    for (const object of pasted) this.insert(object);
+    this.selection.set(pasted);
+    this.commit();
+    return true;
+  }
+
+  selectAll() {
+    this.deselect();
+    this.selection.set([...this.room.props, ...this.room.items]);
+    this.onChange();
+  }
+
+  pointerDown(point: Point, time = 0, { additive = false }: PointerModifiers = {}) {
     if (this.placing) {
       // Same whole-pixel position as the preview that followed the cursor.
       const data = this.ghost(this.placing, { x: Math.floor(point.x), y: Math.floor(point.y) });
-      const prop = this.placing.startsWith('item:') ? new Item(data) : new Prop(data);
-      if (prop instanceof Item) {
-        this.room.items.push(prop);
-        this.authoredItems.get(this.room)?.set(prop, prop.toData());
-        this.room.authoredItems.add(prop);
-      }
-      else this.room.props = [...this.room.props, prop];
-      this.selected = prop;
-      this.selectedDoor = null;
-      this.placing = null;
-      this.placingSide = undefined;
+      const object = this.placing.startsWith('item:') ? new Item(data) : new Prop(data);
+      this.deselect();
+      this.insert(object);
+      this.selection.set([object]);
       this.commit();
       return;
     }
-    const prop = this.picker.atLayout(this.room, point, time);
-    this.selected = prop;
-    // Passage doors are drawn behind every prop.
-    this.selectedDoor = prop ? null : this.doorAt(point);
-    this.drag = prop ? { prop, offset: { x: point.x - prop.x, y: point.y - prop.y }, moved: false } : null;
+    const hit = this.picker.atLayout(this.room, point, time);
+    if (hit) {
+      this.selectedDoor = null;
+      let collapseTo: EditorObject | null = null;
+      if (additive) {
+        if (!this.selection.toggle(hit)) {
+          this.onChange();
+          return;
+        }
+      } else if (this.selection.has(hit) && this.selection.size > 1) {
+        collapseTo = hit;
+      } else {
+        this.selection.set([hit]);
+      }
+      const origins = new Map([...this.selection].map((object) => [object, { x: object.x, y: object.y }]));
+      this.gesture = { kind: 'move', anchor: point, origins, moved: false, collapseTo };
+      this.onChange();
+      return;
+    }
+    // Empty floor: a click picks the door under it (drawn behind every prop), a drag draws a marquee.
+    const base = additive ? [...this.selection] : [];
+    if (!additive) {
+      this.selection.clear();
+      this.selectedDoor = this.doorAt(point);
+    }
+    this.gesture = { kind: 'marquee', start: point, end: point, base, dragging: false };
     this.onChange();
   }
 
   pointerMove(point: Point) {
     this.cursor = { x: Math.floor(point.x), y: Math.floor(point.y) };
-    if (!this.drag) return;
-    const x = Math.round(point.x - this.drag.offset.x);
-    const y = Math.round(point.y - this.drag.offset.y);
-    if (x === this.drag.prop.x && y === this.drag.prop.y) return;
-    this.drag.prop.x = x;
-    this.drag.prop.y = y;
-    this.drag.moved = true;
-    this.onChange();
+    const { gesture } = this;
+    if (gesture?.kind === 'move') this.moveSelection(gesture, point);
+    else if (gesture?.kind === 'marquee') this.dragMarquee(gesture, point);
   }
 
   pointerUp() {
-    // Seats and blocked floor are only worked out again once the prop is dropped.
-    if (this.drag?.moved) this.commit();
-    this.drag = null;
+    const { gesture } = this;
+    this.gesture = null;
+    if (gesture?.kind === 'move') {
+      // Seats and blocked floor are only worked out again once the props are dropped.
+      if (gesture.moved) this.commit();
+      else if (gesture.collapseTo) {
+        this.selection.set([gesture.collapseTo]);
+        this.onChange();
+      }
+    } else if (gesture?.kind === 'marquee' && gesture.dragging) {
+      this.onChange();
+    }
   }
 
   pointerLeave() {
     this.cursor = null;
   }
 
+  /** The marquee being dragged, in room pixels. */
+  get marquee(): Rect | null {
+    const { gesture } = this;
+    if (gesture?.kind !== 'marquee' || !gesture.dragging) return null;
+    const { start, end } = gesture;
+    return {
+      x: Math.min(start.x, end.x), y: Math.min(start.y, end.y),
+      w: Math.abs(end.x - start.x), h: Math.abs(end.y - start.y),
+    };
+  }
+
   /** Handles editor shortcuts. Returns true if the key was used. */
   key(event: KeyboardEvent): boolean {
+    // Cmd on macOS, Ctrl elsewhere; other browser shortcuts (Cmd+F, Ctrl+R…) pass through.
+    if (event.metaKey || event.ctrlKey) {
+      switch (event.key.toLowerCase()) {
+        case 'c': return this.copy();
+        case 'v': return this.paste();
+        case 'a': this.selectAll(); return true;
+        default: return false;
+      }
+    }
     const step = event.shiftKey ? 10 : 1;
+    const selected = !this.selection.isEmpty;
     switch (event.key) {
-      case 'ArrowLeft': this.nudge(-step, 0); return !!this.selected;
-      case 'ArrowRight': this.nudge(step, 0); return !!this.selected;
-      case 'ArrowUp': this.nudge(0, -step); return !!this.selected;
-      case 'ArrowDown': this.nudge(0, step); return !!this.selected;
-      case 'f': case 'F': this.flip(); return !!this.selected;
-      case 'b': case 'B': this.toggleBroken(); return !!this.selected || !!this.selectedDoor;
-      case 'o': case 'O': this.toggleOff(); return !!this.selected;
+      case 'ArrowLeft': this.nudge(-step, 0); return selected;
+      case 'ArrowRight': this.nudge(step, 0); return selected;
+      case 'ArrowUp': this.nudge(0, -step); return selected;
+      case 'ArrowDown': this.nudge(0, step); return selected;
+      case 'f': case 'F': this.flip(); return selected;
+      case 'b': case 'B': this.toggleBroken(); return selected || !!this.selectedDoor;
+      case 'o': case 'O': this.toggleOff(); return selected;
       case 'Delete': case 'Backspace': this.remove(); return true;
       case 'Escape':
-        this.placing = null;
-        this.placingSide = undefined;
-        this.selected = null;
-        this.selectedDoor = null;
+        if (this.gesture) this.cancelGesture();
+        else this.deselect();
         this.onChange();
         return true;
       default: return false;
     }
   }
 
+  /** Clears the selection, any pending placement and any gesture in progress. */
+  private deselect() {
+    this.selection.clear();
+    this.selectedDoor = null;
+    this.placing = null;
+    this.placingSide = undefined;
+    this.gesture = null;
+  }
+
+  /** Adds a new object to the room's authored layout; call commit() afterwards. */
+  private insert(object: EditorObject) {
+    if (object instanceof Item) {
+      this.room.items.push(object);
+      this.authoredItems.get(this.room)?.set(object, object.toData());
+      this.room.authoredItems.add(object);
+    } else {
+      this.room.props = [...this.room.props, object];
+    }
+  }
+
+  private moveSelection(gesture: Extract<Gesture, { kind: 'move' }>, point: Point) {
+    const dx = Math.round(point.x - gesture.anchor.x);
+    const dy = Math.round(point.y - gesture.anchor.y);
+    let changed = false;
+    for (const [object, origin] of gesture.origins) {
+      if (object.x === origin.x + dx && object.y === origin.y + dy) continue;
+      object.x = origin.x + dx;
+      object.y = origin.y + dy;
+      changed = true;
+    }
+    if (!changed) return;
+    gesture.moved = true;
+    this.onChange();
+  }
+
+  private dragMarquee(gesture: Extract<Gesture, { kind: 'marquee' }>, point: Point) {
+    gesture.end = point;
+    if (!gesture.dragging &&
+      Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) < MARQUEE_THRESHOLD) return;
+    gesture.dragging = true;
+    this.selectedDoor = null;
+    const area = this.marquee!;
+    const hits = [...this.room.props, ...this.room.items].filter((object) => rectsOverlap(editorBounds(object), area));
+    this.selection.set(gesture.base);
+    this.selection.add(hits);
+    this.onChange();
+  }
+
+  /** Esc mid-gesture: dragged objects go back where they were, a marquee restores the old selection. */
+  private cancelGesture() {
+    const { gesture } = this;
+    this.gesture = null;
+    if (gesture?.kind === 'move') {
+      for (const [object, origin] of gesture.origins) Object.assign(object, origin);
+    } else if (gesture?.kind === 'marquee') {
+      this.selection.set(gesture.base);
+    }
+  }
+
   /** Items don't affect navigation, so only prop edits rebuild the room layout (which resets plans). */
   private commit() {
-    if (this.selected instanceof Item) this.authoredItems.get(this.room)?.set(this.selected, this.selected.toData());
-    else this.room.setProps(this.room.props);
+    for (const item of this.selection.items) this.authoredItems.get(this.room)?.set(item, item.toData());
+    if (this.selection.props.length) this.room.setProps(this.room.props);
     this.onChange();
   }
 
@@ -365,8 +523,8 @@ export class PropEditor {
     ctx.setLineDash([3 * line, 2 * line]);
     ctx.strokeStyle = COLORS.outline;
     for (const prop of [...room.props, ...room.items]) {
-      const bounds = prop instanceof Prop ? prop.bounds : prop;
-      if (prop !== this.selected) ctx.strokeRect(bounds.x + line / 2, bounds.y + line / 2, bounds.w - line, bounds.h - line);
+      const bounds = editorBounds(prop);
+      if (!this.selection.has(prop)) ctx.strokeRect(bounds.x + line / 2, bounds.y + line / 2, bounds.w - line, bounds.h - line);
     }
     let door: Outlined | null = null;
     for (const { door: passage, part, bounds } of this.doorParts()) {
@@ -378,13 +536,26 @@ export class PropEditor {
     }
     ctx.setLineDash([]);
 
-    if (this.selected) {
-      const { type, x, y } = this.selected;
-      const bounds = this.selected instanceof Prop ? this.selected.bounds : this.selected;
-      this.outline(ctx, { ...bounds, type }, COLORS.selected, scale, `${type} ${x}, ${y}`);
-      if (this.selected instanceof Prop) this.drawInteractions(ctx, this.selected, scale);
+    const { selected } = this;
+    if (selected) {
+      const { type, x, y } = selected;
+      this.outline(ctx, { ...editorBounds(selected), type }, COLORS.selected, scale, `${type} ${x}, ${y}`);
+      if (selected instanceof Prop) this.drawInteractions(ctx, selected, scale);
+    } else if (this.selection.size > 1) {
+      this.drawGroup(ctx, scale);
     }
     if (door) this.outline(ctx, door, COLORS.selected, scale, door.type);
+
+    const marquee = this.marquee;
+    if (marquee) {
+      ctx.fillStyle = COLORS.marquee;
+      ctx.fillRect(marquee.x, marquee.y, marquee.w, marquee.h);
+      ctx.strokeStyle = COLORS.selected;
+      ctx.lineWidth = line;
+      ctx.setLineDash([3 * line, 2 * line]);
+      ctx.strokeRect(marquee.x, marquee.y, marquee.w, marquee.h);
+      ctx.setLineDash([]);
+    }
 
     const ghost = this.placing && this.cursor ? this.ghost(this.placing, this.cursor) : null;
     if (ghost) {
@@ -405,6 +576,25 @@ export class PropEditor {
       }
     }
     ctx.restore();
+  }
+
+  /** Each selected object outlined, plus one labelled box around the whole group. */
+  private drawGroup(ctx: CanvasRenderingContext2D, scale: number) {
+    const line = 1 / scale;
+    ctx.strokeStyle = COLORS.selected;
+    ctx.lineWidth = line;
+    for (const object of this.selection) {
+      const { x, y, w, h } = editorBounds(object);
+      ctx.strokeRect(x - line / 2, y - line / 2, w + line, h + line);
+    }
+    const bounds = this.selection.bounds;
+    if (!bounds) return;
+    const padding = 3 * line;
+    const box = { x: bounds.x - padding, y: bounds.y - padding, w: bounds.w + 2 * padding, h: bounds.h + 2 * padding };
+    ctx.setLineDash([4 * line, 3 * line]);
+    this.outline(ctx, { ...box, type: 'group' }, COLORS.selected, scale,
+      `${this.selection.size} selected ${Math.round(bounds.x)}, ${Math.round(bounds.y)}`);
+    ctx.setLineDash([]);
   }
 
   private drawInteractions(ctx: CanvasRenderingContext2D, prop: Prop, scale: number) {

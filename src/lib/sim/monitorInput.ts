@@ -263,7 +263,7 @@ export function bindFeedInput({
     suppressClick = false;
     if (editorPanel.editor?.active) {
       inputSurface.setPointerCapture(event.pointerId);
-      editorPanel.editor.pointerDown(toRoom(event), world.time);
+      editorPanel.editor.pointerDown(toRoom(event), world.time, { additive: event.shiftKey });
       return;
     }
     const point = toRoom(event);
@@ -364,6 +364,8 @@ export function bindFeedInput({
       return;
     }
     if (!editor?.active || target?.closest('input, textarea')) return;
+    // Selected page text (e.g. a log line) keeps the browser's own copy.
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'c' && window.getSelection()?.isCollapsed === false) return;
     if (editor.key(event)) event.preventDefault();
   };
   listeners.listen(inputSurface, 'pointermove', onPointerMove);

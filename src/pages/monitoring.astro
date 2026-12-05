@@ -390,8 +390,11 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
             <button type="button" class="btn danger" data-editor-delete disabled>Delete</button>
           </div>
           <p class="monitor-editor-help">
-            Pick a prop or item above, then click the feed to place it. Drag them to move them. Arrow keys nudge the selected
-            object by 1px (Shift: 10px), F flips it, B breaks or repairs props, O makes a switchable prop start off, Delete removes it,
+            Pick a prop or item above, then click the feed to place it. Drag them to move them. Shift-click adds or removes
+            objects from the selection; drag across empty floor to box-select (Shift adds to the selection), and drag any
+            selected object to move the whole group. Ctrl/⌘+C copies the selection, Ctrl/⌘+V pastes it under the cursor,
+            Ctrl/⌘+A selects everything in the room. Arrow keys nudge the selection by 1px (Shift: 10px), F flips it,
+            B breaks or repairs props, O makes switchable props start off, Delete removes it,
             Esc cancels. Click a passage door or its panel and press B to break or repair it right away (not saved).
             Red is floor the prop blocks; blue dots are seats. Selected and previewed props label their Collision area,
             Sit points and facing, or Use side and standing point. A red Use marker means there is no nearby walkable floor on that side.
