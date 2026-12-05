@@ -264,7 +264,7 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
                   type="button"
                   class:list={['monitor-floor', { 'is-active': level === initialRoom.level }]}
                   data-monitor-level={level}
-                  aria-pressed={String(level === initialRoom.level)}
+                  aria-pressed={level === initialRoom.level}
                 >
                   <span class="monitor-floor-name">L{level}</span>
                   <span class="monitor-floor-count" title="Personnel and creatures on this floor">
@@ -285,7 +285,7 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
                     class:list={['monitor-map-room', { 'is-active': room.id === initialRoom.id }]}
                     style={`grid-column:${room.map!.col * 2 + 1};grid-row:${room.map!.row * 2 + 1}`}
                     data-monitor-camera={room.id}
-                    aria-pressed={String(room.id === initialRoom.id)}
+                    aria-pressed={room.id === initialRoom.id}
                   >
                     <span class="monitor-map-cam">{room.camera}</span>
                     <span class="monitor-map-name">{room.name}</span>
@@ -321,7 +321,7 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
                           type="button"
                           class:list={['monitor-camera-group-parent', { 'is-active': room.id === initialRoom.id }]}
                           data-monitor-camera={room.id}
-                          aria-pressed={String(room.id === initialRoom.id)}
+                          aria-pressed={room.id === initialRoom.id}
                         >
                           <span class="monitor-map-name">{room.name}</span>
                           <span class="monitor-map-cam">{room.camera}</span>
@@ -335,7 +335,7 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
                         type="button"
                         class:list={['monitor-map-room', { 'is-active': room.id === initialRoom.id }]}
                         data-monitor-camera={room.id}
-                        aria-pressed={String(room.id === initialRoom.id)}
+                        aria-pressed={room.id === initialRoom.id}
                       >
                         <span class="monitor-map-cam">{room.camera}</span>
                         <span class="monitor-map-name">{room.name}</span>
