@@ -206,9 +206,11 @@ const linkClass = (href: string) => patreonUrls.has(href) ? `${linkState(href)} 
 />
 
 <main id="main" tabindex="-1">
-  <section class="card db-shell" aria-labelledby="db-title">
-    <h1 id="db-title">Facility Database <span class="cursor" aria-hidden="true"></span></h1>
-    <p class="lead">Browse internal docs by category.</p>
+  <section class="db-shell" aria-labelledby="db-title">
+    <header class="card db-header">
+      <h1 id="db-title">Facility Database</h1>
+      <p class="lead">Browse internal docs by category.</p>
+    </header>
 
     <div class="db-pane-nav-wrap">
       <nav class="db-pane-nav" role="tablist" aria-label="Database folders">
@@ -237,7 +239,7 @@ const linkClass = (href: string) => patreonUrls.has(href) ? `${linkState(href)} 
         <section id="db-panel-personnel" class="db-panel db-panel-active" role="tabpanel" aria-labelledby="db-tab-personnel">
           <div class="card compact" aria-labelledby="sec-personnel">
             <div class="db-section-tree">
-              <h2 id="sec-personnel" class="db-title-yellow db-title-node"><DatabaseFolderIcon />Personnel</h2>
+              <h2 id="sec-personnel" class="db-title-cyan db-title-node"><DatabaseFolderIcon />Personnel</h2>
               <div class="db-section-branch">
                 <div class="db-content-grid db-tree">
                   <div class="db-content-column">
@@ -267,7 +269,7 @@ const linkClass = (href: string) => patreonUrls.has(href) ? `${linkState(href)} 
         <section id="db-panel-entities" class="db-panel" role="tabpanel" aria-labelledby="db-tab-entities" hidden>
           <div class="card compact" aria-labelledby="sec-entities">
             <div class="db-section-tree">
-              <h2 id="sec-entities" class="db-title-blue db-title-node"><DatabaseFolderIcon />Entities</h2>
+              <h2 id="sec-entities" class="db-title-cyan db-title-node"><DatabaseFolderIcon />Entities</h2>
               <div class="db-section-branch">
                 <div class="db-content-grid db-tree">
                   <div class="db-content-column">
@@ -343,7 +345,7 @@ const linkClass = (href: string) => patreonUrls.has(href) ? `${linkState(href)} 
         <section id="db-panel-levels" class="db-panel" role="tabpanel" aria-labelledby="db-tab-levels" hidden>
           <div class="card compact" aria-labelledby="sec-levels">
             <div class="db-section-tree">
-              <h2 id="sec-levels" class="db-title-pink db-title-node"><DatabaseFolderIcon />Levels</h2>
+              <h2 id="sec-levels" class="db-title-cyan db-title-node"><DatabaseFolderIcon />Levels</h2>
               <div class="db-section-branch">
                 <ul class="db-list db-tree-list">
                   <li><a href="/Levels/0" class={linkState('/Levels/0')}>Level 0</a></li>
@@ -361,7 +363,7 @@ const linkClass = (href: string) => patreonUrls.has(href) ? `${linkState(href)} 
         <section id="db-panel-articles" class="db-panel" role="tabpanel" aria-labelledby="db-tab-articles" hidden>
           <div class="card compact" aria-labelledby="sec-articles">
             <div class="db-section-tree">
-              <h2 id="sec-articles" class="db-title-blue db-title-node"><DatabaseFolderIcon />Reports </h2>
+              <h2 id="sec-articles" class="db-title-cyan db-title-node"><DatabaseFolderIcon />Reports </h2>
               <div class="db-section-branch">
                 {publishedArticles.length > 0 ? (
                   <div class="db-content-grid db-tree">

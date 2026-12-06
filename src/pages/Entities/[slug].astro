@@ -87,7 +87,7 @@ const profileIsPlaceholder = profileImport === placeholderImage;
   id="main"
   class:list={["profile-page", { "is-wanted": entity.wanted }]}
   tabindex="-1"
-  style={`--profile-tint: ${entity.colorTint ?? 'var(--neon-cyan)'}`}
+  style={`--profile-tint: ${entity.colorTint ?? 'var(--primary)'}`}
 >
   <nav class="article-return-top" aria-label="Database navigation">
     <a href={`${base}/database`}>
@@ -104,7 +104,7 @@ const profileIsPlaceholder = profileImport === placeholderImage;
             Patreon submission
           </span>
         )}
-        <h1 class="profile-name">{entity.title}<span class="cursor" aria-hidden="true"></span></h1>
+        <h1 class="profile-name">{entity.title}</h1>
         {entity.nickname && <p class="profile-nickname">"{entity.nickname}"</p>}
         {entity.author && <p class="profile-author">Submission by {entity.author}</p>}
       </div>
