@@ -1069,6 +1069,7 @@
     .db-header h1{ margin:var(--space-2) 0; min-width:0; overflow-wrap:anywhere }
     .db-header .lead{ margin:2px 0 0; font-size:var(--fs-sm); line-height:1.35 }
     .db-pane-nav-wrap{ grid-column:1; grid-row:2; display:flex; flex-direction:column; gap:var(--space-3); align-self:start; position:sticky; top:14px }
+    .db-pane-tabs{ position:relative; min-width:0 }
     .db-pane-nav{ position:relative; display:flex; flex-direction:column; gap:6px; padding:10px; border:1px solid var(--window-border); border-radius:var(--radius); background:var(--panel) }
     .db-tab-indicator{
       position:absolute; top:0; left:0;
@@ -2003,7 +2004,7 @@
         line-height:1.15;
       }
       .db-header .lead{ max-width:none; }
-      .db-pane-nav-wrap{ display:grid; grid-column:auto; grid-row:auto; grid-template-columns:minmax(0,1fr) 34px; min-width:0; align-items:stretch; position:static; }
+      .db-pane-nav-wrap{ grid-column:auto; grid-row:auto; min-width:0; position:static; }
       .db-pane-nav{
         grid-column:auto;
         grid-row:auto;
@@ -2015,7 +2016,6 @@
         scroll-snap-type:x proximity;
         scroll-padding-inline:18px;
         padding:2px 2px 8px;
-        margin-right:-2px;
         scrollbar-width:thin;
         scrollbar-color:var(--primary) transparent;
       }
@@ -2026,14 +2026,20 @@
       .db-pane-nav::-webkit-scrollbar-track{ background:color-mix(in srgb, var(--primary) 8%, transparent); border-radius:var(--radius) }
       .db-pane-nav::-webkit-scrollbar-thumb{ background:var(--primary); border-radius:var(--radius) }
       .db-scroll-cue{
+        position:absolute;
+        top:1px;
+        right:1px;
+        bottom:8px;
         display:grid;
-        width:34px;
-        min-height:42px;
+        width:20px;
         place-items:center;
+        border-radius:0 var(--radius) var(--radius) 0;
+        background:linear-gradient(to right, transparent, var(--panel) 65%);
         color:var(--primary);
         font-family:var(--font-mono);
-        font-size:var(--fs-xl);
+        font-size:var(--fs-sm);
         line-height:1;
+        pointer-events:none;
         opacity:var(--scroll-cue-opacity, 1);
         transition:opacity var(--dur-micro) var(--ease-out);
       }

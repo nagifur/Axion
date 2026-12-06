@@ -838,7 +838,7 @@ document.addEventListener('astro:page-load', function () {
       var progress = maxScroll > 0 ? tablist.scrollLeft / maxScroll : 0;
       var scrollWrap = tablist.parentElement;
       if (scrollWrap) {
-        scrollWrap.style.setProperty('--scroll-cue-opacity', String(Math.max(0.25, 1 - progress * 0.7)));
+        scrollWrap.style.setProperty('--scroll-cue-opacity', String(maxScroll - tablist.scrollLeft > 1 ? Math.max(0.25, 1 - progress * 0.7) : 0));
       }
     }
 
