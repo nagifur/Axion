@@ -1,5 +1,5 @@
 import type { Point, Room } from './room.ts';
-import { Prop, propDepthAt } from './prop.ts';
+import { Prop, propDepth, propDepthAt } from './prop.ts';
 import { Item, type PlacedItem } from './item.ts';
 import type { Particle, ParticleEmissionSampler } from './particles.ts';
 import type { Rect } from './navMap.ts';
@@ -87,8 +87,11 @@ export class PropPicker {
 
   private pick<T extends Prop | Item>(objects: readonly T[], point: Point, time: number): T | null {
     const bounds = (object: Prop | Item) => object instanceof Prop ? object.bounds : object;
-    const depth = (object: Prop | Item) => object instanceof Prop ? propDepthAt(object, point.x) : object.y + object.h;
-    const front = [...objects].reverse().sort((a, b) => depth(b) - depth(a));
+    const depth = (object: Prop | Item) => object instanceof Prop
+      ? object.layer === 'foreground' ? propDepth(object) : propDepthAt(object, point.x)
+      : object.y + object.h;
+    const layer = (object: Prop | Item) => object instanceof Prop && object.layer === 'foreground' ? 1 : 0;
+    const front = [...objects].reverse().sort((a, b) => layer(b) - layer(a) || depth(b) - depth(a));
     const inBox = front.filter((prop) => {
       const box = bounds(prop);
       return point.x >= box.x && point.x < box.x + box.w && point.y >= box.y && point.y < box.y + box.h;

@@ -17,6 +17,12 @@ export interface PropState {
 
 /** How a prop starts unless room.json says otherwise. */
 export const DEFAULT_PROP_STATE: Readonly<PropState> = { on: true, broken: false };
+export type PropLayer = 'scene' | 'foreground';
+
+export function isPropLayer(value: unknown): value is PropLayer {
+  return value === 'scene' || value === 'foreground';
+}
+
 export const PROP_BREAK_CHANCE = 0.01;
 const INTERACTION_GAP = 4;
 const INTERACTION_SNAP_DISTANCE = 16;
@@ -44,6 +50,8 @@ export interface PlacedProp {
   w: number;
   h: number;
   flip: boolean;
+  /** Scene depth sorting by default; foreground props draw above all room foregrounds. */
+  layer?: PropLayer;
   /** Optional interaction-side override, relative to the unflipped artwork. */
   interactionSide?: PropSide;
   /** Visible artwork relative to the unflipped frame. Not written to room.json. */
@@ -110,6 +118,7 @@ export class Prop implements PlacedProp {
   readonly h: number;
   readonly artBounds?: Rect;
   flip: boolean;
+  layer: PropLayer;
   interactionSide?: PropSide;
   start?: Partial<PropState>;
   on: boolean;
@@ -135,6 +144,7 @@ export class Prop implements PlacedProp {
     this.h = data.h;
     if (data.artBounds) this.artBounds = { ...data.artBounds };
     this.flip = data.flip;
+    this.layer = data.layer ?? 'scene';
     this.interactionSide = data.interactionSide;
     this.sheetSwitchable = data.switchable === true && !propTypeOf(data.type).switchable;
     if (data.brokenLook === true) this.brokenLook = true;
@@ -419,6 +429,7 @@ export class Prop implements PlacedProp {
     const { type, asset, x, y, w, h, flip } = this;
     return {
       type, asset, x, y, w, h, flip,
+      ...(this.layer !== 'scene' ? { layer: this.layer } : {}),
       ...(this.interactionSide ? { interactionSide: this.interactionSide } : {}),
       ...(this.artBounds ? { artBounds: { ...this.artBounds } } : {}),
       ...(this.sheetSwitchable ? { switchable: true } : {}),

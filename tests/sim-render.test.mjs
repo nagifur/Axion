@@ -176,6 +176,69 @@ test('a room instance draws its shared template image', (t) => {
   assert.deepEqual(draws, [image]);
 });
 
+test('foreground props render and pick above scene objects and all foregrounds, below lighting', (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'document', original); else delete globalThis.document;
+  });
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {
+      createElement() {
+        const draws = [];
+        const ctx = {
+          globalAlpha: 1,
+          setTransform() {}, translate() {}, scale() {}, putImageData() {}, save() {}, restore() {},
+          fillRect() { draws.push(this.fillStyle); },
+          drawImage(image) { draws.push(image); },
+          getImageData(_x, _y, w, h) { return { data: new Uint8ClampedArray(w * h * 4).fill(255) }; },
+        };
+        return { width: 200, height: 160, draws, getContext() { return ctx; } };
+      },
+    },
+  });
+  const backdrop = {};
+  const counter = { width: 200, height: 160 };
+  const ceiling = { width: 200, height: 160 };
+  const normalImage = { width: 96, height: 96 };
+  const raisedImage = { width: 96, height: 96 };
+  const makeProp = (asset, y, layer) => new Prop({
+    type: 'fixture', asset, x: 50, y, w: 96, h: 96, flip: false, layer,
+  });
+  const normal = makeProp('normal', 45);
+  const raised = makeProp('raised', 40, 'foreground');
+  const room = {
+    id: 'room', width: 200, height: 160, props: [raised, normal], items: [], doors: [],
+    foregrounds: ['fg_counter.png', 'fg_ceiling.png'], foregroundDepths: { 'fg_counter.png': 145 },
+    visualDarkness: 1,
+  };
+  const assets = {
+    character: { width: 576, height: 1152 }, 'room:room': backdrop,
+    'foreground:room:fg_counter.png': counter, 'foreground:room:fg_ceiling.png': ceiling,
+    normal: normalImage, raised: raisedImage,
+  };
+  const canvas = document.createElement('canvas');
+  const renderer = new Renderer(canvas, assets, room);
+  const agent = new Agent({ scale: 1, behavior: { speed: 1 } }, room, { x: 100, y: 150 });
+  const actorImage = renderer.sheet(1).normal;
+  const world = { time: 0, actorsIn: () => [agent], elevatorFor() {}, particles: { in: () => [] } };
+  const draw = () => {
+    canvas.draws.length = 0;
+    renderer.draw(world, new Map());
+    return canvas.draws.filter((draw) => draw !== 'rgba(0, 0, 0, 0.22)');
+  };
+  assert.deepEqual(draw(), ['#05080d', backdrop, normalImage, counter, actorImage, ceiling, raisedImage, 'rgba(0, 0, 0, 0.55)']);
+  const picker = new PropPicker(assets);
+  assert.equal(picker.atLayout(room, { x: 60, y: 60 }), raised, 'raised props win even with a shallower floor depth');
+  normal.layer = 'foreground';
+  assert.deepEqual(draw(), ['#05080d', backdrop, counter, actorImage, ceiling, raisedImage, normalImage, 'rgba(0, 0, 0, 0.55)']);
+  assert.equal(picker.at(room, { x: 60, y: 60 }), normal, 'foreground props sort amongst themselves');
+  normal.layer = 'scene';
+  raised.layer = 'scene';
+  assert.deepEqual(draw(), ['#05080d', backdrop, raisedImage, normalImage, counter, actorImage, ceiling, 'rgba(0, 0, 0, 0.55)']);
+  assert.equal(picker.at(room, { x: 60, y: 60 }), normal, 'normal depth order is restored');
+});
+
 test('missing character cells, including rows beyond the sheet, use the placeholder in both scaled sheets', async (t) => {
   const originalImage = Object.getOwnPropertyDescriptor(globalThis, 'Image');
   const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');

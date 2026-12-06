@@ -1,4 +1,4 @@
-import { Prop, mirrorPropSide } from './prop.ts';
+import { Prop, isPropLayer, mirrorPropSide } from './prop.ts';
 import type { PropEditor } from './propEditor.ts';
 import type { Point } from './room.ts';
 import { isPropSide, propTypeOf } from './propTypes.ts';
@@ -58,13 +58,18 @@ export class EditorPanel {
           `${selectedDoor.state.isBroken(selectedDoor.part) ? ' · broken' : ''} · live only, not saved`
       : selected
         ? `${selected.type} · x ${selected.x}, y ${selected.y}${selected.flip ? ' · flipped' : ''}` +
-          `${prop?.start?.broken ? ' · broken' : ''}${prop?.start?.on === false ? ' · starts off' : ''}`
+          `${prop?.start?.broken ? ' · broken' : ''}${prop?.start?.on === false ? ' · starts off' : ''}` +
+          `${prop?.layer === 'foreground' ? ' · above foreground' : ''}`
       : selection.size > 1
         ? `${selection.size} selected · ${countLabel(selection.props.length, 'prop')}, ${countLabel(selection.items.length, 'item')}`
         : 'Nothing selected';
     panel.querySelector<HTMLButtonElement>('[data-editor-flip]')!.disabled = selection.isEmpty;
     const side = panel.querySelector<HTMLSelectElement>('[data-editor-side]')!;
     const placingKind = placing && !placing.startsWith('item:') ? propTypeOf(placing) : null;
+    const layer = panel.querySelector<HTMLSelectElement>('[data-editor-layer]')!;
+    layer.disabled = placing ? !placingKind : !selection.props.length;
+    const layers = new Set(selection.props.map((candidate) => candidate.layer));
+    layer.value = placing ? editor.placingLayer : layers.size === 1 ? selection.props[0].layer : '';
     side.disabled = placing ? !placingKind || !!placingKind.seats?.length : !prop || !!prop.kind.seats?.length;
     const override = placing ? editor.placingSide
       : prop?.interactionSide && prop.flip ? mirrorPropSide(prop.interactionSide) : prop?.interactionSide;
@@ -109,7 +114,13 @@ export class EditorPanel {
 
   private readonly onSideChange = (event: Event) => {
     const target = event.target;
-    if (!(target instanceof HTMLSelectElement) || !target.hasAttribute('data-editor-side')) return;
+    if (!(target instanceof HTMLSelectElement)) return;
+    if (target.hasAttribute('data-editor-layer')) {
+      if (!isPropLayer(target.value)) throw new Error(`Unknown prop layer "${target.value}".`);
+      this.editor?.setLayer(target.value);
+      return;
+    }
+    if (!target.hasAttribute('data-editor-side')) return;
     const side = target.value;
     if (!side) this.editor?.setInteractionSide(undefined);
     else if (isPropSide(side)) this.editor?.setInteractionSide(side);

@@ -296,6 +296,18 @@ test('configured big props use 192px cells with independent animation and state 
   const reloaded = new Room(await loadRoom('test-room', assetsDir)).props[0];
   assert.equal(reloaded.interactionSide, 'right');
   assert.equal(reloaded.side, 'left', 'the saved side mirrors with the artwork');
+  json.props[0].layer = 'foreground';
+  await writeFile(path.join(roomDir, 'room.json'), JSON.stringify(json));
+  assert.equal(new Room(await loadRoom('test-room', assetsDir)).props[0].layer, 'foreground');
+  json.props[0].layer = 'scene';
+  await writeFile(path.join(roomDir, 'room.json'), JSON.stringify(json));
+  assert.equal(new Room(await loadRoom('test-room', assetsDir)).props[0].layer, 'scene');
+  for (const layer of ['ceiling', null, 1, true]) {
+    json.props[0].layer = layer;
+    await writeFile(path.join(roomDir, 'room.json'), JSON.stringify(json));
+    await assert.rejects(loadRoom('test-room', assetsDir), /prop 1.*layer.*scene.*foreground/);
+  }
+  delete json.props[0].layer;
   json.props[0].interactionSide = 'diagonal';
   await writeFile(path.join(roomDir, 'room.json'), JSON.stringify(json));
   await assert.rejects(loadRoom('test-room', assetsDir), /interactionSide.*top.*bottom.*left.*right/);

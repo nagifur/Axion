@@ -1,7 +1,7 @@
 // Debug-only tool for placing props and items, then copying them into room.json.
 
 import { drawItemSprite, drawPropSprite, PropPicker, type Assets } from './render.ts';
-import { Prop, mirrorPropSide, propBounds, type PlacedProp } from './prop.ts';
+import { Prop, mirrorPropSide, propBounds, type PlacedProp, type PropLayer } from './prop.ts';
 import { Item, type PlacedItem } from './item.ts';
 import type { Door, Point, Room } from './room.ts';
 import type { Rect } from './navMap.ts';
@@ -67,6 +67,7 @@ export function propsSnippet(props: PlacedProp[]): string {
   if (!props.length) return '"props": []';
   const lines = props.map((prop) =>
     `  { "type": ${JSON.stringify(prop.type)}, "x": ${prop.x}, "y": ${prop.y}${prop.flip ? ', "flip": true' : ''}` +
+    `${prop.layer === 'foreground' ? ', "layer": "foreground"' : ''}` +
     `${prop.interactionSide ? `, "interactionSide": ${JSON.stringify(prop.interactionSide)}` : ''}` +
     `${prop.start?.on === false ? ', "on": false' : ''}${prop.start?.broken ? ', "broken": true' : ''} }`);
   return `"props": [\n${lines.join(',\n')}\n]`;
@@ -87,6 +88,7 @@ export class PropEditor {
   /** Prop type or item:<type> waiting to be placed with the next click. */
   placing: string | null = null;
   placingSide?: PropSide;
+  placingLayer: PropLayer = 'scene';
   cursor: Point | null = null;
   private gesture: Gesture | null = null;
   private readonly picker: PropPicker;
@@ -177,6 +179,7 @@ export class PropEditor {
   add(type: string) {
     this.placing = this.placing === type ? null : type;
     this.placingSide = undefined;
+    this.placingLayer = 'scene';
     this.selection.clear();
     this.selectedDoor = null;
     this.onChange();
@@ -187,6 +190,15 @@ export class PropEditor {
     if (this.selection.isEmpty) return;
     for (const object of this.selection) object.flip = !object.flip;
     this.commit();
+  }
+
+  setLayer(layer: PropLayer) {
+    if (this.placing && !this.placing.startsWith('item:')) {
+      this.placingLayer = layer;
+    } else {
+      for (const prop of this.selection.props) prop.layer = layer;
+    }
+    this.onChange();
   }
 
   /** Sets the screen-facing side for the selected or as-yet-unplaced prop. */
@@ -390,6 +402,7 @@ export class PropEditor {
     this.selectedDoor = null;
     this.placing = null;
     this.placingSide = undefined;
+    this.placingLayer = 'scene';
     this.gesture = null;
   }
 
@@ -471,6 +484,7 @@ export class PropEditor {
       type, asset, flip: false, w: frame.w, h: frame.h,
       x: Math.round(at.x - bounds.x - bounds.w / 2), y: Math.round(at.y - bounds.y - bounds.h),
       ...(this.placingSide ? { interactionSide: this.placingSide } : {}),
+      ...(this.placingLayer === 'foreground' ? { layer: this.placingLayer } : {}),
       ...features,
     };
   }

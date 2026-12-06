@@ -578,6 +578,17 @@ changing those coordinates. Everything painted in
 (a railing or pillar that people can walk in front of and behind), or a foreground
 layer for artwork that covers occupants (optionally with its own floor depth).
 
+For an individual prop that must sit above the room's foreground artwork (such
+as a lunch deposit mounted on a cafeteria counter), add `"layer": "foreground"`
+to its placement. The debug editor's **Draw layer** selector applies this to a
+new prop or all selected props; copying, pasting and resetting preserve it.
+These props draw above all room foregrounds, south doors and occupants, but
+below room lighting effects, sorted amongst themselves by floor depth. Their
+collision, seats and interaction positions do not change. Omit `layer` (or use
+`"scene"`) for normal floor-depth sorting, including props behind dorm ceilings.
+The setting belongs to the placement, not the prop type. Copy the editor's
+updated lists into `room.json` to persist edits.
+
 ### Foreground Walls and Ceilings
 
 For walls or ceilings that should cover the occupants and become see-through,

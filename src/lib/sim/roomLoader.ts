@@ -15,6 +15,7 @@ import { DOOR_STYLES, isDoorStyle, type DoorConfig } from './door.ts';
 import { checkShafts, linkRooms, orderRooms, roomJsonPath, type DeclaredExit, type LoadedRoom } from './facilityLayout.ts';
 import { SIM_ASSETS_DIR, checkDoorAssets, imageSize, listPropTypes, propImage } from './roomAssets.ts';
 import { isRoomType, ROOM_TYPES } from './roomTypes.ts';
+import { isPropLayer } from './prop.ts';
 
 export { checkShafts, linkRooms, orderRooms, type LoadedRoom } from './facilityLayout.ts';
 export { SIM_ASSETS_DIR, itemPreview, listPropTypes, propPreview } from './roomAssets.ts';
@@ -285,7 +286,7 @@ async function readRoom(id: string, assetsDir: string): Promise<UnlabelledRoom> 
   const known = entries.length ? await listPropTypes(assetsDir) : [];
   const propImages = new Map<string, PropSheetImage>();
   for (const [index, entry] of entries.entries()) {
-    const { type, x, y, flip, on, broken, interactionSide } = entry ?? {};
+    const { type, x, y, flip, on, broken, interactionSide, layer } = entry ?? {};
     if (typeof type !== 'string' || !known.includes(type)) {
       throw new NavMapError(
         `${label}/room.json: prop ${index + 1} has unknown type "${type}". ` +
@@ -294,6 +295,9 @@ async function readRoom(id: string, assetsDir: string): Promise<UnlabelledRoom> 
     }
     if (!Number.isInteger(x) || !Number.isInteger(y)) {
       throw new NavMapError(`${label}/room.json: prop ${index + 1} (${type}) needs whole-number "x" and "y".`);
+    }
+    if (layer !== undefined && !isPropLayer(layer)) {
+      throw new NavMapError(`${label}/room.json: prop ${index + 1} (${type}) "layer" must be "scene" or "foreground".`);
     }
     if (interactionSide !== undefined && !isPropSide(interactionSide)) {
       throw new NavMapError(`${label}/room.json: prop ${index + 1} (${type}) "interactionSide" must be "top", "bottom", "left", or "right".`);
@@ -325,6 +329,7 @@ async function readRoom(id: string, assetsDir: string): Promise<UnlabelledRoom> 
     const { asset } = kind;
     props.push({
       type, asset, x, y, w: frame.w, h: frame.h, flip: flip === true,
+      ...(layer === 'foreground' ? { layer } : {}),
       ...(interactionSide !== undefined ? { interactionSide } : {}),
       ...propSheetFeatures(type, image),
       ...(Object.keys(start).length ? { start } : {}),

@@ -33,6 +33,47 @@ test('the snippet reproduces a real room.json', async () => {
   assert.deepEqual(props.map((p) => [p.type, p.x, p.y, !!p.flip]), data.props.map((p) => [p.type, p.x, p.y, p.flip]));
 });
 
+test('cafeteria deposits opt into foreground layering without changing the prop type', async () => {
+  const data = await loadRoom('level-1-cafeteria');
+  const room = new Room(data);
+  const deposits = room.props.filter((prop) => prop.type === 'big_lunch_deposit');
+  assert.equal(deposits.length, 3);
+  assert.ok(deposits.every((prop) => prop.layer === 'foreground'));
+  assert.ok(room.props.filter((prop) => prop.type !== 'big_lunch_deposit').every((prop) => prop.layer === 'scene'));
+  const saved = JSON.parse(`{${propsSnippet(room.props)}}`).props;
+  assert.equal(saved.filter((prop) => prop.layer === 'foreground').length, 3);
+  assert.equal(new Prop({ ...deposits[0].toData(), layer: undefined }).layer, 'scene');
+});
+
+test('prop layers survive placement, group edits, clipboard snapshots and reset', () => {
+  const room = new Room({
+    id: 'test', name: 'Test', level: 1, camera: 'test', width: 240, height: 220,
+    nav: { floor: Array.from({ length: 220 }, () => [0, 240]), exits: [] },
+    props: [{ ...prop('fixture', 20, 20), layer: 'foreground' }], links: {},
+  });
+  const editor = new PropEditor({ fixture: { width: 96, height: 96 } }, room, () => {});
+  editor.add('fixture');
+  editor.setLayer('foreground');
+  editor.pointerDown({ x: 130, y: 130 });
+  const placed = editor.selected;
+  assert.equal(placed.layer, 'foreground');
+  assert.equal(new Prop(placed.toData()).layer, 'foreground');
+  assert.equal(editor.placingLayer, 'scene', 'placement preferences do not leak to the next prop');
+  editor.selectAll();
+  editor.copy();
+  editor.setLayer('scene');
+  assert.ok(room.props.every((prop) => prop.layer === 'scene'));
+  assert.ok(JSON.parse(`{${editor.snippet()}}`).props.every((prop) => !('layer' in prop)));
+  editor.paste();
+  assert.ok(editor.selection.props.every((prop) => prop.layer === 'foreground'), 'clipboard retains the copied layers');
+  assert.equal(JSON.parse(`{${editor.snippet()}}`).props.filter((prop) => prop.layer === 'foreground').length, 2);
+  assert.equal(editor.isEdited(), true);
+  editor.reset();
+  assert.equal(room.props.length, 1);
+  assert.equal(room.props[0].layer, 'foreground');
+  assert.equal(editor.isEdited(), false);
+});
+
 test('any image in props/ can be placed as decoration, except elevator parts', async () => {
   assert.deepEqual(placeablePropTypes(['plant', 'elevator_door', 'big_elevator_door', 'elevator_lights', 'bench']), [
     'bench', 'big_bathtub', 'big_sink_f', 'chair', 'check_in', 'glass', 'glass_angle', 'glass_half', 'light', 'plant', 'stall', 'table', 'vending_machine',

@@ -293,6 +293,7 @@ export class Renderer extends ActorRenderer {
       drawables.push({ depth, draw: () => this.drawForeground(file, world, reveal, depth) });
     }
     for (const prop of room.props) {
+      if (prop.layer === 'foreground') continue;
       if (!propTypeOf(prop.type).depthLine) {
         drawables.push({ depth: propDepth(prop) - 0.5, draw: () => this.drawProp(prop, world.time) });
         continue;
@@ -334,6 +335,9 @@ export class Renderer extends ActorRenderer {
     this.drawPassageDoors(world, true);
     for (const file of room.foregrounds ?? []) {
       if (room.foregroundDepths?.[file] === undefined) this.drawForeground(file, world, reveal);
+    }
+    for (const prop of room.props.filter((prop) => prop.layer === 'foreground').sort((a, b) => propDepth(a) - propDepth(b))) {
+      this.drawProp(prop, world.time);
     }
 
     // Emergency lighting looks as dim as darkness, tinted red, without changing gameplay darkness.
