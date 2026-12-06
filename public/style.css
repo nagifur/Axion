@@ -742,8 +742,8 @@
     }
     @keyframes bulletin-scroll{ from{ transform:translateX(0) } to{ transform:translateX(-50%) } }
 
-    aside .card{padding:42px var(--space-4) var(--space-4)}
-    aside .card h2{
+    aside .card, .status-card{padding:42px var(--space-4) var(--space-4)}
+    aside .card h2, .status-card h2{
       color:var(--primary);
       margin:var(--space-2) 0 var(--space-2);
       font-size:var(--fs-md);
