@@ -395,4 +395,7 @@ const linkClass = (href: string) => patreonUrls.has(href) ? `${linkState(href)} 
     </div>
   </section>
 </main>
+<script is:inline>
+  restoreDatabaseTab(document, window.location.search);
+</script>
 <Footer></Footer>

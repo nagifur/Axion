@@ -1,5 +1,6 @@
 ---
 import { ClientRouter } from 'astro:transitions';
+import databaseTabsScript from '../lib/databaseTabs.js?raw';
 import 'katex/dist/katex.min.css';
 
 interface Props {
@@ -48,6 +49,7 @@ const ogImageURL = new URL(image, Astro.site);
       try { if (animations === 'on' && !sessionStorage.getItem('axion-boot-seen')) document.documentElement.setAttribute('data-boot', ''); } catch (_) {}
     })();
   </script>
+  <script is:inline set:html={databaseTabsScript}></script>
   <meta name="color-scheme" content="dark light" />
   <ClientRouter />
   <link rel="preload" href={rootUrl('Logo.svg')} as="image" type="image/svg+xml" />

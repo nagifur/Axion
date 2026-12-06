@@ -185,11 +185,11 @@
       --control-border:rgba(13,61,86,0.24);
       --stat-cell:rgba(15,93,122,0.08);
       --title-bar-line:rgba(13,61,86,0.14);
-      --primary:#0f5d7a;
+      --primary:#067199;
       --on-primary:#ffffff;
-      --accent:#8a5300;
-      --ok:#1c7236;
-      --danger:#a33636;
+      --accent:#e78b00;
+      --ok:#0aa639;
+      --danger:#c70000;
       --danger-shade:#2a0a0a;
       --unavailable:#5f666b;
       --level-1:#29589e;

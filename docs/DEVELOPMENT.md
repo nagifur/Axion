@@ -55,6 +55,10 @@ the top of the file: `motionEnabled()`, `motionMs(token)`, and
   `.is-locked` stops the reveal from replaying when the card is moved.
 - Terminal replies (`.console-reply`) fade in; echoed commands appear instantly.
 - Database tabs move a 2px `.db-tab-indicator` with transforms only.
+  [`src/lib/databaseTabs.js`](../src/lib/databaseTabs.js), inlined in the head,
+  restores the selected tab before the first paint and before Astro document swaps.
+  Valid `?tab=` deep links override the saved `db-active-tab`; initialization does
+  not animate or move focus.
 - Legend filters dim the records that are leaving, FLIP the ones that remain,
   then fade restored records back in.
 - Facility map levels trace their rule in the level tint on hover or keyboard focus.
