@@ -4,6 +4,7 @@
 document.addEventListener('astro:before-swap', function (event) {
   var current = document.documentElement.getAttribute('data-theme');
   if (current) event.newDocument.documentElement.setAttribute('data-theme', current);
+  event.newDocument.documentElement.setAttribute('data-animations', document.documentElement.getAttribute('data-animations') || 'on');
   // The incoming document's <html> is fresh (no 'js' class yet), so the inline
   // .tooltip-bubble fallback would flash alongside the JS portal without this.
   event.newDocument.documentElement.classList.add('js');
@@ -83,6 +84,16 @@ document.addEventListener('keydown', function (event) {
 // DOM bindings must be re-run after every navigation via astro:page-load.
 document.addEventListener('astro:page-load', function () {
   var topWindowZ = 9996;
+
+  function motionEnabled() {
+    return !document.body.classList.contains('animations-off')
+      && document.documentElement.getAttribute('data-animations') !== 'off'
+      && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  function windowExitDelay(card) {
+    return parseFloat(getComputedStyle(card).getPropertyValue('--dur-exit')) + 50;
+  }
 
   function getOwnFullscreenButton(card) {
     return card.querySelector(':scope > .window-controls .window-control-fullscreen');
@@ -220,7 +231,7 @@ document.addEventListener('astro:page-load', function () {
   }
 
   function exitFullscreenWindow(card) {
-    var animationsOff = document.body.classList.contains('animations-off') || document.documentElement.getAttribute('data-animations') === 'off';
+    var animationsOff = !motionEnabled();
     var exitTimer = null;
     function restoreWindow() {
       if (!card.classList.contains('is-window-fullscreen')) return;
@@ -236,10 +247,10 @@ document.addEventListener('astro:page-load', function () {
     }
 
     card.classList.add('is-window-restoring');
-    card.addEventListener('animationend', function(event) {
-      if (event.target === card && event.animationName === 'window-fullscreen-close') restoreWindow();
+    card.addEventListener('transitionend', function(event) {
+      if (event.target === card && event.propertyName === 'opacity') restoreWindow();
     }, { once: true });
-    exitTimer = window.setTimeout(restoreWindow, 360);
+    exitTimer = window.setTimeout(restoreWindow, windowExitDelay(card));
   }
 
   function clearFullscreenWindow(activeCard) {
@@ -358,7 +369,7 @@ document.addEventListener('astro:page-load', function () {
       closeButton.addEventListener('click', function(event){
         event.preventDefault();
         event.stopPropagation();
-        var animationsOff = document.body.classList.contains('animations-off') || document.documentElement.getAttribute('data-animations') === 'off';
+        var animationsOff = !motionEnabled();
         var closeTimer = null;
         function closeWindow() {
           if (card.classList.contains('is-window-closed')) return;
@@ -371,10 +382,10 @@ document.addEventListener('astro:page-load', function () {
           closeWindow();
         } else {
           card.classList.add('is-window-closing');
-          card.addEventListener('animationend', function(event){
-            if (event.target === card) closeWindow();
+          card.addEventListener('transitionend', function(event){
+            if (event.target === card && event.propertyName === 'opacity') closeWindow();
           }, { once: true });
-          closeTimer = window.setTimeout(closeWindow, 320);
+          closeTimer = window.setTimeout(closeWindow, windowExitDelay(card));
         }
         if (card.classList.contains('is-window-fullscreen')) {
           document.body.classList.remove('has-fullscreen-window');
@@ -548,7 +559,7 @@ document.addEventListener('astro:page-load', function () {
         document.documentElement.classList.remove('theme-switching');
         document.body.classList.remove('theme-switching');
         themeSwitchTimer = null;
-      }, 600);
+      }, 230);
     }
 
     function applyTheme(theme){
@@ -627,6 +638,11 @@ document.addEventListener('astro:page-load', function () {
     var tabs = Array.prototype.slice.call(tablist.querySelectorAll('[role="tab"]'));
     var panels = Array.prototype.slice.call(document.querySelectorAll('.db-panel[role="tabpanel"]'));
     if (!tabs.length || !panels.length) return;
+    panels.forEach(function(panel){
+      panel.addEventListener('animationend', function(event){
+        if (event.target === panel) panel.removeAttribute('data-motion-reveal');
+      });
+    });
 
     function updateScrollCue(){
       var maxScroll = tablist.scrollWidth - tablist.clientWidth;
@@ -643,7 +659,7 @@ document.addEventListener('astro:page-load', function () {
 
     var tabStorageKey = 'db-active-tab';
 
-    function setActiveTab(tab, shouldFocus){
+    function setActiveTab(tab, shouldFocus, reveal){
       var controlsId = tab.getAttribute('aria-controls');
 
       tabs.forEach(function(item){
@@ -654,6 +670,8 @@ document.addEventListener('astro:page-load', function () {
 
       panels.forEach(function(panel){
         var isTarget = panel.id === controlsId;
+        var wasHidden = panel.hidden;
+        panel.toggleAttribute('data-motion-reveal', !!(reveal && isTarget && wasHidden && motionEnabled()));
         panel.hidden = !isTarget;
         panel.classList.toggle('db-panel-active', isTarget);
       });
@@ -667,7 +685,7 @@ document.addEventListener('astro:page-load', function () {
 
     tabs.forEach(function(tab){
       tab.addEventListener('click', function(){
-        setActiveTab(tab, false);
+        setActiveTab(tab, false, true);
       });
 
       tab.addEventListener('keydown', function(event){
@@ -688,7 +706,7 @@ document.addEventListener('astro:page-load', function () {
         }
 
         event.preventDefault();
-        setActiveTab(tabs[nextIndex], true);
+        setActiveTab(tabs[nextIndex], true, true);
       });
     });
 
@@ -764,7 +782,7 @@ document.addEventListener('astro:page-load', function () {
     apply();
   })();
 
-  // Animation toggle: apply and persist atmospheric motion preference
+  // Animation toggle: apply and persist motion preference
   (function(){
     var storageKey = 'animations';
     var toggle = document.getElementById('animations-toggle');

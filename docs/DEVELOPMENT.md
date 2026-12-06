@@ -25,6 +25,22 @@ Astro reports the exact URL in the terminal.
 Pushes to `main` trigger a production build and deployment to GitHub Pages through
 [GitHub Actions](../.github/workflows/deploy.yml). The workflow can also be run manually.
 
+### Interface Motion
+
+Motion tokens live in [`public/style.css`](../public/style.css): `--dur-micro`
+(180ms), `--dur-reveal` (480ms), `--dur-exit` (310ms), and `--ease-out`.
+Motion confirms actions, reveals requested content, or identifies a facility
+destination; there are no automatic page/scroll reveals. The home-page bulletin
+marquee is the one intentional loop (a story element) and stops when motion is off.
+Wrap every `:hover` rule in `@media (hover:hover)`; keep `:focus-visible` outside it.
+
+Use interruptible transitions for interactive states and keyframes only for
+one-off reveals. Animate transform/opacity, not position or dimensions; the
+navigation drawer uses `grid-template-rows`. Reveal a database panel as one
+unit, not staggered records. Live submission previews must not animate on edits.
+Animations Off and system reduced motion disable animations, transitions, and
+smooth scrolling. Keep focus indicators and no-JavaScript content visible.
+
 ## Content Structure
 
 Most database entries are Markdown files in [`src/content/`](../src/content/):

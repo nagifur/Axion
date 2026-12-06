@@ -42,6 +42,9 @@ const ogImageURL = new URL(image, Astro.site);
         document.documentElement.setAttribute('data-theme', theme);
         document.documentElement.classList.add('js');
       } catch (_) {}
+      var animations = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'on';
+      try { if (localStorage.getItem('animations') === 'off') animations = 'off'; } catch (_) {}
+      document.documentElement.setAttribute('data-animations', animations);
     })();
   </script>
   <meta name="color-scheme" content="dark light" />
@@ -71,7 +74,7 @@ const ogImageURL = new URL(image, Astro.site);
   <meta name="twitter:image" content={ogImageURL} />
 </head>
 
-<body>
+<body transition:animate="none">
 
 <a class="skip-link" href="#main">Skip to content</a>
 
@@ -93,16 +96,18 @@ const ogImageURL = new URL(image, Astro.site);
       <span></span><span></span><span></span>
     </button>
     <div id="header-menu" class="header-actions">
-      <nav id="site-nav" class="site-nav" aria-label="Facility navigation">
-        <span class="nav-kicker">Nav</span>
-        <a class="nav-link" href={rootUrl('database')}>Database</a>
-        <a class="nav-link" href={rootUrl('about')}>About</a>
-        <a class="nav-link" href={rootUrl('contact')}>Contact</a>
-      </nav>
-      <div class="system-controls" aria-label="System controls">
-        <span class="system-kicker">System</span>
-        <button id="animations-toggle" class="utility-toggle animation-toggle" aria-pressed="true" title="Toggle animations" aria-label="Toggle animations">Animations On</button>
-        <button id="theme-toggle" class="utility-toggle theme-toggle" aria-pressed="false" title="Toggle theme">Light Mode</button>
+      <div class="header-menu-content">
+        <nav id="site-nav" class="site-nav" aria-label="Facility navigation">
+          <span class="nav-kicker">Nav</span>
+          <a class="nav-link" href={rootUrl('database')}>Database</a>
+          <a class="nav-link" href={rootUrl('about')}>About</a>
+          <a class="nav-link" href={rootUrl('contact')}>Contact</a>
+        </nav>
+        <div class="system-controls" aria-label="System controls">
+          <span class="system-kicker">System</span>
+          <button id="animations-toggle" class="utility-toggle animation-toggle" aria-pressed="true" title="Toggle animations" aria-label="Toggle animations">Animations On</button>
+          <button id="theme-toggle" class="utility-toggle theme-toggle" aria-pressed="false" title="Toggle theme">Light Mode</button>
+        </div>
       </div>
     </div>
     
@@ -110,7 +115,7 @@ const ogImageURL = new URL(image, Astro.site);
 </header>
 
 <noscript>
-  <style>#header-menu{ max-height:none !important; }</style>
+  <style>#header-menu{ grid-template-rows:1fr !important; opacity:1 !important; transform:none !important; }</style>
 </noscript>
 
 <script>
