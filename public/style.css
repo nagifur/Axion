@@ -86,13 +86,13 @@
       --title-bar-line:rgba(218,238,255,0.11);
 
       /* Brand: one primary, one accent */
-      --primary:#7ef5ff;
+      --primary:#09ffe8;
       --on-primary:#02080c;
-      --accent:#ffb15b;
+      --accent:#ffb300;
 
       /* Status: each hue carries a meaning (ok / danger / unavailable) */
       --ok:#5fe3a1;
-      --danger:#ff7b7b;
+      --danger:#ff5959;
       --danger-shade:#140406;
       --unavailable:#8ba3b3;
 
@@ -1879,9 +1879,10 @@
     .article-body blockquote{
       margin:1.5rem 0;
       padding:var(--space-3) var(--space-4);
-      border:1px solid var(--line-soft);
+      border:1px solid color-mix(in srgb, var(--accent) 70%, transparent);
       border-radius:var(--radius);
-      background:var(--panel-head);
+      background:color-mix(in srgb, var(--accent) 18%, var(--panel));
+      color:var(--text);
     }
     .article-body blockquote > :last-child{ margin-bottom:0 }
     .article-body img{ border:1px solid var(--window-border); border-radius:var(--radius); display:block; height:auto; margin:1.5rem auto; max-width:100% }
