@@ -146,7 +146,7 @@ export function initTerminal(root: HTMLElement) {
 
   const print = (text: string, tone: OutputTone = 'default') => {
     const line = document.createElement('li');
-    line.className = 'console-output';
+    line.className = 'console-output console-reply';
     if (tone !== 'default') line.classList.add(`console-${tone}`);
     line.textContent = text;
     output.append(line);

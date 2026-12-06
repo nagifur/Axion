@@ -518,6 +518,15 @@
       max-height:42px;
       padding-bottom:0;
     }
+    .card.is-window-minimizing > :not(.window-controls, .window-drag-handle){
+      opacity:0;
+      transform:translateY(-8px);
+      transition:opacity var(--dur-micro) var(--ease-out), transform var(--dur-micro) var(--ease-out);
+    }
+    .card.is-window-expanding > :not(.window-controls, .window-drag-handle){
+      animation:window-content-expand var(--dur-reveal) var(--ease-out) backwards;
+    }
+    @keyframes window-content-expand{ from{ opacity:0; transform:translateY(-8px) } }
     .card{
       transition:opacity var(--dur-exit) var(--ease-out), transform var(--dur-exit) var(--ease-out);
     }
@@ -708,6 +717,13 @@
       cursor: not-allowed;
       pointer-events: none;
       filter: grayscale(40%);
+    }
+    /* Transmission confirmed: the button itself turns to the OK tint before the dialog appears. */
+    .btn.is-received{
+      --btn-tint:var(--ok);
+      opacity:1;
+      filter:none;
+      transition:background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out), opacity var(--dur-micro) var(--ease-out);
     }
 
     .bulletin{
@@ -1053,7 +1069,16 @@
     .db-header h1{ margin:var(--space-2) 0; min-width:0; overflow-wrap:anywhere }
     .db-header .lead{ margin:2px 0 0; font-size:var(--fs-sm); line-height:1.35 }
     .db-pane-nav-wrap{ grid-column:1; grid-row:2; display:flex; flex-direction:column; gap:var(--space-3); align-self:start; position:sticky; top:14px }
-    .db-pane-nav{ display:flex; flex-direction:column; gap:6px; padding:10px; border:1px solid var(--window-border); border-radius:var(--radius); background:var(--panel) }
+    .db-pane-nav{ position:relative; display:flex; flex-direction:column; gap:6px; padding:10px; border:1px solid var(--window-border); border-radius:var(--radius); background:var(--panel) }
+    .db-tab-indicator{
+      position:absolute; top:0; left:0;
+      width:2px; height:1px;
+      background:var(--primary);
+      transform-origin:0 0;
+      pointer-events:none;
+    }
+    .db-tab-indicator.is-horizontal{ width:1px; height:2px }
+    .db-tab-indicator.is-ready{ transition:transform var(--dur-micro) var(--ease-out) }
     .db-scroll-cue{ display:none }
     .db-tab{
       position:relative;
@@ -1097,8 +1122,10 @@
     }
     @media (hover:hover){ .db-tab:hover .db-folder-icon{ opacity:1 } }
     .db-tab[aria-selected="true"] .db-folder-icon{ opacity:1 }
-    .db-tab[aria-selected="true"] .db-folder-closed{ display:none }
-    .db-tab[aria-selected="true"] .db-folder-open{ display:block }
+    .db-tab .db-folder-open{ display:block; opacity:0 }
+    .db-tab .db-folder-icon img{ transition:opacity var(--dur-micro) var(--ease-out) }
+    .db-tab[aria-selected="true"] .db-folder-closed{ opacity:0 }
+    .db-tab[aria-selected="true"] .db-folder-open{ opacity:1 }
     .db-pane-right{ grid-column:2; grid-row:2; display:flex; flex-direction:column; gap:12px; min-width:0 }
     .db-panels{ min-width:0 }
     .db-panel{ margin:0 }
@@ -1125,6 +1152,7 @@
     .db-legend-filter[aria-pressed="true"]{ border-color:currentColor; background:color-mix(in srgb, currentColor 13%, transparent) }
     .db-legend-hint{ margin:8px 0 0; color:var(--muted); font-size:0.85em }
     .db-filter-hidden{ display:none !important }
+    .db-filter-dimming{ opacity:.3; transition:opacity var(--dur-micro) var(--ease-out) }
     .db-list{ margin:6px 0 0 18px; padding:0; color:var(--muted) }
     .db-tree-list{ position:relative; margin-left:14px; list-style:none; border-left:0; }
     .db-tree-list::before{
@@ -1979,7 +2007,7 @@
       .db-pane-nav{
         grid-column:auto;
         grid-row:auto;
-        position:static;
+        position:relative;
         flex-direction:row;
         overflow-x:auto;
         overflow-y:hidden;
@@ -2042,6 +2070,49 @@
     .header-menu-content{ display:flex; align-items:center; gap:inherit; }
     @media (max-width:1024px){
       .header-menu-content{ flex-direction:column; align-items:stretch; gap:0; }
+    }
+
+    /* Facility motion: each rule confirms an action, guides attention, or keeps spatial continuity. */
+    .retrieval-bar{
+      position:fixed; top:0; left:0; z-index:10001;
+      width:100%; height:2px;
+      background:var(--primary);
+      transform:scaleX(0); transform-origin:left center;
+      opacity:0;
+      pointer-events:none;
+    }
+    .retrieval-bar.is-loading{
+      opacity:1;
+      transform:scaleX(.7);
+      transition:transform var(--dur-reveal) var(--ease-out);
+    }
+    .retrieval-bar.is-done{
+      opacity:0;
+      transform:scaleX(1);
+      transition:transform var(--dur-micro) var(--ease-out), opacity var(--dur-exit) var(--ease-out) var(--dur-micro);
+    }
+    /* Three groups, 40ms apart: the boot line, the checks, then the connection line. */
+    html[data-boot] .console-lines > li{
+      animation:motion-rise var(--dur-reveal) var(--ease-out) 40ms backwards;
+    }
+    html[data-boot] .console-lines > li:first-child{ animation-delay:0ms; }
+    html[data-boot] .console-lines > li:last-child{ animation-delay:80ms; }
+    html[data-boot] .console-lines .console-ok{
+      animation:motion-fade var(--dur-micro) var(--ease-out) calc(var(--dur-reveal) + 80ms) backwards;
+    }
+    @keyframes motion-rise{ from{ opacity:0; transform:translateY(8px); } }
+    @keyframes motion-fade{ from{ opacity:0; } }
+    /* Access gate: the shackle seats, then the verdict lands. Plays once per visit (JS adds .is-locked). */
+    html.js .access-gate:not(.is-locked) .access-gate-lock::before{
+      animation:gate-shackle var(--dur-reveal) var(--ease-out) backwards;
+    }
+    html.js .access-gate:not(.is-locked) > h2{
+      animation:motion-rise var(--dur-reveal) var(--ease-out) var(--dur-micro) backwards;
+    }
+    @keyframes gate-shackle{ from{ transform:translate(-50%, -10px); } }
+    /* Console: the typed command echoes instantly; every line of the reply arrives together, a beat later. */
+    .console-reply{
+      animation:motion-fade var(--dur-micro) var(--ease-out) calc(var(--dur-micro) / 2) backwards;
     }
 
     /* Reduce motion when requested */
@@ -2373,9 +2444,20 @@ html[data-theme="light"] .facility-map{ --schematic-line:color-mix(in srgb, var(
 .facility-level-rule::after{ content:""; position:absolute; height:2px; background:var(--schematic-line); transition:background-color var(--dur-micro) var(--ease-out) }
 .facility-level-rule::before{ left:1px; bottom:0.8px; width:12.1px; transform-origin:left center; transform:rotate(-38deg) }
 .facility-level-rule::after{ left:10px; top:1px; right:0 }
-.facility-level:has(a:focus-visible) .facility-level-rule::before,
-.facility-level:has(a:focus-visible) .facility-level-rule::after{ background:var(--level-tint) }
-@media (hover:hover){ .facility-level:has(a:hover) .facility-level-rule::before, .facility-level:has(a:hover) .facility-level-rule::after{ background:var(--level-tint) } }
+/* Leader line: the tick lights up, then the tint traces outward from the shaft to the level's label. */
+.facility-level-trace{
+  position:absolute; z-index:1; left:10px; top:1px; right:0;
+  height:2px;
+  background:var(--level-tint);
+  transform:scaleX(0); transform-origin:left center;
+  transition:transform calc(var(--dur-micro) * .65) var(--ease-out);
+}
+.facility-level:has(a:focus-visible) .facility-level-rule::before{ background:var(--level-tint) }
+.facility-level:has(a:focus-visible) .facility-level-trace{ transform:scaleX(1); transition-duration:var(--dur-micro) }
+@media (hover:hover){
+  .facility-level:has(a:hover) .facility-level-rule::before{ background:var(--level-tint) }
+  .facility-level:has(a:hover) .facility-level-trace{ transform:scaleX(1); transition-duration:var(--dur-micro) }
+}
 
 .facility-sectors{ list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:var(--space-1) var(--space-3) }
 .facility-sector{

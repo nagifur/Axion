@@ -1,10 +1,101 @@
 
+function motionEnabled() {
+  return !(document.body && document.body.classList.contains('animations-off'))
+    && document.documentElement.getAttribute('data-animations') !== 'off'
+    && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+// JS-driven animations read the same tokens as style.css so timing stays in one place.
+function motionToken(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+function motionMs(name) {
+  return parseFloat(motionToken(name)) || 0;
+}
+
+// FLIP: measure, change the layout, then slide each element from its old spot.
+// Nested elements subtract their animated ancestor's offset so subtrees move once.
+function flipLayout(elements, mutate, duration) {
+  var before = new Map();
+  elements.forEach(function (el) {
+    before.set(el, el.getBoundingClientRect());
+    el.getAnimations().forEach(function (animation) {
+      if (animation.id === 'flip') animation.cancel();
+    });
+  });
+
+  mutate();
+  if (!motionEnabled()) return;
+
+  var deltas = new Map();
+  elements.forEach(function (el) {
+    var after = el.getBoundingClientRect();
+    if (!after.width && !after.height) return;
+    var start = before.get(el);
+    if (!start.width && !start.height) return;
+    deltas.set(el, { x: start.left - after.left, y: start.top - after.top });
+  });
+
+  var easing = motionToken('--ease-out');
+  deltas.forEach(function (delta, el) {
+    var parent = el.parentElement;
+    while (parent && !deltas.has(parent)) parent = parent.parentElement;
+    var x = delta.x - (parent ? deltas.get(parent).x : 0);
+    var y = delta.y - (parent ? deltas.get(parent).y : 0);
+    if (Math.abs(x) < 0.5 && Math.abs(y) < 0.5) return;
+    el.animate(
+      [{ transform: 'translate(' + x + 'px, ' + y + 'px)' }, { transform: 'none' }],
+      { duration: duration, easing: easing, id: 'flip' }
+    );
+  });
+}
+
+// Retrieval bar: shown only when a client-side navigation actually takes a moment.
+(function () {
+  var bar = null;
+  var showTimer = null;
+  var hideTimer = null;
+
+  function getBar() {
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.className = 'retrieval-bar';
+      bar.setAttribute('aria-hidden', 'true');
+    }
+    // Lives beside <body> so the router's body swap does not remove it mid-load.
+    if (!bar.isConnected) document.documentElement.appendChild(bar);
+    return bar;
+  }
+
+  document.addEventListener('astro:before-preparation', function () {
+    window.clearTimeout(showTimer);
+    window.clearTimeout(hideTimer);
+    if (bar) bar.className = 'retrieval-bar';
+    showTimer = window.setTimeout(function () {
+      var el = getBar();
+      void el.offsetWidth;
+      el.classList.add('is-loading');
+    }, 150);
+  });
+
+  document.addEventListener('astro:after-swap', function () {
+    window.clearTimeout(showTimer);
+    if (!bar || !bar.classList.contains('is-loading')) return;
+    getBar().classList.add('is-done');
+    hideTimer = window.setTimeout(function () {
+      bar.className = 'retrieval-bar';
+    }, motionMs('--dur-micro') + motionMs('--dur-exit'));
+  });
+})();
+
 // Carry the current theme onto the incoming document before a view transition
 // swap so client-side navigation never briefly flashes the default theme.
 document.addEventListener('astro:before-swap', function (event) {
   var current = document.documentElement.getAttribute('data-theme');
   if (current) event.newDocument.documentElement.setAttribute('data-theme', current);
   event.newDocument.documentElement.setAttribute('data-animations', document.documentElement.getAttribute('data-animations') || 'on');
+  if (document.documentElement.hasAttribute('data-boot')) event.newDocument.documentElement.setAttribute('data-boot', '');
   // The incoming document's <html> is fresh (no 'js' class yet), so the inline
   // .tooltip-bubble fallback would flash alongside the JS portal without this.
   event.newDocument.documentElement.classList.add('js');
@@ -80,16 +171,34 @@ document.addEventListener('keydown', function (event) {
   link.click();
 });
 
+// Boot log: the home console's status lines come up once per session, the first time it is shown.
+document.addEventListener('astro:page-load', function () {
+  var root = document.documentElement;
+  if (!root.hasAttribute('data-boot') || !document.querySelector('[data-terminal]')) return;
+  try { sessionStorage.setItem('axion-boot-seen', '1'); } catch (_) {}
+  window.setTimeout(function () {
+    root.removeAttribute('data-boot');
+  }, motionMs('--dur-reveal') + 80 + motionMs('--dur-micro') + 100);
+});
+
+// Access gate: mark the lock as seated so moving the card (fullscreen, floating) never replays it.
+document.addEventListener('astro:page-load', function () {
+  document.querySelectorAll('.access-gate:not(.is-locked)').forEach(function (gate) {
+    var verdict = gate.querySelector(':scope > h2');
+    if (!verdict || !motionEnabled()) {
+      gate.classList.add('is-locked');
+      return;
+    }
+    var seat = function () { gate.classList.add('is-locked'); };
+    verdict.addEventListener('animationend', seat, { once: true });
+    verdict.addEventListener('animationcancel', seat, { once: true });
+  });
+});
+
 // Astro view transitions swap the document without reloading script.js, so all
 // DOM bindings must be re-run after every navigation via astro:page-load.
 document.addEventListener('astro:page-load', function () {
   var topWindowZ = 9996;
-
-  function motionEnabled() {
-    return !document.body.classList.contains('animations-off')
-      && document.documentElement.getAttribute('data-animations') !== 'off'
-      && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  }
 
   function windowExitDelay(card) {
     return parseFloat(getComputedStyle(card).getPropertyValue('--dur-exit')) + 50;
@@ -376,7 +485,7 @@ document.addEventListener('astro:page-load', function () {
           if (closeTimer) window.clearTimeout(closeTimer);
           discardWindowPlacement(card);
           card.classList.add('is-window-closed');
-          card.classList.remove('is-window-closing', 'is-window-minimized', 'is-window-floating', 'is-window-fullscreen');
+          card.classList.remove('is-window-closing', 'is-window-minimized', 'is-window-minimizing', 'is-window-expanding', 'is-window-floating', 'is-window-fullscreen');
         }
         if (animationsOff) {
           closeWindow();
@@ -392,17 +501,49 @@ document.addEventListener('astro:page-load', function () {
         }
       });
 
+      function collapseWindow() {
+        card.classList.remove('is-window-minimizing');
+        var followers = card.parentElement
+          ? Array.prototype.filter.call(card.parentElement.children, function(el) {
+            return el !== card && (card.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+          })
+          : [];
+        flipLayout(followers, function() {
+          card.classList.add('is-window-minimized');
+        }, motionMs('--dur-exit'));
+      }
+
       minimizeButton.addEventListener('click', function(event){
         event.preventDefault();
         event.stopPropagation();
         var wasFullscreen = card.classList.contains('is-window-fullscreen');
-        var isMinimized = card.classList.toggle('is-window-minimized');
+        var wasCollapsed = card.classList.contains('is-window-minimized');
+        var isMinimized = !wasCollapsed && !card.classList.contains('is-window-minimizing');
+        window.clearTimeout(card._minimizeTimer);
+        card.classList.remove('is-window-expanding');
+
         if (isMinimized) {
           card.classList.remove('is-window-fullscreen');
           if (wasFullscreen) restoreWindowPlacement(card);
           fullscreenButton.setAttribute('aria-pressed', 'false');
           if (!document.querySelector('.card.is-window-fullscreen')) {
             document.body.classList.remove('has-fullscreen-window');
+          }
+          if (motionEnabled() && !wasFullscreen) {
+            // Contents retract toward the title bar first, then the frame collapses.
+            card.classList.add('is-window-minimizing');
+            card._minimizeTimer = window.setTimeout(collapseWindow, motionMs('--dur-micro'));
+          } else {
+            card.classList.add('is-window-minimized');
+          }
+        } else {
+          card.classList.remove('is-window-minimizing', 'is-window-minimized');
+          if (motionEnabled()) {
+            void card.offsetWidth;
+            card.classList.add('is-window-expanding');
+            card._minimizeTimer = window.setTimeout(function() {
+              card.classList.remove('is-window-expanding');
+            }, motionMs('--dur-reveal'));
           }
         }
         minimizeButton.setAttribute('aria-pressed', isMinimized ? 'true' : 'false');
@@ -413,6 +554,8 @@ document.addEventListener('astro:page-load', function () {
         event.preventDefault();
         event.stopPropagation();
         var willFullscreen = !card.classList.contains('is-window-fullscreen');
+        window.clearTimeout(card._minimizeTimer);
+        card.classList.remove('is-window-minimizing', 'is-window-expanding');
         clearFullscreenWindow(card);
         if (willFullscreen) {
           enterFullscreenWindow(card);
@@ -494,21 +637,67 @@ document.addEventListener('astro:page-load', function () {
   const overlay = document.getElementById('lightbox');
   const overlayImg = overlay ? overlay.querySelector('img') : null;
   const closeBtn = document.getElementById('lightbox-close');
+  let lightboxOrigin = null;
+  let lightboxClosing = false;
 
-  function openLightbox(src, alt) {
+  // Transform that places the full-size image over the thumbnail it opened from.
+  function thumbnailTransform(origin) {
+    if (!origin || !origin.isConnected) return null;
+    const from = origin.getBoundingClientRect();
+    const to = overlayImg.getBoundingClientRect();
+    const onScreen = from.bottom > 0 && from.top < window.innerHeight && from.width > 0;
+    if (!onScreen || !to.width || !to.height) return null;
+    const scale = Math.min(from.width / to.width, from.height / to.height);
+    const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+    const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+    return `translate(${dx}px, ${dy}px) scale(${scale})`;
+  }
+
+  function openLightbox(src, alt, origin) {
     if (!overlay || !overlayImg) return;
+    overlay.getAnimations({ subtree: true }).forEach((animation) => animation.cancel());
+    lightboxClosing = false;
+    lightboxOrigin = origin || null;
     overlayImg.src = src;
     overlayImg.alt = alt || '';
     setImageState(overlayImg);
     overlay.hidden = false;
     overlay.focus();
+    if (!motionEnabled()) return;
+
+    const easing = motionToken('--ease-out');
+    const reveal = motionMs('--dur-reveal');
+    overlay.animate([{ opacity: 0 }, { opacity: 1 }], { duration: motionMs('--dur-micro'), easing });
+    if (closeBtn) closeBtn.animate([{ opacity: 0 }, { opacity: 1 }], { duration: motionMs('--dur-micro'), delay: reveal / 2, easing, fill: 'backwards' });
+    const grow = () => {
+      if (overlay.hidden || lightboxClosing) return;
+      const from = thumbnailTransform(lightboxOrigin);
+      if (from) overlayImg.animate([{ transform: from }, { transform: 'none' }], { duration: reveal, easing });
+    };
+    overlayImg.decode().then(grow, grow);
   }
 
   function closeLightbox() {
-    if (!overlay || !overlayImg) return;
-    overlay.hidden = true;
-    overlayImg.src = '';
-    overlayImg.alt = '';
+    if (!overlay || !overlayImg || overlay.hidden || lightboxClosing) return;
+    const finish = () => {
+      lightboxClosing = false;
+      overlay.hidden = true;
+      overlayImg.src = '';
+      overlayImg.alt = '';
+      overlay.getAnimations({ subtree: true }).forEach((animation) => animation.cancel());
+    };
+    if (!motionEnabled()) {
+      finish();
+      return;
+    }
+
+    lightboxClosing = true;
+    const easing = motionToken('--ease-out');
+    const exit = motionMs('--dur-exit');
+    overlayImg.getAnimations().forEach((animation) => animation.cancel());
+    const to = thumbnailTransform(lightboxOrigin);
+    if (to) overlayImg.animate([{ transform: 'none' }, { transform: to }], { duration: exit, easing, fill: 'forwards' });
+    overlay.animate([{ opacity: 1 }, { opacity: 0 }], { duration: exit, easing, fill: 'forwards' }).finished.then(finish, finish);
   }
 
   // Make profile, gallery, level and embedded report images clickable
@@ -517,7 +706,7 @@ document.addEventListener('astro:page-load', function () {
     img.addEventListener('click', () => {
       // Prefer currentSrc when srcset is in use
       const src = img.currentSrc || img.src;
-      openLightbox(src, img.alt);
+      openLightbox(src, img.alt, img);
     });
     // Keyboard accessibility
     img.tabIndex = 0;
@@ -525,7 +714,7 @@ document.addEventListener('astro:page-load', function () {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         const src = img.currentSrc || img.src;
-        openLightbox(src, img.alt);
+        openLightbox(src, img.alt, img);
       }
     });
   });
@@ -659,6 +848,42 @@ document.addEventListener('astro:page-load', function () {
 
     var tabStorageKey = 'db-active-tab';
 
+    // Selection marker: one bar that travels to the selected tab, so the eye follows the change.
+    var indicator = document.createElement('span');
+    indicator.className = 'db-tab-indicator';
+    indicator.setAttribute('aria-hidden', 'true');
+    tablist.appendChild(indicator);
+
+    function placeIndicator(){
+      var tab = tablist.querySelector('[role="tab"][aria-selected="true"]');
+      if (!tab || !tab.offsetWidth) return;
+      var inset = 8;
+      var horizontal = getComputedStyle(tablist).flexDirection === 'row';
+      var x = horizontal ? tab.offsetLeft + inset : tab.offsetLeft;
+      var y = horizontal ? tab.offsetTop + tab.offsetHeight - 2 : tab.offsetTop + inset;
+      var length = (horizontal ? tab.offsetWidth : tab.offsetHeight) - inset * 2;
+      indicator.classList.toggle('is-horizontal', horizontal);
+      indicator.style.transform = 'translate(' + x + 'px,' + y + 'px) ' + (horizontal ? 'scaleX(' : 'scaleY(') + Math.max(length, 0) + ')';
+    }
+
+    // Layout changes (resize, font load, breakpoint switch) re-seat the marker without animating it.
+    var settleFrame = 0;
+    function resettleIndicator(){
+      indicator.classList.remove('is-ready');
+      placeIndicator();
+      cancelAnimationFrame(settleFrame);
+      settleFrame = requestAnimationFrame(function(){
+        settleFrame = requestAnimationFrame(function(){ indicator.classList.add('is-ready'); });
+      });
+    }
+    if (window.ResizeObserver) {
+      var indicatorObserver = new ResizeObserver(resettleIndicator);
+      indicatorObserver.observe(tablist);
+      tabs.forEach(function(tab){ indicatorObserver.observe(tab); });
+    } else {
+      window.addEventListener('resize', resettleIndicator);
+    }
+
     function setActiveTab(tab, shouldFocus, reveal){
       var controlsId = tab.getAttribute('aria-controls');
 
@@ -677,6 +902,7 @@ document.addEventListener('astro:page-load', function () {
       });
 
       try { localStorage.setItem(tabStorageKey, tab.id); } catch (_) {}
+      placeIndicator();
 
       if (shouldFocus) {
         tab.focus();
@@ -742,6 +968,7 @@ document.addEventListener('astro:page-load', function () {
     var items = Array.prototype.slice.call(document.querySelectorAll('.db-panels .db-list > li'));
     var groups = Array.prototype.slice.call(document.querySelectorAll('.db-panels .db-group'));
     var activeFilter = null;
+    var pendingTimer = null;
 
     function categoryOf(link){
       if (!link) return null;
@@ -752,30 +979,86 @@ document.addEventListener('astro:page-load', function () {
       return null;
     }
 
-    function apply(){
-      items.forEach(function(item){
-        var matches = !activeFilter || categoryOf(item.querySelector('a')) === activeFilter;
-        item.classList.toggle('db-filter-hidden', !matches);
-      });
+    function itemMatches(item){
+      return !activeFilter || categoryOf(item.querySelector('a')) === activeFilter;
+    }
 
-      groups.forEach(function(group){
-        var groupItems = Array.prototype.slice.call(group.querySelectorAll('.db-list > li'));
-        var hasVisible = groupItems.some(function(item){ return !item.classList.contains('db-filter-hidden'); });
-        group.classList.toggle('db-filter-hidden', groupItems.length > 0 && !hasVisible);
-      });
+    function groupMatches(group){
+      var groupItems = Array.prototype.slice.call(group.querySelectorAll('.db-list > li'));
+      return !groupItems.length || groupItems.some(itemMatches);
+    }
 
+    function syncButtons(){
       buttons.forEach(function(button){
         button.setAttribute('aria-pressed', button.dataset.dbFilter === activeFilter ? 'true' : 'false');
       });
+    }
 
+    function apply(){
+      items.forEach(function(item){
+        item.classList.toggle('db-filter-hidden', !itemMatches(item));
+      });
+
+      groups.forEach(function(group){
+        group.classList.toggle('db-filter-hidden', !groupMatches(group));
+      });
+
+      syncButtons();
       if (hint) hint.hidden = !activeFilter;
+    }
+
+    function shown(el){
+      return !el.classList.contains('db-filter-hidden') && !el.closest('.db-filter-hidden');
+    }
+
+    // Records being excluded dim first, then the list closes up around the ones that remain.
+    function applyAnimated(){
+      var panel = document.querySelector('.db-panel.db-panel-active');
+      if (!panel || !motionEnabled()) {
+        apply();
+        return;
+      }
+
+      var panelItems = items.filter(function(item){ return panel.contains(item); });
+      var panelGroups = groups.filter(function(group){ return panel.contains(group); });
+      var leavingGroups = panelGroups.filter(function(group){ return shown(group) && !groupMatches(group); });
+      var leaving = leavingGroups.concat(panelItems.filter(function(item){
+        return shown(item) && !itemMatches(item) && !leavingGroups.some(function(group){ return group.contains(item); });
+      }));
+      var wasHidden = panelItems.concat(panelGroups).filter(function(el){ return !shown(el); });
+
+      syncButtons();
+      leaving.forEach(function(el){ el.classList.add('db-filter-dimming'); });
+
+      pendingTimer = window.setTimeout(function(){
+        pendingTimer = null;
+        var moving = panelItems.concat(panelGroups).filter(function(el){ return shown(el) && leaving.indexOf(el) < 0; });
+        flipLayout(moving, function(){
+          leaving.forEach(function(el){ el.classList.remove('db-filter-dimming'); });
+          apply();
+        }, motionMs(leaving.length ? '--dur-exit' : '--dur-reveal'));
+
+        var fade = { duration: motionMs('--dur-reveal'), easing: motionToken('--ease-out') };
+        wasHidden.forEach(function(el){
+          if (!shown(el)) return;
+          if (el.parentElement && el.parentElement.closest('li, .db-group') && wasHidden.indexOf(el.parentElement.closest('li, .db-group')) >= 0) return;
+          el.animate([{ opacity: 0 }, { opacity: 1 }], fade);
+        });
+      }, leaving.length ? motionMs('--dur-micro') : 0);
     }
 
     buttons.forEach(function(button){
       button.addEventListener('click', function(){
         var value = button.dataset.dbFilter;
         activeFilter = activeFilter === value ? null : value;
-        apply();
+        if (pendingTimer) {
+          window.clearTimeout(pendingTimer);
+          pendingTimer = null;
+          document.querySelectorAll('.db-filter-dimming').forEach(function(el){ el.classList.remove('db-filter-dimming'); });
+          apply();
+          return;
+        }
+        applyAnimated();
       });
     });
 

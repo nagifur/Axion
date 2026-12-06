@@ -113,7 +113,7 @@ const levelHref = (level: number) => `/Levels/${level}`;
               <h3 class="facility-level-title">
                 <a href={levelHref(entry.level)}>Level {entry.level}</a>
               </h3>
-              <span class="facility-level-rule" aria-hidden="true"></span>
+              <span class="facility-level-rule" aria-hidden="true"><span class="facility-level-trace"></span></span>
 
               {entry.restricted ? (
                 <a class="facility-restricted" href={levelHref(entry.level)} aria-label="Unknown sectors, restricted">

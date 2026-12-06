@@ -45,6 +45,7 @@ const ogImageURL = new URL(image, Astro.site);
       var animations = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'on';
       try { if (localStorage.getItem('animations') === 'off') animations = 'off'; } catch (_) {}
       document.documentElement.setAttribute('data-animations', animations);
+      try { if (animations === 'on' && !sessionStorage.getItem('axion-boot-seen')) document.documentElement.setAttribute('data-boot', ''); } catch (_) {}
     })();
   </script>
   <meta name="color-scheme" content="dark light" />

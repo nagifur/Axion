@@ -41,6 +41,25 @@ unit, not staggered records. Live submission previews must not animate on edits.
 Animations Off and system reduced motion disable animations, transitions, and
 smooth scrolling. Keep focus indicators and no-JavaScript content visible.
 
+Facility motion in [`public/script.js`](../public/script.js) shares helpers at
+the top of the file: `motionEnabled()`, `motionMs(token)`, and
+`flipLayout(elements, mutate, duration)`. Web Animations calls must check
+`motionEnabled()` themselves, because the global CSS kill switch does not stop them.
+
+- Window minimize/restore FLIPs the following siblings instead of animating height.
+- The lightbox grows from its thumbnail and shrinks back to it on close.
+- `.retrieval-bar` appears only when navigation takes longer than 150ms.
+- The home boot log plays once per session: `data-boot` on `<html>` is set by
+  the head script in `header.astro` and cleared once the reveal finishes.
+- The restricted access gate drops its shackle and then reveals its heading.
+  `.is-locked` stops the reveal from replaying when the card is moved.
+- Terminal replies (`.console-reply`) fade in; echoed commands appear instantly.
+- Database tabs move a 2px `.db-tab-indicator` with transforms only.
+- Legend filters dim the records that are leaving, FLIP the ones that remain,
+  then fade restored records back in.
+- Facility map levels trace their rule in the level tint on hover or keyboard focus.
+- A successful submission shows a "Received" button in `--ok` before the alert.
+
 ## Content Structure
 
 Most database entries are Markdown files in [`src/content/`](../src/content/):

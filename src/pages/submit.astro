@@ -1665,7 +1665,7 @@ document.getElementById('export-send-discord')?.addEventListener('click', async 
   const title = field('title').trim();
 
   sendBtn.disabled = true;
-  sendBtn.textContent = 'Sending...';
+  sendBtn.textContent = 'Transmitting…';
 
   const formData = new FormData();
 
@@ -1708,6 +1708,11 @@ document.getElementById('export-send-discord')?.addEventListener('click', async 
     });
 
     if (res.ok) {
+      sendBtn.textContent = 'Received';
+      sendBtn.classList.add('is-received');
+      // Let the confirmed state paint before the blocking dialog appears.
+      const settle = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dur-micro')) || 0;
+      await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, settle)));
       alert('Submission sent successfully!');
     } else {
       const errText = await res.text();
@@ -1717,6 +1722,7 @@ document.getElementById('export-send-discord')?.addEventListener('click', async 
     alert('Network error sending submission. Please try downloading .zip instead.');
   } finally {
     if (sendBtn) {
+      sendBtn.classList.remove('is-received');
       sendBtn.disabled = !currentUser;
       sendBtn.textContent = 'Submit';
     }
