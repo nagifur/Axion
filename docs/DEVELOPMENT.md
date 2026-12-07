@@ -31,6 +31,10 @@ development server so it loads the updated native libraries.
 Pushes to `main` trigger a production build and deployment to GitHub Pages through
 [GitHub Actions](../.github/workflows/deploy.yml). The workflow can also be run manually.
 
+Facility map links use trailing slashes before section anchors (for example,
+`/Levels/3/#security`). GitHub Pages redirects slashless directory URLs; Astro's
+client router replaces the destination with the redirect URL, losing the anchor.
+
 ### Interface Motion
 
 Motion tokens live in [`public/style.css`](../public/style.css): `--dur-micro`
