@@ -31,6 +31,45 @@ development server so it loads the updated native libraries.
 Pushes to `main` trigger a production build and deployment to GitHub Pages through
 [GitHub Actions](../.github/workflows/deploy.yml). The workflow can also be run manually.
 
+### Interface Motion
+
+Motion tokens live in [`public/style.css`](../public/style.css): `--dur-micro`
+(180ms), `--dur-reveal` (480ms), `--dur-exit` (310ms), and `--ease-out`.
+Motion confirms actions, reveals requested content, or identifies a facility
+destination; there are no automatic page/scroll reveals. The home-page bulletin
+marquee is the one intentional loop (a story element) and stops when motion is off.
+Wrap every `:hover` rule in `@media (hover:hover)`; keep `:focus-visible` outside it.
+
+Use interruptible transitions for interactive states and keyframes only for
+one-off reveals. Animate transform/opacity, not position or dimensions; the
+navigation drawer uses `grid-template-rows`. Reveal a database panel as one
+unit, not staggered records. Live submission previews must not animate on edits.
+Animations Off and system reduced motion disable animations, transitions, and
+smooth scrolling. Keep focus indicators and no-JavaScript content visible.
+
+Facility motion in [`public/script.js`](../public/script.js) shares helpers at
+the top of the file: `motionEnabled()`, `motionMs(token)`, and
+`flipLayout(elements, mutate, duration)`. Web Animations calls must check
+`motionEnabled()` themselves, because the global CSS kill switch does not stop them.
+
+- Window minimize/restore FLIPs the following siblings instead of animating height.
+- The lightbox grows from its thumbnail and shrinks back to it on close.
+- `.retrieval-bar` appears only when navigation takes longer than 150ms.
+- The home boot log plays once per session: `data-boot` on `<html>` is set by
+  the head script in `header.astro` and cleared once the reveal finishes.
+- The restricted access gate drops its shackle and then reveals its heading.
+  `.is-locked` stops the reveal from replaying when the card is moved.
+- Terminal replies (`.console-reply`) fade in; echoed commands appear instantly.
+- Database tabs move a 2px `.db-tab-indicator` with transforms only.
+  [`src/lib/databaseTabs.js`](../src/lib/databaseTabs.js), inlined in the head,
+  restores the selected tab before the first paint and before Astro document swaps.
+  Valid `?tab=` deep links override the saved `db-active-tab`; initialization does
+  not animate or move focus.
+- Legend filters dim the records that are leaving, FLIP the ones that remain,
+  then fade restored records back in.
+- Facility map levels trace their rule in the level tint on hover or keyboard focus.
+- A successful submission shows a "Received" button in `--ok` before the alert.
+
 ## Content Structure
 
 Most database entries are Markdown files in [`src/content/`](../src/content/):

@@ -10,11 +10,10 @@ import Footer from '../components/footer.astro';
 
 <main id="main" tabindex="-1">
   <section class="error-screen" aria-labelledby="error-title">
-    <div class="error-scanlines" aria-hidden="true"></div>
     <div class="error-content">
       <p class="error-kicker">AXION NETWORK / ROUTE FAILURE</p>
       <div class="error-code" aria-hidden="true">404</div>
-      <h1 id="error-title">Data Not Found <span class="cursor" aria-hidden="true"></span></h1>
+      <h1 id="error-title">Data Not Found</h1>
       <p class="error-message">
         The requested file is outside the current facility database or has been redacted by the system.
       </p>
@@ -29,8 +28,6 @@ import Footer from '../components/footer.astro';
         <a class="btn secondary" href="/database">Open database</a>
       </div>
     </div>
-    <div class="error-corner error-corner-top" aria-hidden="true"></div>
-    <div class="error-corner error-corner-bottom" aria-hidden="true"></div>
   </section>
 </main>
 

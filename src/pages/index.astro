@@ -96,19 +96,19 @@ const formatDate = (date: Date) => date.toLocaleDateString('en-US', {
 const formatDateTime = (date: Date) => `${formatDate(date)} — ${date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false })}`;
 
 const archiveIndex = [
-  { label: 'Entities', unit: 'files', count: entities.length, tint: 'var(--neon-blue)', tab: 'entities' },
-  { label: 'Personnel', unit: 'records', count: personnel.length, tint: 'var(--neon-yellow)', tab: 'personnel' },
-  { label: 'Synthetics', unit: 'units', count: synthetics.length, tint: 'var(--neon-cyan)', tab: 'synthetics' },
-  { label: 'Reports', unit: 'logs', count: articles.length, tint: 'var(--neon-green)', tab: 'articles' },
+  { label: 'Entities', unit: 'files', count: entities.length, tab: 'entities' },
+  { label: 'Personnel', unit: 'records', count: personnel.length, tab: 'personnel' },
+  { label: 'Synthetics', unit: 'units', count: synthetics.length, tab: 'synthetics' },
+  { label: 'Reports', unit: 'logs', count: articles.length, tab: 'articles' },
 ];
 
 const facilityLevels = [
-  { level: 0, name: 'Reception', tint: 'var(--text)' },
-  { level: 1, name: 'Offices', tint: 'var(--neon-blue)' },
-  { level: 2, name: 'Light Containment', tint: 'var(--neon-cyan)' },
-  { level: 3, name: 'Heavy Containment', tint: 'var(--neon-green)' },
-  { level: 4, name: 'Research', tint: 'var(--neon-orange)' },
-  { level: 5, name: 'Private', tint: 'var(--neon-red)', restricted: true },
+  { level: 0, name: 'Reception' },
+  { level: 1, name: 'Offices' },
+  { level: 2, name: 'Light Containment' },
+  { level: 3, name: 'Heavy Containment' },
+  { level: 4, name: 'Research' },
+  { level: 5, name: 'Private', restricted: true },
 ];
 const levelsOnline = facilityLevels.filter((level) => !level.restricted).length;
 const archiveTotal = archiveIndex.reduce((sum, item) => sum + item.count, 0);
@@ -160,12 +160,12 @@ const bulletins = [
               <p class="lead">Axion Labs main database.</p>
 
               <nav class="command-grid" aria-label="Quick access">
-                <a class="command-tile primary" href="/database" style="--tile-tint:var(--neon-cyan)">
+                <a class="command-tile primary" href="/database">
                   <span class="command-key">CMD.01 / Archive</span>
                   <span class="command-label">Access Database</span>
                   <span class="command-arrow" aria-hidden="true">&gt;</span>
                 </a>
-                <a class="command-tile" href="/facility" style="--tile-tint:var(--neon-blue)">
+                <a class="command-tile" href="/facility">
                   <span class="command-key">CMD.02 / Schematics</span>
                   <span class="command-label">Facility Overview</span>
                   <span class="command-arrow" aria-hidden="true">&gt;</span>
@@ -180,7 +180,7 @@ const bulletins = [
               </div>
               <div class="archive-grid">
                 {archiveIndex.map((item) => (
-                  <a class="archive-tile" href={`/database?tab=${item.tab}`} style={`--tile-tint:${item.tint}`}>
+                  <a class="archive-tile" href={`/database?tab=${item.tab}`}>
                     <span class="archive-count">{String(item.count).padStart(3, '0')}</span>
                     <span class="archive-label">{item.label} <span class="archive-unit">{item.unit}</span></span>
                   </a>
@@ -200,7 +200,7 @@ const bulletins = [
                   <a
                     class:list={['level-chip', { restricted: item.restricted }]}
                     href={`/Levels/${item.level}`}
-                    style={`--tile-tint:${item.tint}`}
+                    data-level={item.level}
                     aria-label={item.restricted ? `Level ${item.level}, restricted` : undefined}
                   >
                     <span class="level-num">Level {item.level}</span>

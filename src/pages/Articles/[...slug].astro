@@ -33,7 +33,7 @@ const formatDate = (date: Date) => date.toLocaleDateString('en-US', {
   id="main"
   class="profile-page"
   tabindex="-1"
-  style={`--profile-tint: ${article.data.colorTint ?? 'var(--neon-cyan)'}`}
+  style={`--profile-tint: ${article.data.colorTint ?? 'var(--primary)'}`}
 >
   <nav class="article-return-top" aria-label="Database navigation">
     <a href={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/database`}>
@@ -53,7 +53,7 @@ const formatDate = (date: Date) => date.toLocaleDateString('en-US', {
         <p class="article-meta">
           <span>{article.data.category}</span>
         </p>
-        <h1 class="profile-name">{article.data.title} <span class="cursor" aria-hidden="true"></span></h1>
+        <h1 class="profile-name">{article.data.title}</h1>
         <p class="article-description">{article.data.description}</p>
         {article.data.author && <p class="article-byline">Filed by {article.data.author}</p>}
         {article.data.updatedAt && <p class="article-updated">Last updated {formatDate(article.data.updatedAt)}</p>}
