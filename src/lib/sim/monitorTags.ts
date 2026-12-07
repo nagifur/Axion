@@ -98,7 +98,7 @@ export function actorIdentity(actor: CameraActor): { name: string; tint: string 
   if (actor instanceof Creature) return { name: entityDisplayName(actor.character), tint: actor.character.tint };
   const revealed = actor.revealed && actor.impostor;
   return revealed
-    ? { name: entityDisplayName(revealed), tint: 'var(--neon-red)' }
+    ? { name: entityDisplayName(revealed), tint: 'var(--feed-danger)' }
     : { name: actor.character.name, tint: actor.character.tint };
 }
 

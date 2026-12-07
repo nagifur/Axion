@@ -92,7 +92,7 @@ export class MonitorFile {
         revealed ? `Shapeshifter posing as ${character.name}` : agent!.character.position),
     );
     head.append(titleBlock);
-    this.node.style.setProperty('--file-tint', revealed ? 'var(--neon-red)' : character.tint);
+    this.node.style.setProperty('--file-tint', revealed ? 'var(--danger)' : character.tint);
 
     const stats = el('dl', 'monitor-file-stats');
     const stat = (label: string, value: string) => {

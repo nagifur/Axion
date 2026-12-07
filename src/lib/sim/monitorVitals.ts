@@ -130,7 +130,7 @@ export function trailFraction(trail: number, fill: number, sinceMatchedMs: numbe
 }
 
 /** Delay between rows sliding in together when a new actor is selected. */
-const STATUS_STAGGER_MS = 70;
+const STATUS_STAGGER_MS = 40;
 const STATUS_LEAVE_ANIMATION = 'monitor-vitals-status-out';
 /** Longest frame gap the damage trail catches up across (e.g. after the tab was hidden). */
 const MAX_TRAIL_STEP_MS = 100;

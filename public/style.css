@@ -114,6 +114,14 @@
       --window-node-3:var(--primary);
       --window-fullscreen-tint:var(--primary);
 
+      /* Camera feed (live monitoring): always a dark screen, so the light theme does not override these */
+      --feed-bg:#05080d;
+      --feed-text:#edf8ff;
+      --feed-tint:#09ffe8;
+      --feed-ok:#5fe3a1;
+      --feed-accent:#ffb300;
+      --feed-danger:#ff5959;
+
       font-family:var(--font-body);
       -webkit-font-smoothing: none;
       -moz-osx-font-smoothing: unset;

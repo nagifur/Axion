@@ -163,7 +163,7 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
     <script type="application/json" is:inline data-monitor-config set:html={configJson}></script>
 
     <header class="card article-header">
-      <h1>Live Monitoring <span class="cursor" aria-hidden="true"></span></h1>
+      <h1>Live Monitoring</h1>
       <p>
         Monitoring sector relay of the facility security cameras. Switch between feeds and select anyone on
         camera to inspect their badge or entity file. Double-click someone to follow them between cameras.
@@ -488,17 +488,18 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
 
 <style is:global>
   /* Global because tags, log lines and file contents are created at runtime. */
+  /* Page chrome uses the theme tokens; anything drawn over the camera feed uses the fixed --feed-* tokens. */
   main:has(> .monitor-page){ max-width:1640px }
-  .monitor-page{ width:100%; display:flex; flex-direction:column; gap:16px }
+  .monitor-page{ width:100%; display:flex; flex-direction:column; gap:var(--space-4) }
   /* The feed and the panels about it share one console, so the file and logs stay beside every camera. */
   .monitor-console{
-    display:grid; grid-template-columns:minmax(0, 1fr) clamp(280px, 24vw, 360px); gap:16px; align-items:stretch;
+    display:grid; grid-template-columns:minmax(0, 1fr) clamp(280px, 24vw, 360px); gap:var(--space-4); align-items:stretch;
   }
-  .monitor-feed{ min-width:0; display:flex; flex-direction:column; gap:12px }
+  .monitor-feed{ min-width:0; display:flex; flex-direction:column; gap:var(--space-3) }
   /* A fixed, viewport-sized height keeps the panels steady whichever floor map the feed shows; it sticks while the map scrolls. */
   .monitor-sidebar{
-    position:sticky; top:16px; align-self:start; height:clamp(560px, calc(100dvh - 32px), 920px);
-    display:flex; flex-direction:column; gap:16px; min-width:0;
+    position:sticky; top:var(--space-4); align-self:start; height:clamp(560px, calc(100dvh - 32px), 920px);
+    display:flex; flex-direction:column; gap:var(--space-4); min-width:0;
   }
   .monitor-file-card{ flex:0 1 auto; display:flex; flex-direction:column; min-height:140px }
   .monitor-file-card > .monitor-file{ flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain }
@@ -516,103 +517,103 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
     .monitor-incidents-card > .monitor-incidents{ max-height:360px }
     .monitor-log-card > .monitor-log{ max-height:320px }
   }
-  .monitor-diagnostics-help{ color:var(--muted); font-size:0.72rem }
+  .monitor-diagnostics-help{ color:var(--muted); font-size:var(--fs-xs) }
   [data-monitor-diagnostics-output][hidden]{ display:none }
 
   .monitor-hud{
-    display:flex; align-items:center; flex-wrap:wrap; gap:6px 16px;
-    font-size:0.7rem; letter-spacing:0.14em; text-transform:uppercase; color:var(--muted);
+    display:flex; align-items:center; flex-wrap:wrap; gap:6px var(--space-4);
+    font-family:var(--font-label); font-size:var(--fs-xs); letter-spacing:0.14em; text-transform:uppercase; color:var(--muted);
   }
-  .monitor-cam{ flex:1; margin:0; font-size:0.78rem; letter-spacing:0.14em; color:var(--neon-cyan) }
-  .monitor-rec{ display:inline-flex; align-items:center; gap:6px; color:var(--neon-red) }
-  .monitor-rec-dot{ width:8px; height:8px; border-radius:50%; background:currentColor; animation:monitor-blink 1.4s steps(2, jump-none) infinite }
-  .monitor-alert{ color:var(--neon-green) }
-  .monitor-alert.is-alert{ color:var(--neon-red); animation:monitor-blink 0.9s steps(2, jump-none) infinite }
+  .monitor-cam{ flex:1; margin:0; font-family:var(--font-label); font-size:var(--fs-xs); letter-spacing:0.14em; color:var(--primary) }
+  .monitor-rec{ display:inline-flex; align-items:center; gap:6px; color:var(--danger) }
+  .monitor-rec-dot{ width:8px; height:8px; border-radius:2px; background:currentColor }
+  .monitor-alert{ color:var(--ok) }
+  /* Blinks only while a real alert is active. */
+  .monitor-alert.is-alert{ color:var(--danger); animation:monitor-blink 0.9s steps(2, jump-none) infinite }
   .monitor-clock{ color:var(--text); font-variant-numeric:tabular-nums }
-  body.animations-off :is(.monitor-rec-dot, .monitor-alert){ animation:none }
   @keyframes monitor-blink{ 50%{ opacity:0.25 } }
 
-  .monitor-map{ display:flex; align-items:stretch; gap:8px; padding-top:12px; border-top:1px solid var(--line-soft) }
+  .monitor-map{ display:flex; align-items:stretch; gap:var(--space-2); padding-top:var(--space-3); border-top:1px solid var(--line-soft) }
   .monitor-map-levels{ flex:1; min-width:0; display:flex }
-  .monitor-map-level{ flex:1; min-width:0; display:flex; flex-direction:column; gap:8px }
+  .monitor-map-level{ flex:1; min-width:0; display:flex; flex-direction:column; gap:var(--space-2) }
   .monitor-map-level[hidden]{ display:none }
 
   /* Floor selector, styled like an elevator button panel: L1 on top, deeper levels below. */
   .monitor-floors{ display:flex; flex-direction:column; gap:3px }
   .monitor-floor{
     flex:1; display:flex; align-items:center; justify-content:space-between; gap:6px; min-width:4.6em;
-    padding:2px 6px; border:1px solid var(--line-soft); border-radius:var(--radius-sm);
-    background:color-mix(in srgb, var(--panel) 85%, #000); color:var(--muted);
-    font:inherit; font-size:0.68rem; letter-spacing:0.12em; cursor:pointer;
+    padding:2px 6px; border:1px solid var(--line-soft); border-radius:var(--radius);
+    background:var(--panel-alt); color:var(--muted);
+    font:inherit; font-size:var(--fs-xs); letter-spacing:0.12em; cursor:pointer;
+    transition:border-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out);
   }
-  .monitor-floor:hover{ color:var(--text); border-color:var(--neon-orange) }
-  .monitor-floor:focus-visible{ outline:2px solid var(--neon-orange); outline-offset:2px }
-  .monitor-floor.is-active{ color:var(--text); border-color:var(--neon-orange); background:color-mix(in srgb, var(--neon-orange) 18%, var(--panel)) }
-  .monitor-floor-count{ min-width:1.6em; padding:0 4px; border-radius:var(--radius-pill); background:rgba(5, 8, 13, 0.6); color:var(--text); text-align:center; font-variant-numeric:tabular-nums }
-  .monitor-map-label{ align-self:center; min-width:2.2em; color:var(--muted); font-size:0.68rem; letter-spacing:0.14em }
+  .monitor-floor:focus-visible{ outline:2px solid var(--accent); outline-offset:2px }
+  .monitor-floor.is-active{ color:var(--text); border-color:var(--accent); background:color-mix(in srgb, var(--accent) 18%, var(--panel)) }
+  .monitor-floor-count{ min-width:1.6em; padding:0 4px; border-radius:var(--radius); background:var(--well); color:var(--text); text-align:center; font-variant-numeric:tabular-nums }
+  .monitor-map-label{ align-self:center; min-width:2.2em; color:var(--muted); font-size:var(--fs-xs); letter-spacing:0.14em }
   .monitor-map-plan{ min-width:0; overflow-x:auto }
   .monitor-map-grid{ flex:1; display:grid; align-content:center; min-width:0 }
-  .monitor-camera-group{
-    min-width:0; padding:10px; border:1px solid var(--line-soft); border-radius:var(--radius-sm);
-    background:color-mix(in srgb, var(--panel) 92%, #000);
-  }
+  /* Camera groups are plain sections divided by a rule; only the room buttons inside are boxed. */
+  .monitor-camera-group{ min-width:0; padding-top:var(--space-2); border-top:1px solid var(--line-soft) }
+  .monitor-camera-group:first-child{ padding-top:0; border-top:0 }
   .monitor-camera-group[hidden]{ display:none }
-  .monitor-camera-group:has(.monitor-camera-group-grid .is-active){ border-color:var(--neon-cyan) }
-  .monitor-camera-group-header{ display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; margin-bottom:8px }
-  .monitor-camera-group-title{ margin:0; color:var(--text); font-size:0.78rem; font-weight:600; letter-spacing:0.02em }
-  .monitor-camera-group-total{ margin-left:auto; color:var(--muted); font-size:0.68rem; white-space:nowrap }
-  .monitor-camera-group-connections{ flex-basis:100%; display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; color:var(--muted); font-size:0.7rem }
+  .monitor-camera-group-header{ display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; margin-bottom:var(--space-2) }
+  .monitor-camera-group-title{ margin:0; color:var(--text); font-size:var(--fs-xs); font-weight:600; letter-spacing:0.02em }
+  .monitor-camera-group:has(.monitor-camera-group-grid .is-active) .monitor-camera-group-title{ color:var(--primary) }
+  .monitor-camera-group-total{ margin-left:auto; color:var(--muted); font-size:var(--fs-xs); white-space:nowrap }
+  .monitor-camera-group-connections{ flex-basis:100%; display:flex; align-items:center; flex-wrap:wrap; gap:4px var(--space-2); color:var(--muted); font-size:var(--fs-xs) }
   .monitor-camera-group-parent{
-    min-width:0; max-width:100%; display:inline-flex; align-items:center; flex-wrap:wrap; gap:4px 8px;
-    padding:4px 8px; border:1px solid var(--line-soft); border-radius:var(--radius-sm);
+    min-width:0; max-width:100%; display:inline-flex; align-items:center; flex-wrap:wrap; gap:4px var(--space-2);
+    padding:4px var(--space-2); border:1px solid var(--line-soft); border-radius:var(--radius);
     background:transparent; color:var(--text); font:inherit; text-align:left; cursor:pointer;
+    transition:border-color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out);
   }
   .monitor-camera-group-parent .monitor-map-name{ font-size:inherit; white-space:normal; overflow-wrap:anywhere }
-  .monitor-camera-group-parent:hover, .monitor-camera-group-parent.is-active{ border-color:var(--neon-cyan); background:color-mix(in srgb, var(--neon-cyan) 14%, var(--panel)) }
-  .monitor-camera-group-parent:focus-visible{ outline:2px solid var(--neon-cyan); outline-offset:2px }
+  .monitor-camera-group-parent.is-active{ border-color:var(--primary); background:color-mix(in srgb, var(--primary) 14%, var(--panel)) }
+  .monitor-camera-group-parent:focus-visible{ outline:2px solid var(--primary); outline-offset:2px }
   .monitor-camera-group-grid{ display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap:4px }
   .monitor-camera-group-grid .monitor-map-name{ white-space:normal; overflow-wrap:anywhere }
   .monitor-camera-group-grid .monitor-map-cam{ white-space:nowrap }
-  .monitor-map-linked-feeds{ grid-column:1 / -1; margin-top:4px; color:var(--muted); font-size:0.65rem; line-height:1.4; overflow-wrap:anywhere }
+  .monitor-map-linked-feeds{ grid-column:1 / -1; margin-top:4px; color:var(--muted); font-size:var(--fs-2xs); line-height:1.4; overflow-wrap:anywhere }
   @media (max-width:600px){
     .monitor-map{ flex-direction:column }
     .monitor-floors{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)) }
     .monitor-floor{ min-height:32px }
   }
   .monitor-map-room{
-    min-width:0; display:grid; grid-template-columns:1fr auto; align-items:center; gap:0 8px;
-    padding:6px 10px; border:1px solid var(--line-soft); border-radius:var(--radius-sm);
-    background:color-mix(in srgb, var(--panel) 85%, #000); color:var(--muted);
-    font:inherit; text-align:left; cursor:pointer; transition:border-color .15s ease, color .15s ease, background .15s ease;
+    min-width:0; display:grid; grid-template-columns:1fr auto; align-items:center; gap:0 var(--space-2);
+    padding:6px 10px; border:1px solid var(--line-soft); border-radius:var(--radius);
+    background:var(--panel-alt); color:var(--muted);
+    font:inherit; text-align:left; cursor:pointer;
+    transition:border-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out);
   }
-  .monitor-map-room:hover{ color:var(--text); border-color:var(--neon-cyan) }
-  .monitor-map-room:focus-visible{ outline:2px solid var(--neon-cyan); outline-offset:2px }
-  .monitor-map-room.is-active{
-    color:var(--text); border-color:var(--neon-cyan);
-    background:color-mix(in srgb, var(--neon-cyan) 14%, var(--panel));
-    box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--neon-cyan) 40%, transparent);
-  }
-  .monitor-map-cam{ font-size:0.62rem; letter-spacing:0.14em; color:var(--neon-cyan) }
-  .monitor-map-name{ grid-column:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:0.78rem }
+  .monitor-map-room:focus-visible{ outline:2px solid var(--primary); outline-offset:2px }
+  .monitor-map-room.is-active{ color:var(--text); border-color:var(--primary); background:color-mix(in srgb, var(--primary) 14%, var(--panel)) }
+  .monitor-map-cam{ font-size:var(--fs-2xs); letter-spacing:0.14em; color:var(--primary) }
+  .monitor-map-name{ grid-column:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--fs-xs) }
   .monitor-map-count{
-    grid-column:2; grid-row:1 / span 2; min-width:1.8em; padding:2px 6px; border-radius:var(--radius-pill);
-    background:rgba(5, 8, 13, 0.6); color:var(--text); font-size:0.75rem; text-align:center; font-variant-numeric:tabular-nums;
+    grid-column:2; grid-row:1 / span 2; min-width:1.8em; padding:2px 6px; border-radius:var(--radius);
+    background:var(--well); color:var(--text); font-size:var(--fs-xs); text-align:center; font-variant-numeric:tabular-nums;
   }
-  /* A short corridor between rooms whose doors connect. */
   /* Short corridors between rooms whose doors connect: sideways for west/east, upright for north/south. */
   .monitor-map-door{ background:var(--line-soft) }
   .monitor-map-door.is-h{ align-self:center; height:6px }
   .monitor-map-door.is-v{ justify-self:center; width:6px }
+  @media (hover:hover){
+    .monitor-floor:hover{ color:var(--text); border-color:var(--accent) }
+    .monitor-camera-group-parent:hover{ border-color:var(--primary); background:color-mix(in srgb, var(--primary) 14%, var(--panel)) }
+    .monitor-map-room:hover{ color:var(--text); border-color:var(--primary) }
+  }
 
+  /* One-off static burst when the feed switches cameras. */
   .monitor-screen.is-switching::before{
     content:''; position:absolute; inset:0; pointer-events:none;
     background:
-      repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.14) 0 1px, transparent 1px 3px),
-      repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.5) 0 2px, rgba(120, 140, 150, 0.35) 2px 3px, transparent 3px 5px),
-      #0a1016;
+      repeating-linear-gradient(0deg, color-mix(in srgb, var(--feed-text) 14%, transparent) 0 1px, transparent 1px 3px),
+      repeating-linear-gradient(90deg, color-mix(in srgb, var(--feed-bg) 50%, transparent) 0 2px, color-mix(in srgb, var(--feed-text) 30%, transparent) 2px 3px, transparent 3px 5px),
+      var(--feed-bg);
     animation:monitor-static 0.22s steps(4) forwards;
   }
-  body.animations-off .monitor-screen.is-switching::before{ display:none }
   @keyframes monitor-static{
     0%{ opacity:1; background-position:0 0, 0 0 }
     50%{ background-position:0 7px, 3px 0 }
@@ -629,14 +630,15 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
     display:grid; place-items:center;
     width:min(100%, max(320px, calc((100dvh - var(--feed-reserve)) * var(--feed-aspect))));
     aspect-ratio:var(--feed-aspect); margin-inline:auto;
-    background:#05080d; border:2px solid var(--line-soft); border-radius:var(--radius-sm);
+    background:var(--feed-bg); border:2px solid var(--line-soft); border-radius:var(--radius);
   }
   .monitor-stage{
     position:absolute; width:min(100cqw, 100cqh * var(--room-aspect));
     touch-action:none;
     translate:var(--camera-shake-x, 0px) var(--camera-shake-y, 0px);
-    box-shadow:0 0 0 1px rgba(126, 245, 255, 0.14), 0 0 28px 6px rgba(0, 0, 0, 0.7);
+    box-shadow:0 0 0 1px color-mix(in srgb, var(--feed-tint) 14%, transparent);
   }
+  /* A dimmed, blurred copy of the room fills the letterbox around it; it is the feed itself, not decoration. */
   .monitor-backdrop{
     position:absolute; inset:0; width:100%; height:100%; pointer-events:none;
     filter:blur(18px) brightness(0.42) saturate(1.25); transform:scale(1.25);
@@ -648,22 +650,22 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
   .monitor-crt{
     position:absolute; inset:0; pointer-events:none;
     background:
-      repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0, 0, 0, 0.16) 2px 3px),
-      radial-gradient(ellipse at center, transparent 62%, rgba(0, 0, 0, 0.5) 100%);
+      repeating-linear-gradient(to bottom, transparent 0 2px, color-mix(in srgb, var(--feed-bg) 16%, transparent) 2px 3px),
+      radial-gradient(ellipse at center, transparent 62%, color-mix(in srgb, var(--feed-bg) 50%, transparent) 100%);
   }
   .monitor-status{
     position:absolute; inset:0; display:grid; place-items:center; margin:0;
-    background:#05080d; color:var(--neon-red); letter-spacing:0.24em; text-transform:uppercase; font-size:0.8rem;
+    background:var(--feed-bg); color:var(--feed-danger); letter-spacing:0.24em; text-transform:uppercase; font-size:var(--fs-sm);
   }
   .monitor-status[hidden]{ display:none }
   .monitor-toast{
-    position:absolute; left:50%; bottom:10px; transform:translateX(-50%); margin:0; padding:6px 12px;
-    background:rgba(5, 8, 13, 0.9); border:1px solid var(--neon-green); color:var(--neon-green);
-    font-size:0.72rem; letter-spacing:0.1em; text-transform:uppercase; white-space:nowrap; pointer-events:none;
+    position:absolute; left:50%; bottom:10px; transform:translateX(-50%); margin:0; padding:6px var(--space-3);
+    background:color-mix(in srgb, var(--feed-bg) 90%, transparent); border:1px solid var(--feed-ok); color:var(--feed-ok);
+    font-size:var(--fs-xs); letter-spacing:0.1em; text-transform:uppercase; white-space:nowrap; pointer-events:none;
   }
   .monitor-page.is-paused .monitor-screen::after{
-    content:'Paused'; position:absolute; top:10px; right:12px; padding:2px 8px;
-    background:rgba(5, 8, 13, 0.85); color:var(--neon-yellow); font-size:0.7rem; letter-spacing:0.2em; text-transform:uppercase;
+    content:'Paused'; position:absolute; top:10px; right:var(--space-3); padding:2px var(--space-2);
+    background:color-mix(in srgb, var(--feed-bg) 85%, transparent); color:var(--feed-accent); font-size:var(--fs-xs); letter-spacing:0.2em; text-transform:uppercase;
   }
 
   .monitor-door-nav{ position:absolute; inset:0; pointer-events:none }
@@ -672,8 +674,8 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
     /* Native sprite size in room pixels, scaled with the feed like the rest of the pixel art. */
     width:calc(var(--sprite-width) / var(--room-width) * 100%);
     height:calc(var(--sprite-height) / var(--room-height) * 100%);
-    padding:0; border:0; border-radius:4px; background:none; cursor:pointer; touch-action:manipulation;
-    opacity:0; pointer-events:none; transition:opacity 0.15s ease;
+    padding:0; border:0; border-radius:var(--radius); background:none; cursor:pointer; touch-action:manipulation;
+    opacity:0; pointer-events:none; transition:opacity var(--dur-micro) var(--ease-out);
     --sprite-width:var(--door-arrow-width); --sprite-height:var(--door-arrow-height);
     --arrow-flip-x:1; --arrow-flip-y:1; --arrow-bounce-x:0px; --arrow-bounce-y:-3px;
   }
@@ -688,17 +690,16 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
     display:block; position:absolute; inset:0; image-rendering:pixelated;
     background:var(--door-arrow) center / 100% 100% no-repeat;
     transform:scale(var(--arrow-flip-x), var(--arrow-flip-y));
-    filter:drop-shadow(0 2px 1px #05080d);
+    filter:drop-shadow(0 2px 1px var(--feed-bg));
   }
   .monitor-door-camera[data-sprite="side"] .monitor-door-arrow{ background-image:var(--door-arrow-side) }
   .monitor-door-camera:is(.is-near, :focus-visible){ opacity:1; pointer-events:auto }
+  /* Bounces only while someone is near the door, to show it can be used. */
   .monitor-door-camera:is(.is-near, :focus-visible) .monitor-door-arrow{ animation:door-arrow-bounce 1.2s ease-in-out infinite }
-  .monitor-door-camera:hover{ filter:brightness(1.2) }
-  .monitor-door-camera:focus-visible{ outline:2px solid var(--neon-yellow); outline-offset:2px }
+  .monitor-door-camera:focus-visible{ outline:2px solid var(--feed-accent); outline-offset:2px }
   .monitor-door-camera:active .monitor-door-arrow{ animation:none; scale:0.85 }
   .monitor-page:not(.is-live) .monitor-door-nav,
   .monitor-page:is(.is-editing, .is-dragging) .monitor-door-nav{ display:none }
-  body.animations-off :is(.monitor-door-camera, .monitor-door-arrow){ animation:none !important; transition:none !important }
   @keyframes door-arrow-bounce{
     0%, 60%, 100%{ translate:0 0; scale:1 }
     20%{
@@ -707,12 +708,9 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
     }
     38%{ translate:0 0; scale:1.08 0.94 }
   }
+  @media (hover:hover){ .monitor-door-camera:hover{ filter:brightness(1.2) } }
   @media (hover:none){
     .monitor-door-camera{ opacity:1; pointer-events:auto }
-  }
-  @media (prefers-reduced-motion:reduce){
-    .monitor-door-camera{ transition:none }
-    .monitor-door-camera .monitor-door-arrow{ animation:none !important }
   }
 
   .monitor-tags{ position:absolute; inset:0; pointer-events:none }
@@ -721,62 +719,62 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
     display:flex; flex-direction:column; align-items:center; gap:2px;
     padding:0 2px; border:0; background:none; cursor:grab; pointer-events:auto; touch-action:none; user-select:none;
     font:inherit; font-size:clamp(0.48rem, 1.05vw, 0.66rem); line-height:1.15; white-space:nowrap;
-    color:var(--tag-tint, var(--neon-cyan));
+    color:var(--tag-tint, var(--feed-tint));
   }
   .monitor-tag[hidden]{ display:none }
   .monitor-tag.is-held{ visibility:hidden; pointer-events:none }
   .monitor-tag.is-occupant{ cursor:pointer }
   .monitor-tag-name{
     padding:1px 5px; border-radius:2px; letter-spacing:0.08em; text-transform:uppercase;
-    background:rgba(5, 8, 13, 0.78); border:1px solid color-mix(in srgb, var(--tag-tint, #7ef5ff) 55%, transparent);
-    transition:opacity 0.15s ease;
+    background:color-mix(in srgb, var(--feed-bg) 78%, transparent); border:1px solid color-mix(in srgb, var(--tag-tint, var(--feed-tint)) 55%, transparent);
+    transition:opacity var(--dur-micro) var(--ease-out);
   }
-  .monitor-tag-bubble{ padding:0 4px; border-radius:2px; background:rgba(5, 8, 13, 0.78); color:#fff; font-weight:700 }
+  .monitor-tag-bubble{ padding:0 4px; border-radius:2px; background:color-mix(in srgb, var(--feed-bg) 78%, transparent); color:var(--feed-text); font-weight:700 }
   .monitor-tag-bubble:empty{ display:none }
   .monitor-tag-statuses{ display:flex; gap:2px }
   .monitor-tag-statuses:empty{ display:none }
   .monitor-tag-status{
     display:flex; align-items:center; justify-content:center; padding:2px 4px; border-radius:2px;
     color:var(--status-color); border:1px solid var(--status-color);
-    background:var(--status-background, rgba(5, 8, 13, 0.78));
+    background:var(--status-background, color-mix(in srgb, var(--feed-bg) 78%, transparent));
   }
   .monitor-tag-status img{ display:block; width:16px; height:16px; object-fit:contain; image-rendering:pixelated }
   /* Stand-in for effects that have no icon yet. */
   .monitor-tag-status-mark{ display:block; width:16px; height:16px; border-radius:50%; background:var(--status-color); opacity:0.55 }
-  .monitor-tag.is-active .monitor-tag-name{ color:#fff; background:color-mix(in srgb, var(--tag-tint, #7ef5ff) 35%, #05080d) }
+  .monitor-tag.is-active .monitor-tag-name{ color:var(--feed-text); background:color-mix(in srgb, var(--tag-tint, var(--feed-tint)) 35%, var(--feed-bg)) }
   .monitor-tag.is-quiet .monitor-tag-name{ opacity:0 }
   .monitor-tag:focus-visible{ outline:none }
-  .monitor-tag:focus-visible .monitor-tag-name{ opacity:1; outline:2px solid var(--neon-cyan); outline-offset:1px }
+  .monitor-tag:focus-visible .monitor-tag-name{ opacity:1; outline:2px solid var(--feed-tint); outline-offset:1px }
 
-  .monitor-controls{ display:flex; flex-wrap:wrap; align-items:center; gap:8px }
+  .monitor-controls{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2) }
   .monitor-zoom{ display:flex; align-items:center; gap:6px }
-  .monitor-zoom output{ min-width:4ch; text-align:center; font-size:0.75rem; color:var(--neon-cyan) }
-  .monitor-zoom-help{ flex-basis:100%; font-size:0.75rem; color:var(--muted) }
+  .monitor-zoom output{ min-width:4ch; text-align:center; font-size:var(--fs-xs); color:var(--primary) }
+  .monitor-zoom-help{ flex-basis:100%; font-size:var(--fs-xs); color:var(--muted) }
   .monitor-stage.is-zoomed{ cursor:grab }
-  .monitor-stage:focus-visible{ outline:2px solid var(--neon-cyan); outline-offset:-2px }
+  .monitor-stage:focus-visible{ outline:2px solid var(--feed-tint); outline-offset:-2px }
   .monitor-page.is-panning .monitor-stage{ cursor:grabbing; user-select:none }
-  .monitor-follow-status{ color:var(--neon-cyan); font-size:0.75rem }
-  .monitor-drag-help{ flex:1 1 320px; margin:0; color:var(--muted); font-size:0.75rem }
+  .monitor-follow-status{ color:var(--primary); font-size:var(--fs-xs) }
+  .monitor-drag-help{ flex:1 1 320px; margin:0; color:var(--muted); font-size:var(--fs-xs) }
   .monitor-carry{
-    position:fixed; z-index:100; margin:0; padding:5px 8px; pointer-events:none;
+    position:fixed; z-index:100; margin:0; padding:5px var(--space-2); pointer-events:none;
     max-width:calc(100vw - 16px); overflow:hidden; white-space:nowrap;
-    border:1px solid var(--neon-cyan); border-radius:var(--radius-sm);
-    background:#05080d; color:var(--text); font-size:0.75rem;
+    border:1px solid var(--primary); border-radius:var(--radius);
+    background:var(--panel); color:var(--text); font-size:var(--fs-xs); box-shadow:var(--shadow);
   }
   .monitor-carry[hidden]{ display:none }
-  :is(.monitor-floor, .monitor-map-room).is-drag-hover{ outline:2px solid var(--neon-yellow); outline-offset:1px }
+  :is(.monitor-floor, .monitor-map-room).is-drag-hover{ outline:2px solid var(--accent); outline-offset:1px }
   .monitor-page.is-dragging .monitor-stage{ cursor:grabbing; user-select:none }
   .monitor-debug{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-left:auto }
   .monitor-debug[hidden]{ display:none }
-  .monitor-debug-label{ font-size:0.68rem; letter-spacing:0.16em; text-transform:uppercase; color:var(--neon-yellow) }
-  .monitor-debug .btn[aria-pressed="true"]{ --btn-tint:var(--neon-yellow); --btn-fill:30% }
-  .monitor-debug-events{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; width:100%; font-size:0.75rem }
-  .monitor-debug-events select{ background:#05080d; color:var(--text); border:1px solid var(--neon-yellow); padding:5px }
+  .monitor-debug-label{ font-family:var(--font-label); font-size:var(--fs-xs); letter-spacing:0.16em; text-transform:uppercase; color:var(--accent) }
+  .monitor-debug .btn[aria-pressed="true"]{ --btn-tint:var(--accent); --btn-fill:30% }
+  .monitor-debug-events{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; width:100%; font-size:var(--fs-xs) }
+  .monitor-debug-events select{ background:var(--well); color:var(--text); border:1px solid var(--accent); border-radius:var(--radius); padding:5px }
 
-  /* Selected-actor vitals HUD in the feed's top-left corner. It sits over the dark feed, so its colours ignore the page theme. */
+  /* Selected-actor vitals HUD in the feed's top-left corner. It sits over the dark feed, so it uses the fixed feed tokens. */
   .monitor-vitals{
-    --vitals-ink:#05080d;
-    --vitals-tint:#7ef5ff;
+    --vitals-ink:var(--feed-bg);
+    --vitals-tint:var(--feed-tint);
     --vitals-outline:1px 0 var(--vitals-ink), -1px 0 var(--vitals-ink), 0 1px var(--vitals-ink), 0 -1px var(--vitals-ink),
       1px 1px var(--vitals-ink), -1px 1px var(--vitals-ink), 1px -1px var(--vitals-ink), -1px -1px var(--vitals-ink);
     position:absolute; top:clamp(6px, 1.3cqi, 14px); left:clamp(6px, 1.3cqi, 14px);
@@ -784,16 +782,19 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
     display:flex; flex-direction:column; gap:clamp(3px, 0.5cqi, 5px);
     padding:clamp(5px, 0.9cqi, 9px) clamp(10px, 1.6cqi, 16px) clamp(5px, 0.9cqi, 9px) clamp(6px, 1cqi, 10px);
     border-left:2px solid var(--vitals-tint);
-    background:linear-gradient(100deg, rgba(5, 8, 13, 0.78), rgba(5, 8, 13, 0.5) 65%, rgba(5, 8, 13, 0));
+    background:linear-gradient(100deg, color-mix(in srgb, var(--feed-bg) 78%, transparent), color-mix(in srgb, var(--feed-bg) 50%, transparent) 65%, transparent);
     clip-path:polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%);
-    color:#fff; font-family:BOMBARD, sans-serif; font-size:clamp(0.56rem, 1.2cqi, 0.78rem); line-height:1.15;
-    pointer-events:none; opacity:0; translate:-14px 0; visibility:hidden;
-    transition:opacity .2s ease, translate .28s cubic-bezier(.2, .8, .2, 1), visibility 0s linear .28s;
+    color:var(--feed-text); font-family:var(--font-label); font-size:clamp(0.56rem, 1.2cqi, 0.78rem); line-height:1.15;
+    pointer-events:none; opacity:0; translate:-12px 0; visibility:hidden;
+    transition:opacity var(--dur-exit) var(--ease-out), translate var(--dur-exit) var(--ease-out), visibility 0s linear var(--dur-exit);
   }
-  .monitor-vitals.is-shown{ opacity:1; translate:0 0; visibility:visible; transition-delay:0s }
+  .monitor-vitals.is-shown{
+    opacity:1; translate:0 0; visibility:visible;
+    transition:opacity var(--dur-reveal) var(--ease-out), translate var(--dur-reveal) var(--ease-out), visibility 0s;
+  }
   .monitor-page.is-editing .monitor-vitals{ display:none }
 
-  .monitor-vitals-head{ display:flex; align-items:baseline; gap:8px; min-width:0; text-shadow:var(--vitals-outline) }
+  .monitor-vitals-head{ display:flex; align-items:baseline; gap:var(--space-2); min-width:0; text-shadow:var(--vitals-outline) }
   .monitor-vitals-head.is-new{ animation:monitor-vitals-wipe .34s steps(8, end) }
   .monitor-vitals-name{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:1px; font-size:1.4em; letter-spacing:0.06em; text-transform:uppercase }
   .monitor-vitals-where{ flex:none; margin-left:auto; color:var(--vitals-tint); font-size:0.78em; letter-spacing:0.14em; text-transform:uppercase }
@@ -801,29 +802,30 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
 
   .monitor-vitals-bars{ display:flex; flex-direction:column; gap:4px; padding:2px }
   .monitor-vitals-bar{
-    --vital-color:#4dff7c;
-    position:relative; overflow:hidden; border-radius:var(--radius-pill);
-    background:#2b323a; box-shadow:0 0 0 2px var(--vitals-ink);
+    --vital-color:var(--feed-ok);
+    position:relative; overflow:hidden; border-radius:var(--radius);
+    background:color-mix(in srgb, var(--feed-text) 16%, var(--feed-bg)); box-shadow:0 0 0 2px var(--vitals-ink);
   }
   .monitor-vitals-bar.is-major{ height:clamp(7px, 1.15cqi, 11px); margin-bottom:2px }
   .monitor-vitals-bar.is-minor{ height:clamp(3px, 0.4cqi, 4px) }
   .monitor-vitals-fill, .monitor-vitals-trail{ position:absolute; inset:0 auto 0 0 }
   .monitor-vitals-fill{
-    background:var(--vital-color); box-shadow:inset 0 2px 0 rgba(255, 255, 255, 0.3);
-    transition:width .18s ease-out, background-color .3s ease;
+    background:var(--vital-color); box-shadow:inset 0 2px 0 color-mix(in srgb, var(--feed-text) 30%, transparent);
+    transition:width var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out);
   }
-  .monitor-vitals-bar.is-minor .monitor-vitals-fill{ box-shadow:inset 0 1px 0 rgba(255, 255, 255, 0.3) }
+  .monitor-vitals-bar.is-minor .monitor-vitals-fill{ box-shadow:inset 0 1px 0 color-mix(in srgb, var(--feed-text) 30%, transparent) }
   /* Recent damage lingers as a pale strip; monitorVitals.ts paces how it catches up. */
-  .monitor-vitals-trail{ background:color-mix(in srgb, var(--vital-color) 40%, #fff); opacity:0.7 }
+  .monitor-vitals-trail{ background:color-mix(in srgb, var(--vital-color) 40%, var(--feed-text)); opacity:0.7 }
+  /* Pulses only while the stat is critical. */
   .monitor-vitals-bar.is-critical .monitor-vitals-fill{ animation:monitor-vitals-pulse .9s ease-in-out infinite }
 
   .monitor-vitals-statuses{ display:flex; flex-direction:column; margin:0; padding:0; overflow:hidden; list-style:none }
   .monitor-vitals-statuses:empty{ display:none }
   .monitor-vitals-status{
     display:flex; align-items:center; gap:0.4em; max-height:2.2em; padding:1px 0;
-    animation:monitor-vitals-status-in .34s cubic-bezier(.2, .9, .3, 1.15) var(--enter-delay, 0ms) both;
+    animation:monitor-vitals-status-in var(--dur-reveal) var(--ease-out) var(--enter-delay, 0ms) both;
   }
-  .monitor-vitals-status.is-leaving{ animation:monitor-vitals-status-out .42s ease-in forwards }
+  .monitor-vitals-status.is-leaving{ animation:monitor-vitals-status-out var(--dur-exit) var(--ease-out) forwards }
   .monitor-vitals-status-icon{
     flex:none; width:1.75em; height:1.75em; object-fit:contain; image-rendering:pixelated;
     filter:drop-shadow(1px 0 0 var(--vitals-ink)) drop-shadow(-1px 0 0 var(--vitals-ink)) drop-shadow(0 1px 0 var(--vitals-ink)) drop-shadow(0 -1px 0 var(--vitals-ink));
@@ -846,32 +848,27 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
     position:relative; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
     padding:1px 1px 3px; font-size:1.1em; letter-spacing:0.04em; text-shadow:var(--vitals-outline);
   }
-  /* Time left on a timed effect. */
+  /* Time left on a timed effect; linear because it tracks real time. */
   .monitor-vitals-status-timer{
     position:absolute; left:1px; right:1px; bottom:0; height:2px; transform-origin:left;
     background:var(--polarity-color); box-shadow:0 1px 0 var(--vitals-ink); transition:transform .2s linear;
   }
   .monitor-vitals-status-timer[hidden]{ display:none }
 
-  /* Permanent effects get their own group: banded in the polarity colour, framed icon, a tag, a slow sheen, no timer. */
-  .monitor-vitals-statuses.is-permanent{ gap:2px; padding-bottom:3px; border-bottom:1px solid rgba(255, 255, 255, 0.14) }
+  /* Permanent effects get their own group: banded in the polarity colour, a framed icon and a tag, with no timer. */
+  .monitor-vitals-statuses.is-permanent{ gap:2px; padding-bottom:3px; border-bottom:1px solid color-mix(in srgb, var(--feed-text) 14%, transparent) }
   .monitor-vitals-statuses.is-permanent:has(+ .monitor-vitals-statuses:empty){ padding-bottom:0; border-bottom:0 }
   .monitor-vitals-status.is-permanent{
-    position:relative; overflow:hidden; padding:2px 5px 2px 4px; border-left:2px solid var(--polarity-color);
-    background:linear-gradient(90deg, color-mix(in srgb, var(--polarity-color) 34%, rgba(5, 8, 13, 0.6)), transparent 95%);
-  }
-  .monitor-vitals-status.is-permanent::after{
-    content:''; position:absolute; inset:0; pointer-events:none; translate:-100% 0;
-    background:linear-gradient(100deg, transparent 35%, rgba(255, 255, 255, 0.2) 50%, transparent 65%);
-    animation:monitor-vitals-sheen 4.5s ease-in-out 1s infinite;
+    position:relative; overflow:hidden; padding:2px 5px 2px 4px;
+    background:linear-gradient(90deg, color-mix(in srgb, var(--polarity-color) 34%, color-mix(in srgb, var(--feed-bg) 60%, transparent)), transparent 95%);
   }
   .monitor-vitals-status.is-permanent .monitor-vitals-status-icon{
     padding:1px; box-sizing:border-box; border-radius:2px; filter:none;
-    background:rgba(5, 8, 13, 0.75); box-shadow:0 0 0 1px var(--polarity-color);
+    background:color-mix(in srgb, var(--feed-bg) 75%, transparent); box-shadow:0 0 0 1px var(--polarity-color);
   }
   .monitor-vitals-permanent-tag{
     flex:none; margin-left:auto; padding:1px 4px; border:1px solid var(--polarity-color); border-radius:2px;
-    background:rgba(5, 8, 13, 0.75); color:var(--polarity-color); font-size:0.62em; letter-spacing:0.14em; text-transform:uppercase;
+    background:color-mix(in srgb, var(--feed-bg) 75%, transparent); color:var(--polarity-color); font-size:0.62em; letter-spacing:0.14em; text-transform:uppercase;
   }
 
   @keyframes monitor-vitals-wipe{
@@ -879,107 +876,111 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
     to{ clip-path:inset(-4px -4px -4px -4px) }
   }
   @keyframes monitor-vitals-pulse{ 50%{ filter:brightness(1.7) } }
-  @keyframes monitor-vitals-sheen{ 0%{ translate:-100% 0 } 40%, 100%{ translate:100% 0 } }
-  @keyframes monitor-vitals-status-in{ from{ transform:translateX(-110%); opacity:0 } }
+  @keyframes monitor-vitals-status-in{ from{ transform:translateX(-12px); opacity:0 } }
   @keyframes monitor-vitals-status-out{
     0%{ transform:none; opacity:1 }
-    60%{ transform:translateX(-110%); opacity:0; max-height:2.2em; padding-block:1px }
-    100%{ transform:translateX(-110%); opacity:0; max-height:0; padding-block:0 }
-  }
-  body.animations-off :is(.monitor-vitals, .monitor-vitals *){ animation:none !important; transition:none !important }
-  @media (prefers-reduced-motion: reduce){
-    :is(.monitor-vitals, .monitor-vitals *){ animation:none !important; transition:none !important }
+    60%{ transform:translateX(-12px); opacity:0; max-height:2.2em; padding-block:1px }
+    100%{ transform:translateX(-12px); opacity:0; max-height:0; padding-block:0 }
   }
 
   /* Debug prop editor. */
   .monitor-page.is-editing .monitor-tags{ display:none }
   .monitor-page.is-editing .monitor-screen canvas{ cursor:crosshair }
   .monitor-editor{
-    display:flex; flex-direction:column; gap:10px; padding:12px;
-    border:1px dashed var(--neon-yellow); border-radius:var(--radius-sm); font-size:0.8rem;
+    display:flex; flex-direction:column; gap:10px; padding:var(--space-3);
+    border:1px dashed var(--accent); border-radius:var(--radius); font-size:var(--fs-sm);
   }
   .monitor-editor[hidden]{ display:none }
-  .monitor-editor-head{ display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 16px }
+  .monitor-editor-head{ display:flex; flex-wrap:wrap; align-items:baseline; gap:6px var(--space-4) }
   .monitor-editor-room{ color:var(--text) }
   .monitor-editor-cursor{ margin-left:auto; color:var(--muted); font-variant-numeric:tabular-nums }
   .monitor-editor-palette{ display:flex; flex-wrap:wrap; gap:6px }
   .monitor-editor-add{
     display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:4px; min-width:64px; padding:6px;
-    border:1px solid var(--line-soft); border-radius:var(--radius-sm); background:#05080d; color:var(--muted);
-    font:inherit; font-size:0.7rem; cursor:pointer;
+    border:1px solid var(--line-soft); border-radius:var(--radius); background:var(--well); color:var(--muted);
+    font:inherit; font-size:var(--fs-xs); cursor:pointer;
   }
   .monitor-editor-add img{ max-width:56px; max-height:40px; image-rendering:pixelated }
-  .monitor-editor-add:hover, .monitor-editor-add[aria-pressed="true"]{ color:var(--text); border-color:var(--neon-green) }
-  .monitor-editor-add[aria-pressed="true"]{ background:color-mix(in srgb, var(--neon-green) 16%, #05080d) }
-  .monitor-editor-selected{ display:flex; flex-wrap:wrap; align-items:center; gap:8px }
-  .monitor-editor-selected > span{ margin-right:auto; color:var(--neon-yellow); font-variant-numeric:tabular-nums }
-  .monitor-editor-selected .btn[aria-pressed="true"]{ --btn-tint:var(--neon-yellow); --btn-fill:30% }
+  .monitor-editor-add[aria-pressed="true"]{ color:var(--text); border-color:var(--ok); background:color-mix(in srgb, var(--ok) 16%, var(--well)) }
+  @media (hover:hover){ .monitor-editor-add:hover{ color:var(--text); border-color:var(--ok) } }
+  .monitor-editor-selected{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2) }
+  .monitor-editor-selected > span{ margin-right:auto; color:var(--accent); font-variant-numeric:tabular-nums }
+  .monitor-editor-selected .btn[aria-pressed="true"]{ --btn-tint:var(--accent); --btn-fill:30% }
   .monitor-editor-help{ margin:0; color:var(--muted) }
   .monitor-editor-label{ color:var(--muted) }
   .monitor-editor-snippet{
-    width:100%; box-sizing:border-box; resize:vertical; padding:8px; border:1px solid var(--line-soft); border-radius:var(--radius-sm);
-    background:#05080d; color:var(--neon-green); font:0.78rem/1.4 ui-monospace, monospace; white-space:pre;
+    width:100%; box-sizing:border-box; resize:vertical; padding:var(--space-2); border:1px solid var(--line-soft); border-radius:var(--radius);
+    background:var(--well); color:var(--text); font:var(--fs-xs)/1.4 var(--font-mono); white-space:pre;
   }
-  .monitor-editor-actions{ display:flex; flex-wrap:wrap; gap:8px }
+  .monitor-editor-actions{ display:flex; flex-wrap:wrap; gap:var(--space-2) }
 
-  .monitor-file{ --file-tint:var(--neon-cyan); display:flex; flex-direction:column; gap:12px }
+  .monitor-file{ --file-tint:var(--primary); display:flex; flex-direction:column; gap:var(--space-3) }
   .monitor-file-empty{ margin:0; color:var(--muted) }
-  .monitor-file-head{ display:flex; gap:12px; align-items:center }
-  .monitor-file-photo{ width:72px; height:72px; object-fit:cover; border:2px solid var(--file-tint); border-radius:var(--radius-sm); background:#05080d }
+  .monitor-file-head{ display:flex; gap:var(--space-3); align-items:center }
+  .monitor-file-photo{ width:72px; height:72px; object-fit:cover; border:2px solid var(--file-tint); border-radius:var(--radius); background:var(--feed-bg) }
   .monitor-file-title h3{ margin:2px 0 0; color:var(--file-tint) }
+  /* Pastel character tints are unreadable on light panels; darken like --profile-ink. */
+  html[data-theme="light"] .monitor-file-title h3{ color:color-mix(in srgb, var(--file-tint) 48%, var(--text)) }
+  @supports (color: oklch(from red l c h)){
+    html[data-theme="light"] .monitor-file-title h3{ color:oklch(from var(--file-tint) min(l, 0.5) c h) }
+  }
   .monitor-file-title .panel-kicker{ margin:0 }
-  .monitor-file-role{ margin:2px 0 0; color:var(--muted); font-size:0.85rem }
+  .monitor-file-role{ margin:2px 0 0; color:var(--muted); font-size:var(--fs-sm) }
   .monitor-file-stats{ display:grid; gap:4px; margin:0 }
-  .monitor-file-stats > div{ display:flex; justify-content:space-between; gap:12px; padding:4px 8px; background:var(--stat-cell); border-radius:var(--radius-sm) }
-  .monitor-file-stats dt{ color:var(--muted); font-size:0.75rem; letter-spacing:0.08em; text-transform:uppercase }
+  .monitor-file-stats > div{ display:flex; justify-content:space-between; gap:var(--space-3); padding:4px var(--space-2); background:var(--stat-cell); border-radius:var(--radius) }
+  .monitor-file-stats dt{ color:var(--muted); font-size:var(--fs-xs); letter-spacing:0.08em; text-transform:uppercase }
   .monitor-file-stats dd{ margin:0; text-align:right }
   .monitor-file-jump{
-    display:block; margin:4px 0 0 auto; padding:2px 8px; border:1px solid var(--neon-cyan); border-radius:var(--radius-sm);
-    background:none; color:var(--neon-cyan); font:inherit; font-size:0.72rem; cursor:pointer;
+    display:block; margin:4px 0 0 auto; padding:2px var(--space-2); border:1px solid var(--primary); border-radius:var(--radius);
+    background:none; color:var(--primary); font:inherit; font-size:var(--fs-xs); cursor:pointer;
+    transition:background-color var(--dur-micro) var(--ease-out);
   }
-  .monitor-file-jump:hover{ background:color-mix(in srgb, var(--neon-cyan) 16%, transparent) }
-  .monitor-file-warning{ margin:0; padding:6px 8px; border:1px solid var(--neon-red); color:var(--neon-red); font-size:0.8rem }
+  .monitor-file-warning{ margin:0; padding:6px var(--space-2); border:1px solid var(--danger); border-radius:var(--radius); background:color-mix(in srgb, var(--danger) 10%, transparent); color:var(--danger); font-size:var(--fs-sm) }
   .monitor-file-traits{ display:flex; flex-wrap:wrap; gap:6px; margin:0; padding:0; list-style:none }
-  .monitor-file-traits li{ padding:2px 8px; border:1px solid var(--line-soft); border-radius:var(--radius-pill); font-size:0.72rem }
+  .monitor-file-traits li{ padding:2px var(--space-2); border:1px solid var(--line-soft); border-radius:var(--radius); font-size:var(--fs-xs) }
   .monitor-file-link{ align-self:flex-start }
 
-  .monitor-log{ display:flex; flex-direction:column; gap:4px; max-height:320px; overflow:auto; margin:8px 0 0; padding:0; list-style:none; font-size:0.78rem }
-  .monitor-log-line{ display:flex; gap:8px; line-height:1.35 }
+  .monitor-log{ display:flex; flex-direction:column; gap:4px; max-height:320px; overflow:auto; margin:var(--space-2) 0 0; padding:0; list-style:none; font-size:var(--fs-xs) }
+  .monitor-log-line{ display:flex; gap:var(--space-2); line-height:1.35 }
   .monitor-log-time{ flex:none; color:var(--muted); font-variant-numeric:tabular-nums }
   .monitor-log-line.is-muted{ color:var(--muted) }
-  .monitor-log-line.is-ok{ color:var(--neon-green) }
-  .monitor-log-line.is-warn{ color:var(--neon-yellow) }
-  .monitor-log-line.is-alert{ color:var(--neon-red) }
+  .monitor-log-line.is-ok{ color:var(--ok) }
+  .monitor-log-line.is-warn{ color:var(--accent) }
+  .monitor-log-line.is-alert{ color:var(--danger) }
 
-  .monitor-incidents-empty{ margin:8px 0 0; color:var(--muted); font-size:0.8rem }
-  .monitor-incidents-card .panel-kicker-meta{ color:var(--neon-red) }
-  .monitor-incidents{ display:flex; flex-direction:column; gap:8px; max-height:360px; overflow:auto; margin:8px 0 0; padding:0; list-style:none }
-  .monitor-incident{ --incident-tint:var(--neon-red); border:1px solid var(--line-soft); border-left:3px solid var(--incident-tint); border-radius:var(--radius-sm); background:#05080d }
-  .monitor-incident.is-resolved{ --incident-tint:var(--neon-green) }
-  .monitor-incident-summary{ display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; padding:6px 8px; cursor:pointer; font-size:0.8rem }
-  .monitor-incident-state{ color:var(--incident-tint); font-size:0.7rem; letter-spacing:0.08em; text-transform:uppercase }
+  .monitor-incidents-empty{ margin:var(--space-2) 0 0; color:var(--muted); font-size:var(--fs-sm) }
+  .monitor-incidents-card .panel-kicker-meta{ color:var(--danger) }
+  .monitor-incidents{ display:flex; flex-direction:column; gap:var(--space-2); max-height:360px; overflow:auto; margin:var(--space-2) 0 0; padding:0; list-style:none }
+  /* The state label carries the colour; the row itself only gets a faint tint while active. */
+  .monitor-incident{ --incident-tint:var(--danger); border:1px solid var(--line-soft); border-radius:var(--radius); background:color-mix(in srgb, var(--incident-tint) 8%, var(--well)) }
+  .monitor-incident.is-resolved{ --incident-tint:var(--ok); background:var(--well) }
+  .monitor-incident-summary{ display:flex; flex-wrap:wrap; align-items:baseline; gap:4px var(--space-2); padding:6px var(--space-2); cursor:pointer; font-size:var(--fs-sm) }
+  .monitor-incident-state{ color:var(--incident-tint); font-family:var(--font-label); font-size:var(--fs-xs); letter-spacing:0.08em; text-transform:uppercase }
+  /* Blinks only while the incident is unresolved. */
   .monitor-incident.is-active .monitor-incident-state{ animation:monitor-incident-blink 1.2s steps(2, start) infinite }
   .monitor-incident-title{ flex:1 1 auto; color:var(--text) }
   .monitor-incident.is-resolved .monitor-incident-title{ color:var(--muted) }
-  .monitor-incident-steps{ display:flex; flex-direction:column; gap:4px; margin:0; padding:0 8px 8px; list-style:none; font-size:0.78rem }
+  .monitor-incident-steps{ display:flex; flex-direction:column; gap:4px; margin:0; padding:0 var(--space-2) var(--space-2); list-style:none; font-size:var(--fs-xs) }
   .monitor-incident-text{ flex:1 1 auto }
   .monitor-incident-camera{
-    flex:none; align-self:flex-start; padding:0 6px; border:1px solid var(--neon-cyan); border-radius:var(--radius-sm);
-    background:none; color:var(--neon-cyan); font:inherit; font-size:0.7rem; cursor:pointer;
+    flex:none; align-self:flex-start; padding:0 6px; border:1px solid var(--primary); border-radius:var(--radius);
+    background:none; color:var(--primary); font:inherit; font-size:var(--fs-xs); cursor:pointer;
+    transition:background-color var(--dur-micro) var(--ease-out);
   }
-  .monitor-incident-camera:hover{ background:color-mix(in srgb, var(--neon-cyan) 16%, transparent) }
+  @media (hover:hover){
+    :is(.monitor-file-jump, .monitor-incident-camera):hover{ background:color-mix(in srgb, var(--primary) 16%, transparent) }
+  }
   @keyframes monitor-incident-blink{ to{ opacity:0.35 } }
   @media (prefers-reduced-motion: reduce){
-    .monitor-incident.is-active .monitor-incident-state{ animation:none }
     .monitor-stage{ translate:none }
   }
 
-  .monitor-roster{ margin:8px 0; font-size:0.85rem; color:var(--muted) }
+  .monitor-roster{ margin:var(--space-2) 0; font-size:var(--fs-sm); color:var(--muted) }
   .monitor-roster strong{ color:var(--text) }
-  .monitor-achievements{ display:flex; flex-direction:column; gap:8px; margin:0; padding:0; list-style:none }
-  .monitor-achievement{ display:grid; grid-template-columns:auto 1fr; gap:0 8px; color:var(--muted); font-size:0.8rem }
+  .monitor-achievements{ display:flex; flex-direction:column; gap:var(--space-2); margin:0; padding:0; list-style:none }
+  .monitor-achievement{ display:grid; grid-template-columns:auto 1fr; gap:0 var(--space-2); color:var(--muted); font-size:var(--fs-sm) }
   .monitor-achievement-mark{ grid-row:span 2; color:var(--line-soft) }
   .monitor-achievement-title{ color:var(--text) }
   .monitor-achievement:not(.is-unlocked) .monitor-achievement-title{ opacity:0.6 }
-  .monitor-achievement.is-unlocked .monitor-achievement-mark{ color:var(--neon-green) }
+  .monitor-achievement.is-unlocked .monitor-achievement-mark{ color:var(--ok) }
 </style>
