@@ -808,13 +808,17 @@ test('monitor files only rewrite status and stat text that changed between frame
   const node = createElement('div');
   const file = new MonitorFile(node, world, () => {});
   file.render(meal, hall);
+  const stats = node.children.find((child) => child.tagName === 'dl');
+  assert.equal(stats.children.find((row) => row.children[0].textContent === 'Hunger').children[1].title,
+    '0 = starving; maximum = satisfied');
+  assert.equal(stats.children.find((row) => row.children[0].textContent === 'Thirst').children[1].title,
+    '0 = dehydrated; maximum = hydrated');
   writes = 0;
   file.render(meal, hall);
   assert.equal(writes, 0, 'an unchanged file leaves the DOM alone');
   meal.stats.hp.current -= 5;
   file.render(meal, hall);
   assert.equal(writes, 1, 'only the HP line is rewritten');
-  const stats = node.children.find((child) => child.tagName === 'dl');
   assert.equal(stats.children.find((row) => row.children[0].textContent === 'HP').children[1].textContent,
     `${Math.round(meal.stats.hp.current)} / ${meal.stats.hp.max}`);
 });

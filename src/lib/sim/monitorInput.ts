@@ -388,7 +388,7 @@ export function bindFeedInput({
 
   function validatePickup() {
     if (drag && (drag.agent.room !== drag.origin || (drag.active && (drag.agent.incapacitated ||
-      (drag.agent instanceof Creature ? !drag.agent.onCamera : drag.agent.leaving))))) {
+      (drag.agent instanceof Creature ? !drag.agent.onCamera : drag.agent.removed))))) {
       log(`Pickup cancelled: ${drag.agent.character.name} is no longer available.`, 'muted');
       cancelDrag();
     }

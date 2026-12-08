@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { EventListeners } from '../src/lib/sim/monitorDom.ts';
 import { followCameraRoom, followCameraTarget } from '../src/lib/sim/monitorFollow.ts';
+import { bindSelection } from '../src/lib/sim/monitorSelection.ts';
 import { Remains } from '../src/lib/sim/remains.ts';
 import { Room } from '../src/lib/sim/room.ts';
 import { loadRoom } from '../src/lib/sim/roomLoader.ts';
@@ -106,4 +108,52 @@ test('zoom follows swallowed passengers through their carrier rather than stale 
   assert.equal(world.vore.swallow(predator, prey, 'oral'), true);
   predator.x += 100;
   assert.deepEqual(followCameraTarget(world, prey), { room, subject: predator });
+});
+
+test('following absorbed staff stops when their remains are permanently flushed', () => {
+  const room = new Room({
+    id: 'washroom', name: 'Washroom', camera: 'washroom', level: 0, width: 240, height: 160,
+    nav: { floor: Array.from({ length: 160 }, () => [0, 240]), exits: [] },
+    props: [{ type: 'stall', asset: 'stall', x: 40, y: 30, w: 48, h: 48, flip: false }], links: {},
+  });
+  const world = new World({ rooms: [room], roster: [] });
+  world.arrive = () => undefined;
+  const profile = (id, role, height) => toSimCharacter({ id, data: {
+    title: id, position: 'Researcher', species: 'Human', height, accessLevel: 3,
+    employeeID: 1, positiveTraits: [], negativeTraits: [], vorePreference: [role],
+  } });
+  const carrier = world.spawn(profile('carrier', 'Predator', '6 m'), room, { x: 64, y: 100 });
+  const prey = world.spawn(profile('prey', 'Prey', '1.7 m'), room, { x: 66, y: 100 });
+  const attributes = new Map();
+  const followButton = Object.assign(new EventTarget(), {
+    disabled: false,
+    textContent: '',
+    setAttribute(name, value) { attributes.set(name, value); },
+    getAttribute(name) { return attributes.get(name) ?? null; },
+  });
+  const followStatus = { textContent: '' };
+  const root = { querySelector: (selector) => selector.includes('toggle-follow') ? followButton : followStatus };
+  const selection = bindSelection(root, world, new EventListeners(), () => {}, () => {});
+
+  selection.select(prey);
+  followButton.dispatchEvent(new Event('click'));
+  assert.equal(selection.followed, prey);
+  assert.equal(followButton.disabled, false);
+
+  assert.equal(world.vore.swallow(carrier, prey, 'oral'), true);
+  prey.statuses.apply('bones');
+  world.update(0.1);
+  assert.ok(prey.vore.ownRemains);
+  assert.equal(selection.followed, prey, 'following continues while the remains exist');
+
+  const remains = carrier.vore.remains[0];
+  assert.equal(room.props[0].enter(carrier), true);
+  world.vore.finishDisposal(carrier, remains, room.props[0]);
+  selection.track(room, false, () => assert.fail('flushed remains have no camera target'));
+
+  assert.equal(selection.followed, null);
+  assert.equal(followStatus.textContent, '');
+  assert.equal(followButton.disabled, true);
+  selection.toggleFollowing(prey);
+  assert.equal(selection.followed, null, 'unavailable actors cannot be followed programmatically');
 });

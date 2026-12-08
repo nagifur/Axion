@@ -16,6 +16,9 @@ export interface NeedsUser {
 export interface NeedDefinition {
   /** Seconds to empty a full pool while idle, before individual variation. */
   drainSeconds: number;
+  /** Describes the pool's zero and maximum values in the selected-actor file. */
+  emptyLabel: string;
+  fullLabel: string;
   seekBelow: number;
   /** Already out provisioning, staff also refill this need below this fraction before returning. */
   topUpBelow: number;
@@ -27,12 +30,14 @@ export interface NeedDefinition {
 
 export const NEEDS: Record<Need, NeedDefinition> = {
   hunger: {
-    drainSeconds: 1800, seekBelow: 0.3, topUpBelow: 0.6, status: 'starving',
+    drainSeconds: 1800, emptyLabel: 'starving', fullLabel: 'satisfied',
+    seekBelow: 0.3, topUpBelow: 0.6, status: 'starving',
     damageFractionPerSecond: 0.001, speedMultiplier: 0.75,
     exertion: { idle: 1, walking: 1.2, working: 1.4, running: 2 },
   },
   thirst: {
-    drainSeconds: 1200, seekBelow: 0.3, topUpBelow: 0.6, status: 'dehydrated',
+    drainSeconds: 1200, emptyLabel: 'dehydrated', fullLabel: 'hydrated',
+    seekBelow: 0.3, topUpBelow: 0.6, status: 'dehydrated',
     damageFractionPerSecond: 0.002, speedMultiplier: 0.7,
     exertion: { idle: 1, walking: 1.3, working: 1.5, running: 2.5 },
   },

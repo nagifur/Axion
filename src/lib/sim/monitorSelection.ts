@@ -13,10 +13,12 @@ export function bindSelection(
   let selected: CameraActor | null = null;
   let followed: CameraActor | null = null;
 
+  const canFollow = (actor: CameraActor) =>
+    !(actor instanceof Creature ? actor.consumed : actor.removed) || !!actor.vore.ownRemains;
+
   const updateFollowControls = () => {
     if (followToggle) {
-      followToggle.disabled = !followed && (!selected ||
-        ((selected instanceof Creature ? selected.consumed : selected.removed) && !world.vore.consumed.has(selected.character.id)));
+      followToggle.disabled = !followed && (!selected || !canFollow(selected));
       const label = followed ? 'Stop following' : 'Follow selected';
       if (followToggle.textContent !== label) followToggle.textContent = label;
       const pressed = String(!!followed);
@@ -36,6 +38,7 @@ export function bindSelection(
   };
 
   const toggleFollowing = (actor: CameraActor) => {
+    if (followed !== actor && !canFollow(actor)) return;
     followed = followed === actor ? null : actor;
     updateFollowControls();
   };
@@ -65,12 +68,16 @@ export function bindSelection(
     },
     track(viewed: Room, dragging: boolean, switchCamera: (room: Room) => void) {
       if (!followed) return;
+      if (!canFollow(followed)) {
+        stopFollowing();
+        return;
+      }
       const room = followCameraRoom(world, followed);
       if (room && room !== viewed && !dragging) switchCamera(room);
       updateFollowControls();
     },
     removed(agent: CameraActor) {
-      if (followed === agent && !world.vore.consumed.has(agent.character.id)) stopFollowing();
+      if (followed === agent && !canFollow(agent)) stopFollowing();
       else if (selected === agent) updateFollowControls();
     },
   };

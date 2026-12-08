@@ -10,6 +10,7 @@ import { toSimCharacter, toSimCreature } from '../src/lib/sim/roster.ts';
 import { Room } from '../src/lib/sim/room.ts';
 import { layoutTags, NameTags } from '../src/lib/sim/monitorTags.ts';
 import { STATUS_EFFECTS } from '../src/lib/sim/statusEffects.ts';
+import { rideElevatorOut } from '../src/lib/sim/transport.ts';
 import { World } from '../src/lib/sim/world.ts';
 
 function setup(t) {
@@ -253,6 +254,69 @@ test('pointer selection and following work on a non-draggable prop occupant tag'
   assert.equal(followed, agent);
   assert.equal(agent.held, false);
   assert.equal(agent.insideProp, prop);
+});
+
+test('pickup validation keeps a departing agent held until they are removed', (t) => {
+  const { agent, world, layer } = setup(t);
+  const room = agent.room;
+  agent.leaving = true;
+  agent.setPlan(world, [rideElevatorOut()]);
+  assert.equal(agent.draggable, true);
+
+  room.doors = [];
+  room.isFloor = () => true;
+  room.isWalkable = () => true;
+  world.room = () => undefined;
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  t.after(() => {
+    if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow);
+    else delete globalThis.window;
+  });
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: Object.assign(new EventTarget(), {
+    clearTimeout,
+  }) });
+  document.elementFromPoint = () => null;
+
+  const root = document.createElement('div');
+  root.querySelector = () => null;
+  const surface = document.createElement('div');
+  surface.setPointerCapture = () => {};
+  surface.hasPointerCapture = () => true;
+  surface.releasePointerCapture = () => {};
+  const canvas = document.createElement('canvas');
+  canvas.getBoundingClientRect = () => ({
+    left: 0, top: 0, right: room.width, bottom: room.height, width: room.width, height: room.height,
+  });
+  const log = [];
+  const renderer = {
+    hitTest: (_world, _x, _y) => agent.held ? null : agent,
+    headPosition: () => ({ x: agent.x, y: agent.y, height: 48 }),
+  };
+  const input = bindFeedInput({
+    root, canvas, inputSurface: surface, tagLayer: layer, world,
+    selection: {},
+    viewport: { canPan: false },
+    listeners: { listen: (target, type, listener) => target.addEventListener(type, listener) },
+    editorPanel: { active: false, editor: null }, currentRoom: () => room,
+    getRenderer: () => renderer, getPropPicker: () => null, cameraOnLevel: () => undefined,
+    switchCamera() {}, updateCameraCounts() {}, log: (message) => log.push(message),
+  });
+  const pointer = (type, x) => surface.fire(type, {
+    pointerType: 'mouse', pointerId: 1, isPrimary: true, button: 0, detail: 1,
+    clientX: x, clientY: agent.y, preventDefault() {},
+  });
+  pointer('pointerdown', agent.x);
+  pointer('pointermove', agent.x + 10);
+  assert.equal(input.held, agent);
+
+  input.validatePickup();
+  assert.equal(input.held, agent);
+  assert.deepEqual(log, []);
+
+  agent.removed = true;
+  input.validatePickup();
+  assert.equal(input.held, null);
+  assert.match(log[0], /Pickup cancelled/);
 });
 
 test('shocked artwork exists and its popup follows refresh, pause, removal and expiry', async (t) => {

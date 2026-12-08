@@ -1,6 +1,7 @@
 import type { Agent } from './agent.ts';
 import { Creature } from './creature.ts';
 import { el, setText } from './monitorDom.ts';
+import { NEEDS } from './needs.ts';
 import type { Room } from './room.ts';
 import { roomTitle } from './roomTitles.ts';
 import { entityDisplayName } from './roster.ts';
@@ -124,7 +125,10 @@ export class MonitorFile {
     }
     for (const [statKey, label] of STAT_LABELS) {
       const node = stat(label, '');
-      if (statKey === 'hunger' || statKey === 'thirst') node.title = '0 = satisfied; maximum = urgent need';
+      if (statKey === 'hunger' || statKey === 'thirst') {
+        const need = NEEDS[statKey];
+        node.title = `0 = ${need.emptyLabel}; maximum = ${need.fullLabel}`;
+      }
       this.statNodes.set(statKey, node);
     }
     this.updateStats(actor);
