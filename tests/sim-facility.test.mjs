@@ -220,7 +220,7 @@ test('loads the rooms in floor-plan order, level by level', async () => {
   assert.deepEqual(rooms.map((room) => room.id), [
     'level-0-main-entrance', 'level-0-lookout', 'public-restroom',
     'level-1-main-entrance', 'level-1-east-corridor', 'level-1-dorms',
-    'level-1-pipe-room', 'level-1-offices', 'level-1-rec-room',
+    'level-1-pipe-room', 'level-1-offices', 'level-1-rec-room', 'level-1-cafeteria',
     ...Array.from({ length: 10 }, (_, i) => `level-1-personal-room-${String(i + 1).padStart(2, '0')}`),
     'level-2-lobby', 'level-3-checkpoint', 'level-3-heavy-containment-room', 'level-3-main-entrance',
     ...Array.from({ length: 10 }, (_, i) => `level-3-heavy-cell-${String(i + 1).padStart(2, '0')}`),
@@ -457,14 +457,16 @@ test('walking through the gallery north door into the trophy room and back', asy
   assert.ok(north.outside.y < north.inside.y, 'the north door is walked into, away from the camera');
   assert.ok(south.outside.y > trophy.height, 'the south door is walked out of the picture');
 
-  const agent = world.spawn(roster[0], gallery, gallery.randomFloorPoint());
+  const approach = { x: north.inside.x, y: north.inside.y + 32 };
+  assert.ok(gallery.isWalkable(approach), 'the starting point is on the gallery floor');
+  const agent = world.spawn(roster[0], gallery, approach);
   agent.setPlan(world, [exitThroughDoor(north)]);
   const poses = new Set();
   for (let t = 0; t < 40 && agent.room !== trophy; t += 0.1) {
     world.update(0.1);
     if (agent.alpha < 1 && agent.room === gallery) poses.add(agent.frame.name);
   }
-  assert.equal(agent.room, trophy);
+  assert.equal(agent.room.id, trophy.id);
   assert.ok(poses.size > 1, 'animates while stepping through');
   assert.ok([...poses].every((pose) => WALK_CYCLES.back.includes(pose)), 'walks away from the camera while stepping through');
 
@@ -474,7 +476,7 @@ test('walking through the gallery north door into the trophy room and back', asy
 
   agent.setPlan(world, [exitThroughDoor(south)]);
   for (let t = 0; t < 40 && agent.room !== gallery; t += 0.1) world.update(0.1);
-  assert.equal(agent.room, gallery, 'and back through the same doors');
+  assert.equal(agent.room.id, gallery.id, 'and back through the same doors');
 });
 
 test('every elevator guard is cleared to reach food and drink from their post', async () => {

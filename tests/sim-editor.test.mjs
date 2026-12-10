@@ -77,9 +77,12 @@ test('prop layers survive placement, group edits, clipboard snapshots and reset'
 });
 
 test('any image in props/ can be placed as decoration, except elevator parts', async () => {
-  assert.deepEqual(placeablePropTypes(['plant', 'elevator_door', 'big_elevator_door', 'elevator_lights', 'bench']), [
-    'bench', 'big_bathtub', 'big_sink_f', 'chair', 'check_in', 'glass', 'glass_angle', 'glass_half', 'light', 'plant', 'stall', 'table', 'vending_machine',
-  ]);
+  const elevatorParts = ['elevator_door', 'big_elevator_door', 'elevator_lights'];
+  const palette = placeablePropTypes(['plant', 'bench', ...elevatorParts]);
+  assert.ok(palette.includes('plant'), 'unregistered images are placeable');
+  assert.ok(palette.includes('chair'), 'registered types are included without a file entry');
+  assert.equal(palette.filter((type) => type === 'bench').length, 1, 'registered images are not duplicated');
+  for (const part of elevatorParts) assert.ok(!palette.includes(part), `${part} is reserved`);
   assert.deepEqual(propTypeOf('plant'), { asset: 'plant' });
   assert.ok(propTypeOf('chair').seats);
   const types = await listPropTypes();

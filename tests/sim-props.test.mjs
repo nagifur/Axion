@@ -316,19 +316,33 @@ test('configured big props use 192px cells with independent animation and state 
   await assert.rejects(loadRoom('test-room', assetsDir), /seat positions, not "interactionSide"/);
 });
 
-test('big bathtub and fake window use the complete supplied artwork', async () => {
-  for (const [asset, bounds] of [
-    ['big_bathtub', { x: 47, y: 62, w: 99, h: 74 }],
-    ['big_fake_window', { x: 41, y: 69, w: 110, h: 53 }],
-  ]) {
-    const image = await propImage(`src/sim_assets/props/${asset}.png`);
-    assert.deepEqual(image.propCells, [[true], [false], [true]]);
-    assert.deepEqual(image.propBounds, bounds);
-    assert.deepEqual(propFrame(asset, image), { x: 0, y: 0, w: 192, h: 192 });
-    assert.deepEqual(propFrame(asset, image, 0, 'broken'), { x: 0, y: 384, w: 192, h: 192 });
-    assert.equal(!!propTypeOf(asset, image).switchable, false);
-    assert.equal(propTypeOf(asset, image).breakable, true);
-  }
+test('big bathtub uses the complete supplied artwork for its normal, broken, and occupied looks', async () => {
+  const asset = 'big_bathtub';
+  const image = await propImage(`src/sim_assets/props/${asset}.png`);
+  assert.deepEqual(image.propCells, [[true, false], [false, false], [true, true], [true, true]]);
+  assert.deepEqual(image.propBounds, { x: 47, y: 55, w: 99, h: 81 });
+  assert.deepEqual(propFrames(asset, image), [{ x: 0, y: 0, w: 192, h: 192 }]);
+  assert.deepEqual(propFrames(asset, image, 'broken'), [
+    { x: 0, y: 384, w: 192, h: 192 },
+    { x: 192, y: 384, w: 192, h: 192 },
+  ]);
+  assert.deepEqual(propFrames(asset, image, 'occupied'), [
+    { x: 0, y: 576, w: 192, h: 192 },
+    { x: 192, y: 576, w: 192, h: 192 },
+  ]);
+  assert.equal(!!propTypeOf(asset, image).switchable, false);
+  assert.equal(propTypeOf(asset, image).breakable, true);
+});
+
+test('big fake window and glass use the complete supplied artwork', async () => {
+  const asset = 'big_fake_window';
+  const image = await propImage(`src/sim_assets/props/${asset}.png`);
+  assert.deepEqual(image.propCells, [[true], [false], [true]]);
+  assert.deepEqual(image.propBounds, { x: 41, y: 69, w: 110, h: 53 });
+  assert.deepEqual(propFrame(asset, image), { x: 0, y: 0, w: 192, h: 192 });
+  assert.deepEqual(propFrame(asset, image, 0, 'broken'), { x: 0, y: 384, w: 192, h: 192 });
+  assert.equal(!!propTypeOf(asset, image).switchable, false);
+  assert.equal(propTypeOf(asset, image).breakable, true);
   const normal = await propImage('src/sim_assets/props/glass.png');
   assert.deepEqual(normal.propBounds, { x: 3, y: 30, w: 91, h: 37 });
 });
