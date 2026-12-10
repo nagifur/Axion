@@ -13,6 +13,10 @@ import { roomTypeDefinition, type RoomType } from './roomTypes.ts';
 
 const standingUsers = new WeakMap<Prop, Map<Agent, number>>();
 
+function refreshStatuses(agent: Agent, use: PropActivity) {
+  for (const { id, duration } of use.statuses ?? []) agent.statuses.apply(id, duration);
+}
+
 /** How someone uses the prop on foot: an ordinary standing use or a check-in. */
 export const standingUseOf = (prop: Prop): StandingUse | undefined => prop.kind.standingUse ?? prop.kind.checkIn;
 
@@ -100,9 +104,6 @@ export function useStandingProp(prop: Prop): Task {
   let walk: Task;
   let washing = false;
   let remaining = 0;
-  const refresh = (agent: Agent) => {
-    for (const id of use.statuses ?? []) agent.statuses.apply(id);
-  };
   const release = (agent: Agent, world: World) => {
     if (!washing) walk?.end?.(agent, world);
     standingUsers.get(prop)?.delete(agent);
@@ -138,10 +139,10 @@ export function useStandingProp(prop: Prop): Task {
         washing = true;
         agent.moving = false;
         agent.facing = prop.interactionFacing;
-        refresh(agent);
+        refreshStatuses(agent, use);
         return false;
       }
-      refresh(agent);
+      refreshStatuses(agent, use);
       remaining -= dt;
       if (remaining > 0) return false;
       if (prop.kind.checkIn) completeCheckIn(agent, world, prop);
@@ -154,19 +155,25 @@ export function useStandingProp(prop: Prop): Task {
 
 /** The occupation starts at the entrance and is released on completion or interruption. */
 export function useProp(prop: Prop, seconds: number, activity: string, complete?: (agent: Agent, world: World) => void): Task {
+  const use = prop.kind.occupancy;
+  if (!use) throw new Error(`${prop.type} has no occupancy definition.`);
   let remaining = seconds;
   return {
     activity,
     interruptible: true,
     start(agent, world) {
       if (!prop.enter(agent)) agent.setPlan(world, []);
-      else agent.facing = prop.interactionFacing;
+      else {
+        agent.facing = prop.interactionFacing;
+        refreshStatuses(agent, use);
+      }
     },
     update(agent, world, dt) {
       if (agent.insideProp !== prop || prop.broken || !agent.room.props.includes(prop)) {
         agent.setPlan(world, []);
         return false;
       }
+      refreshStatuses(agent, use);
       remaining -= dt;
       if (remaining > 0) return false;
       complete?.(agent, world);

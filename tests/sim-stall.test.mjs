@@ -151,6 +151,70 @@ test('dragging staff onto a free stall uses it and occupied stalls reject anothe
   assert.equal(agent.insideProp, undefined);
 });
 
+const bathtub = (flip = false) => ({
+  type: 'big_bathtub', asset: 'big_bathtub', x: 20, y: 0, w: 192, h: 192, flip, brokenLook: true,
+  artBounds: { x: 30, y: 25, w: 120, h: 115 },
+});
+
+test('staff autonomously enter a bathtub, bathe while hidden, and stay wet longer than handwashing', (t) => {
+  onlyBathroomActivity(t);
+  const washroom = room('washroom', [bathtub()]);
+  const world = setup(washroom);
+  const prop = washroom.props[0];
+  const agent = world.spawn(person('bather'), washroom, { x: 210, y: 120 });
+  const renderer = Object.assign(Object.create(Renderer.prototype), { room: washroom });
+  world.update(0.1);
+  assert.equal(agent.statuses.has('wet'), false, 'approaching the bathtub does not wet the agent');
+  advanceUntil(world, () => !!agent.insideProp);
+  assert.equal(agent.insideProp, prop);
+  assert.equal(prop.occupant, agent);
+  assert.equal(prop.look, 'occupied');
+  assert.equal(renderer.isVisible(agent, world), false);
+  assert.equal(agent.activity, 'Taking a bath');
+  assert.equal(agent.statuses.has('wet'), true);
+
+  world.update(19);
+  assert.equal(agent.insideProp, prop, 'bathing takes longer than a stall visit');
+  assert.equal(agent.statuses.get('wet').remaining, 60, 'wet refreshes throughout bathing');
+  advanceUntil(world, () => !agent.insideProp);
+  assert.equal(prop.occupant, undefined);
+  assert.equal(renderer.isVisible(agent, world), true);
+  agent.setPlan(world, [wait(100, 'Finished bathing')]);
+  world.update(WET_SECONDS);
+  assert.equal(agent.statuses.has('wet'), true, 'bathers remain wet after handwashing would dry');
+  world.update(60 - WET_SECONDS - 0.01);
+  assert.equal(agent.statuses.has('wet'), true);
+  world.update(0.02);
+  assert.equal(agent.statuses.has('wet'), false);
+});
+
+test('bathtub drops respect mirroring, exclude other users, and release interrupted occupancy', () => {
+  for (const ending of ['completion', 'death', 'breakage', 'removal', 'interruption']) {
+    const washroom = room('washroom', [bathtub(true)]);
+    const world = setup(washroom);
+    const prop = washroom.props[0];
+    const agent = world.spawn(person('bather'), washroom, { x: 40, y: 120 });
+    const other = world.spawn(person('other'), washroom, { x: 210, y: 120 });
+    other.setPlan(world, [wait(100)]);
+    const target = dropTarget(world, agent, { x: 100, y: 80 }, null, prop);
+    assert.equal(target.label, 'Use big_bathtub');
+    assert.equal(placeActor(world, agent, target), true);
+    world.update(0.1);
+    assert.equal(agent.insideProp, prop, ending);
+    assert.equal(agent.facing, 'right', 'flipped bathtubs are entered from the left');
+    assert.equal(agent.statuses.get('wet').remaining, 60);
+    assert.match(dropTarget(world, other, { x: 100, y: 80 }, null, prop).label, /occupied/);
+    if (ending === 'death') agent.statuses.apply('dead');
+    if (ending === 'breakage') prop.break();
+    if (ending === 'removal') washroom.setProps([]);
+    if (ending === 'interruption') agent.setPlan(world, [wait(100)]);
+    world.update(ending === 'completion' ? 40 : 0.1);
+    assert.equal(agent.insideProp, undefined, ending);
+    assert.equal(prop.occupant, undefined, ending);
+    assert.equal(agent.statuses.has('wet'), true, ending);
+  }
+});
+
 test('three staff visibly use distinct bottom-side sink slots; a fourth cannot claim one', () => {
   const washroom = room('washroom', [{
     type: 'big_sink_f', asset: 'big_sink_f', x: 25, y: 10, w: 192, h: 96, flip: true, brokenLook: true,

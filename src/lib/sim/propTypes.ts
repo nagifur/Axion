@@ -20,13 +20,13 @@ export interface PropActivity {
   activity: string;
   seconds: { min: number; max: number };
   flushRemains?: boolean;
+  /** Refreshed during use; duration overrides the effect's default drying time afterward. */
+  statuses?: readonly { id: string; duration?: number }[];
 }
 
 export interface StandingUse extends PropActivity {
   /** Fractions along the interaction side; each is one reservable slot. */
   positions: readonly number[];
-  /** Refreshed while using the prop; the effect's default duration controls drying afterward. */
-  statuses?: readonly string[];
 }
 
 export interface PropType {
@@ -122,7 +122,7 @@ export const PROP_TYPES: Record<string, PropType> = {
       activity: 'Washing hands',
       seconds: { min: 3, max: 5 },
       positions: [0.2, 0.5, 0.8],
-      statuses: ['wet'],
+      statuses: [{ id: 'wet' }],
     },
   },
   // Power switch and broken look come from its sheet; row four is the check-in confirmation.
@@ -146,6 +146,11 @@ export const PROP_TYPES: Record<string, PropType> = {
     asset: 'big_bathtub',
     interactionSide: 'right',
     depthLine: { from: { x: 94, y: 136 }, to: { x: 146, y: 84 } },
+    occupancy: {
+      activity: 'Taking a bath',
+      seconds: { min: 20, max: 40 },
+      statuses: [{ id: 'wet', duration: 60 }],
+    },
   },
 };
 

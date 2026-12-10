@@ -16,8 +16,8 @@ from its `PROP_TYPES` entry, or automatically detected power-off and broken artw
 | `breakable` | Can break. Nobody picks a seat on a broken prop, and anyone sitting on it or walking to it gives up. |
 | `impactArea` | Optional frame-relative rectangle used to measure distance from a tripping agent; defaults to the visible artwork's bounding box and is mirrored for flipped props. |
 | `dispenses` | Item type agents can get from the prop while it works and, if switchable, is on (see [Dispensers](assets.md#dispensers-vending-machines)). |
-| `occupancy` | Allows one actor inside, hiding them until they leave; defines an activity, duration range, and optional `flushRemains`. Stalls opt in. |
-| `standingUse` | Visible staff use: an activity, duration range, normalized `positions` along the interaction side, and optional status IDs to refresh during use. Each position is one reserved slot. |
+| `occupancy` | Allows one actor inside, hiding them until they leave; defines an activity, duration range, optional `flushRemains`, and optional `statuses` to refresh during use. Stalls and bathtubs opt in. |
+| `standingUse` | Visible staff use: an activity, duration range, normalized `positions` along the interaction side, and optional `statuses` to refresh during use. Each position is one reserved slot. |
 | `breakParticles` | One or more particle sets and optional artwork-relative emission area to use when the prop breaks (see [Breakage Particles](assets.md#breakage-particles)). |
 
 `room.json` can set how a prop starts. Only props whose type allows it may use these:
@@ -54,6 +54,12 @@ arrival, not while travelling; others choose another if it becomes occupied. Its
 shows while occupied. Interruptions, death, breakage, and live removal release it.
 Stall use lasts 8–18 seconds and does not roll for breakage on entry.
 [`propUse.ts`](../../src/lib/sim/propUse.ts) shares the entrance and occupation rules.
+
+`big_bathtub` uses the same hidden occupancy for a 20–40-second bath, entered from
+the artwork's right side (left when mirrored). Bathing refreshes `wet`, which lasts
+60 simulation seconds after leaving, including when interrupted. Bathtubs do not
+flush remains. Both occupancy and standing activities configure effects with
+`statuses: [{ id: 'wet', duration: 60 }]`; omitting `duration` uses the effect's default.
 
 Standing-use props share voluntary trip planning, including travel between rooms and
 floors, and accept drag/drop use. Staff reserve a distinct reachable slot when their
