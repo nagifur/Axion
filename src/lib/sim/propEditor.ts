@@ -1,4 +1,5 @@
-// Debug-only tool for placing props and items, then copying them into room.json.
+// Debug-only tool for placing props and items, then copying them into room.json. Its collision mode
+// (propFootprintEditor.ts) draws the floor each prop type blocks, saved in props/footprints.json.
 
 import { drawItemSprite, drawPropSprite, PropPicker, type Assets } from './render.ts';
 import { Prop, mirrorPropSide, propBounds, type PlacedProp, type PropLayer } from './prop.ts';
@@ -9,6 +10,7 @@ import { itemFrame, propFrame, propSheetFeatures, propTypeOf, type PropSide } fr
 import { passagePartBounds, type PassageDoor, type PassagePart } from './door.ts';
 import { EditorSelection, editorBounds, rectsOverlap, type EditorObject } from './propEditorSelection.ts';
 import { EditorClipboard } from './propEditorClipboard.ts';
+import { FootprintEditor } from './propFootprintEditor.ts';
 
 /** A passage door or its panel. Their damage is live only; room.json can't start them broken. */
 export interface DoorSelection {
@@ -57,7 +59,15 @@ const COLORS = {
   marquee: 'rgba(245, 217, 112, 0.12)',
   interaction: '#7ef5ff',
   unavailable: '#ff6060',
+  footprint: 'rgba(255, 60, 60, 0.35)',
+  footprintEdge: '#ff8a8a',
+  frame: 'rgba(255, 255, 255, 0.7)',
+  handle: '#ffffff',
+  handleEdge: 'rgba(5, 8, 13, 0.9)',
 };
+
+/** Prop shortcuts that stay available in collision mode; the rest edit the footprint instead. */
+const COLLISION_MODE_PROP_KEYS = new Set(['f', 'b', 'o']);
 
 /** Fresh copies in their starting state. */
 const clone = (props: PlacedProp[]) => props.map((prop) => new Prop(prop));
@@ -99,14 +109,53 @@ export class PropEditor {
   private readonly assets: Assets;
   private readonly onChange: () => void;
   private readonly doorState: (door: Door) => PassageDoor | undefined;
+  /** Every room whose navigation depends on shared footprints, including ones not on screen. */
+  private readonly rooms: () => Iterable<Room>;
+  private collisionMode: FootprintEditor | null = null;
 
-  constructor(assets: Assets, room: Room, onChange: () => void, doorState: (door: Door) => PassageDoor | undefined = () => undefined) {
+  constructor(
+    assets: Assets, room: Room, onChange: () => void,
+    doorState: (door: Door) => PassageDoor | undefined = () => undefined,
+    rooms: () => Iterable<Room> = () => [this.room],
+  ) {
     this.assets = assets;
     this.picker = new PropPicker(assets);
     this.onChange = onChange;
     this.doorState = doorState;
+    this.rooms = rooms;
     this.room = room;
     this.setRoom(room);
+  }
+
+  /**
+   * Collision mode for the selected prop, if on. It ends by itself once that prop is no longer the
+   * only one selected (deselected, deleted, another room shown, a new prop being placed).
+   */
+  get footprint(): FootprintEditor | null {
+    const mode = this.collisionMode;
+    if (mode && (this.selected !== mode.prop || !this.room.props.includes(mode.prop))) this.collisionMode = null;
+    return this.collisionMode;
+  }
+
+  /** Turns collision mode on for the selected prop, or off. Returns whether it is now on. */
+  toggleFootprint(): boolean {
+    if (this.footprint) {
+      this.footprint.cancelGesture();
+      this.collisionMode = null;
+    } else if (this.selected instanceof Prop) {
+      const type = this.selected.type;
+      this.collisionMode = new FootprintEditor(this.selected, () => {
+        this.rebuildLayouts(type);
+        this.onChange();
+      }, this.onChange);
+    }
+    this.onChange();
+    return !!this.footprint;
+  }
+
+  /** CSS cursor for the feed while the editor is open. */
+  cursorAt(point: Point): string {
+    return this.footprint?.cursorAt(point) ?? '';
   }
 
   /** The selected object when exactly one is selected; single-object controls act on it. */
@@ -299,6 +348,11 @@ export class PropEditor {
       this.commit();
       return;
     }
+    const footprint = this.footprint;
+    if (footprint) {
+      footprint.pointerDown(point);
+      return;
+    }
     const hit = this.picker.atLayout(this.room, point, time);
     if (hit) {
       this.selectedDoor = null;
@@ -331,13 +385,15 @@ export class PropEditor {
   pointerMove(point: Point) {
     this.cursor = { x: Math.floor(point.x), y: Math.floor(point.y) };
     const { gesture } = this;
-    if (gesture?.kind === 'move') this.moveSelection(gesture, point);
+    if (this.footprint) this.footprint.pointerMove(point);
+    else if (gesture?.kind === 'move') this.moveSelection(gesture, point);
     else if (gesture?.kind === 'marquee') this.dragMarquee(gesture, point);
   }
 
   pointerUp() {
     const { gesture } = this;
     this.gesture = null;
+    this.footprint?.pointerUp();
     if (gesture?.kind === 'move') {
       // Seats and blocked floor are only worked out again once the props are dropped.
       if (gesture.moved) this.commit();
@@ -367,6 +423,16 @@ export class PropEditor {
 
   /** Handles editor shortcuts. Returns true if the key was used. */
   key(event: KeyboardEvent): boolean {
+    const footprint = this.footprint;
+    if (footprint) {
+      if (footprint.key(event)) return true;
+      const plain = !event.metaKey && !event.ctrlKey && !event.altKey;
+      if (event.key === 'Escape' || (plain && event.key.toLowerCase() === 'c')) {
+        this.toggleFootprint();
+        return true;
+      }
+      if (!plain || !COLLISION_MODE_PROP_KEYS.has(event.key.toLowerCase())) return false;
+    }
     // Cmd on macOS, Ctrl elsewhere; other browser shortcuts (Cmd+F, Ctrl+R…) pass through.
     if (event.metaKey || event.ctrlKey) {
       switch (event.key.toLowerCase()) {
@@ -386,6 +452,7 @@ export class PropEditor {
       case 'f': case 'F': this.flip(); return selected;
       case 'b': case 'B': this.toggleBroken(); return selected || !!this.selectedDoor;
       case 'o': case 'O': this.toggleOff(); return selected;
+      case 'c': case 'C': return this.toggleFootprint();
       case 'Delete': case 'Backspace': this.remove(); return true;
       case 'Escape':
         if (this.gesture) this.cancelGesture();
@@ -463,6 +530,13 @@ export class PropEditor {
     this.onChange();
   }
 
+  /** A footprint is shared by its whole type, so every room with one of those props re-plans its floor. */
+  private rebuildLayouts(type: string) {
+    for (const room of new Set([this.room, ...this.rooms()])) {
+      if (room.props.some((prop) => prop.type === type)) room.setProps(room.props);
+    }
+  }
+
   /** A new prop of `type` centred on the cursor, standing on it. */
   private ghost(type: string, at: Point): PlacedProp | PlacedItem {
     if (type.startsWith('item:')) {
@@ -525,8 +599,7 @@ export class PropEditor {
     });
     ctx.fillStyle = COLORS.blocked;
     for (const prop of room.props) {
-      const rect = prop.blockedBounds;
-      if (rect) ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+      for (const rect of prop.blockedAreas) ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
     }
     ctx.fillStyle = COLORS.seat;
     for (const prop of room.props) {
@@ -551,7 +624,10 @@ export class PropEditor {
     ctx.setLineDash([]);
 
     const { selected } = this;
-    if (selected) {
+    const footprint = this.footprint;
+    if (footprint) {
+      this.drawFootprint(ctx, footprint, scale);
+    } else if (selected) {
       const { type, x, y } = selected;
       this.outline(ctx, { ...editorBounds(selected), type }, COLORS.selected, scale, `${type} ${x}, ${y}`);
       if (selected instanceof Prop) this.drawInteractions(ctx, selected, scale);
@@ -581,11 +657,8 @@ export class PropEditor {
       this.outline(ctx, { ...bounds, type: ghost.type }, COLORS.ghost, scale, `${ghost.type} ${ghost.x}, ${ghost.y}`);
       if (!ghost.asset.startsWith('item:')) {
         const prop = new Prop(ghost);
-        const blocked = prop.blockedBounds;
-        if (blocked) {
-          ctx.fillStyle = COLORS.blocked;
-          ctx.fillRect(blocked.x, blocked.y, blocked.w, blocked.h);
-        }
+        ctx.fillStyle = COLORS.blocked;
+        for (const blocked of prop.blockedAreas) ctx.fillRect(blocked.x, blocked.y, blocked.w, blocked.h);
         this.drawInteractions(ctx, prop, scale);
       }
     }
@@ -611,14 +684,59 @@ export class PropEditor {
     ctx.setLineDash([]);
   }
 
-  private drawInteractions(ctx: CanvasRenderingContext2D, prop: Prop, scale: number) {
+  /**
+   * Collision mode: the frame areas must stay inside, every area of the shared footprint, and the
+   * selected area's handles and saved (frame-relative) size. Seat and Use markers stay visible so
+   * blocking a prop's own standing point shows up straight away.
+   */
+  private drawFootprint(ctx: CanvasRenderingContext2D, footprint: FootprintEditor, scale: number) {
+    footprint.viewScale = scale;
+    const line = 1 / scale;
+    const { frame, roomAreas, selected } = footprint;
+    const count = roomAreas.length;
+    this.outline(ctx, { ...frame, type: footprint.type }, COLORS.footprintEdge, scale,
+      `Collision: ${footprint.type} · ${count ? `${count} area${count === 1 ? '' : 's'}` : 'drag to draw'}`);
+    ctx.lineWidth = line;
+    ctx.setLineDash([2 * line, 2 * line]);
+    ctx.strokeStyle = COLORS.frame;
+    ctx.strokeRect(frame.x, frame.y, frame.w, frame.h);
+    ctx.setLineDash([]);
+    roomAreas.forEach((area, index) => {
+      if (index === selected) return;
+      ctx.fillStyle = COLORS.footprint;
+      ctx.fillRect(area.x, area.y, area.w, area.h);
+      ctx.strokeStyle = COLORS.footprintEdge;
+      ctx.strokeRect(area.x + line / 2, area.y + line / 2, area.w - line, area.h - line);
+    });
     const labels: Rect[] = [];
-    const blocked = prop.blockedBounds;
-    if (blocked) {
-      ctx.strokeStyle = COLORS.unavailable;
-      ctx.lineWidth = 1 / scale;
-      ctx.strokeRect(blocked.x, blocked.y, blocked.w, blocked.h);
-      this.drawInteractionLabel(ctx, { x: blocked.x, y: blocked.y + blocked.h + 14 / scale }, 'Collision', COLORS.unavailable, scale, labels);
+    const area = selected === null ? null : roomAreas[selected];
+    const saved = footprint.selectedArea;
+    if (area && saved && selected !== null) {
+      ctx.fillStyle = COLORS.footprint;
+      ctx.fillRect(area.x, area.y, area.w, area.h);
+      ctx.strokeStyle = COLORS.selected;
+      ctx.strokeRect(area.x + line / 2, area.y + line / 2, area.w - line, area.h - line);
+      for (const { rect } of footprint.handles()) {
+        ctx.fillStyle = COLORS.handle;
+        ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+        ctx.strokeStyle = COLORS.handleEdge;
+        ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+      }
+      this.drawInteractionLabel(ctx, { x: area.x, y: area.y + area.h + 18 * line },
+        `#${selected + 1} ${saved.w}×${saved.h} at ${saved.x}, ${saved.y}`, COLORS.selected, scale, labels);
+    }
+    this.drawInteractions(ctx, footprint.prop, scale, { collision: false, labels });
+  }
+
+  private drawInteractions(ctx: CanvasRenderingContext2D, prop: Prop, scale: number,
+    { collision = true, labels = [] }: { collision?: boolean; labels?: Rect[] } = {}) {
+    const blocked = collision ? prop.blockedAreas : [];
+    ctx.strokeStyle = COLORS.unavailable;
+    ctx.lineWidth = 1 / scale;
+    for (const rect of blocked) ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+    const lowest = blocked.reduce<Rect | null>((low, rect) => !low || rect.y + rect.h > low.y + low.h ? rect : low, null);
+    if (lowest) {
+      this.drawInteractionLabel(ctx, { x: lowest.x, y: lowest.y + lowest.h + 14 / scale }, 'Collision', COLORS.unavailable, scale, labels);
     }
     const seats = prop.seats;
     if (seats.length) {

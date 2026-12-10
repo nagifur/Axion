@@ -557,7 +557,9 @@ it as PNG. Keep it as a layer in the same art file as the room so it stays align
 | Red or transparent | `#FF0000` | Blocked. |
 
 Don't paint furniture on the nav map. Place props in `room.json` instead; each prop
-type in [`propTypes.ts`](../../src/lib/sim/propTypes.ts) brings its own seats and blocked floor area:
+type brings its own seats ([`propTypes.ts`](../../src/lib/sim/propTypes.ts)) and blocked floor
+([`footprints.json`](../../src/sim_assets/props/footprints.json), drawn in the editor; see
+[Drawing Prop Collision](assets.md#drawing-prop-collision)):
 
 ```json
 {

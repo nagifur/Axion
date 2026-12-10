@@ -34,8 +34,6 @@ export interface PropType {
   asset: string;
   /** Places someone can go to and rest. */
   seats?: Seat[];
-  /** Floor area under the prop that people walk around. */
-  blocks?: Rect;
   /** Side used for standing interactions, relative to the unflipped artwork. Defaults to bottom. */
   interactionSide?: PropSide;
   /** Sloped floor edge, in unflipped frame coordinates, for depth-sorting angled artwork. */
@@ -91,13 +89,12 @@ export const PROP_TYPES: Record<string, PropType> = {
       { x: 56, y: 40, facing: 'front' },
     ],
   },
-  table: { asset: 'table', breakable: true, blocks: { x: 22, y: 20, w: 24, h: 7 } },
+  table: { asset: 'table', breakable: true },
   chair: {
     asset: 'chair',
     breakable: true,
     impactArea: { x: 20, y: 0, w: 34, h: 55 },
     seats: [{ x: 30, y: 52, facing: 'right' }],
-    blocks: { x: 24, y: 47, w: 21, h: 8 },
   },
   // Its power switch comes from the sheet's off row; it keeps its power state when the room empties.
   vending_machine: {

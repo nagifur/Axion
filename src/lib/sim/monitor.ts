@@ -323,7 +323,9 @@ function bootMonitor(
     world.particles.setEmissionSampler(new PropEmissionSampler(assets).sample);
     propPicker = new PropPicker(assets);
     renderer.resize();
-    if (debugPanel && debugMode) editorPanel.editor = new PropEditor(assets, viewed, editorPanel.render, (door) => world.passageDoorFor(door));
+    if (debugPanel && debugMode) {
+      editorPanel.editor = new PropEditor(assets, viewed, editorPanel.render, (door) => world.passageDoorFor(door), () => world.rooms);
+    }
     diagnostics.phase('world.populate');
     world.populate();
     cameras.updateCameraCounts();

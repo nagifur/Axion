@@ -241,8 +241,7 @@ export class Room {
     this.blocked.length = 0;
     this.props.forEach((prop, propIndex) => {
       prop.setPowerSource(() => this.power);
-      const blocked = prop.blockedBounds;
-      if (blocked) this.blocked.push(blocked);
+      this.blocked.push(...prop.blockedAreas);
       prop.seats.forEach((seat, seatIndex) => {
         const spot = previousSpots.get(prop)?.[seatIndex] ?? {
           id: `${prop.type}-${propIndex}-${seatIndex}`,

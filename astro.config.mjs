@@ -6,6 +6,7 @@ import remarkAutoLinkReferences from './src/lib/remarkAutoLinkReferences';
 import remarkArticleImage from './src/lib/remarkArticleImage';
 import remarkHoverTooltip from './src/lib/remarkHoverTooltip';
 import { rehypeSanitizeContent } from './src/lib/rehypeSanitizeContent';
+import { propFootprintsDevSave } from './src/lib/sim/propFootprintsDevSave';
 
 // https://astro.build/config
 export default defineConfig({
@@ -19,7 +20,11 @@ export default defineConfig({
   redirects: {
     "/caard": "http://nagifur.art",
     
-  }
+  },
+  // Lets the monitor's debug prop editor save collision footprints while running `astro dev`.
+  vite: {
+    plugins: [propFootprintsDevSave()],
+  },
 
 
 })

@@ -183,6 +183,7 @@ export function bindFeedInput({
     const editor = editorPanel.editor;
     if (editor?.active) {
       editor.pointerMove(point);
+      canvas.style.cursor = editor.cursorAt(point);
       if (editor.cursor) editorPanel.showCursor(editor.cursor);
       return;
     }

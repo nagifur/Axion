@@ -8,6 +8,7 @@ import { chance, range } from './random.ts';
 import { StatusEffects } from './statusEffects.ts';
 import type { LevelPower } from './levelState.ts';
 import type { VoreActor } from './vore.ts';
+import { mirrorArea, PROP_FOOTPRINTS } from './propFootprints.ts';
 
 export interface PropState {
   /** Switched on. Only used by switchable props. */
@@ -64,15 +65,21 @@ export interface PlacedProp {
   start?: Partial<PropState>;
 }
 
+/** A frame-relative area (authored on the unflipped artwork) in room coordinates. */
+export function placeFrameArea(prop: PlacedProp, area: Rect): Rect {
+  const placed = prop.flip ? mirrorArea(area, prop.w) : area;
+  return { x: prop.x + placed.x, y: prop.y + placed.y, w: placed.w, h: placed.h };
+}
+
+/** Inverse of placeFrameArea: a room area as frame-relative, unflipped coordinates. */
+export function frameAreaOf(prop: PlacedProp, area: Rect): Rect {
+  const local = { x: area.x - prop.x, y: area.y - prop.y, w: area.w, h: area.h };
+  return prop.flip ? mirrorArea(local, prop.w) : local;
+}
+
 /** Visible bounds in room coordinates, with frame padding and mirroring accounted for. */
 export function propBounds(prop: PlacedProp): Rect {
-  const area = prop.artBounds ?? { x: 0, y: 0, w: prop.w, h: prop.h };
-  return {
-    x: prop.x + (prop.flip ? prop.w - area.x - area.w : area.x),
-    y: prop.y + area.y,
-    w: area.w,
-    h: area.h,
-  };
+  return placeFrameArea(prop, prop.artBounds ?? { x: 0, y: 0, w: prop.w, h: prop.h });
 }
 
 function depthLine(prop: PlacedProp): PropType['depthLine'] {
@@ -281,8 +288,7 @@ export class Prop implements PlacedProp {
   }
 
   private placeArea(area: Rect): Rect {
-    const x = this.flip ? this.w - area.x - area.w : area.x;
-    return { x: this.x + x, y: this.y + area.y, w: area.w, h: area.h };
+    return placeFrameArea(this, area);
   }
 
   get bounds(): Rect {
@@ -302,9 +308,9 @@ export class Prop implements PlacedProp {
     }));
   }
 
-  /** Floor collision in room coordinates; independent of the visible-art box. */
-  get blockedBounds(): Rect | null {
-    return this.kind.blocks ? this.placeArea(this.kind.blocks) : null;
+  /** Floor collision in room coordinates, from the type's footprint; independent of the visible-art box. */
+  get blockedAreas(): Rect[] {
+    return PROP_FOOTPRINTS.of(this.type).map((area) => this.placeArea(area));
   }
 
   /** Area a tripping agent can hit, in room coordinates. */

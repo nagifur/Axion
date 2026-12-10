@@ -9,6 +9,7 @@ import type { MonitorConfig } from '../lib/sim/monitor';
 import { itemPreview, listPropTypes, loadFacility, propPreview } from '../lib/sim/roomLoader';
 import { particleAsset } from '../lib/sim/particles';
 import { propTypeOf } from '../lib/sim/sprites';
+import { FOOTPRINTS_FILE } from '../lib/sim/propFootprints';
 import { cameraGroupsOnLevel } from '../lib/sim/facilityLayout';
 import { feedAspect } from '../lib/sim/feedFrame';
 import characterSheet from '../sim_assets/characters/char_spritesheet.png';
@@ -396,7 +397,27 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
                 <option value="foreground">Above foreground</option>
               </select>
             </label>
+            <button type="button" class="btn secondary" data-editor-footprint aria-pressed="false" disabled title="Draw the floor this prop type blocks">Edit collision (C)</button>
             <button type="button" class="btn danger" data-editor-delete disabled>Delete</button>
+          </div>
+          <div class="monitor-editor-collision" data-editor-footprint-tools hidden>
+            <div class="monitor-editor-selected">
+              <span data-editor-footprint-status></span>
+              <button type="button" class="btn secondary" data-editor-footprint-preset="base" title="Bottom quarter of the artwork">Add base</button>
+              <button type="button" class="btn secondary" data-editor-footprint-preset="artwork">Add whole artwork</button>
+              <button type="button" class="btn secondary" data-editor-footprint-delete>Delete area</button>
+              <button type="button" class="btn secondary" data-editor-footprint-undo>Undo</button>
+              <button type="button" class="btn secondary" data-editor-footprint-redo>Redo</button>
+              <button type="button" class="btn secondary" data-editor-footprint-revert title={`Back to ${FOOTPRINTS_FILE}`}>Revert</button>
+              <button type="button" class="btn danger" data-editor-footprint-clear>Clear</button>
+            </div>
+            <p class="monitor-editor-help">
+              Collision is shared by every prop of this type, in every room. Drag on the prop to draw a blocked floor area;
+              drag an area to move it or its handles to resize it. Use several areas for L-shapes or steps along angled
+              artwork. Arrow keys move the selected area (Shift: 10px), Alt+arrows resize it, Tab cycles areas, Delete
+              removes one, Ctrl/⌘+Z and Shift+Ctrl/⌘+Z undo and redo. F, B and O still apply to the prop. Esc or C finishes.
+              Block the floor the prop stands on, not the artwork above it, so people can still walk behind tall props.
+            </p>
           </div>
           <p class="monitor-editor-help">
             Pick a prop or item above, then click the feed to place it. Drag them to move them. Shift-click adds or removes
@@ -405,7 +426,7 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
             Ctrl/⌘+A selects everything in the room. Arrow keys nudge the selection by 1px (Shift: 10px), F flips it,
             B breaks or repairs props, O makes switchable props start off, Delete removes it,
             Esc cancels. Click a passage door or its panel and press B to break or repair it right away (not saved).
-            Red is floor the prop blocks; blue dots are seats. Selected and previewed props label their Collision area,
+            Red is floor the prop blocks (select a prop and press C to draw it); blue dots are seats. Selected and previewed props label their Collision area,
             Sit points and facing, or Use side and standing point. A red Use marker means there is no nearby walkable floor on that side.
             Draw layer applies to the new prop or all selected props. Above foreground draws over room foregrounds and
             occupants, but still receives room lighting; Normal keeps the usual floor-depth order. Copy the updated lists to save.
@@ -417,6 +438,17 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
           <div class="monitor-editor-actions">
             <button type="button" class="btn" data-editor-copy>Copy</button>
             <button type="button" class="btn secondary" data-editor-reset>Undo all changes in this room</button>
+          </div>
+          <div class="monitor-editor-collision" data-editor-footprints hidden>
+            <label class="monitor-editor-label" for="monitor-editor-footprints">
+              Collision changed (all rooms): replace <code>{FOOTPRINTS_FILE}</code> with:
+            </label>
+            <textarea id="monitor-editor-footprints" class="monitor-editor-snippet" data-editor-footprints-snippet readonly spellcheck="false" rows="6"></textarea>
+            <div class="monitor-editor-actions">
+              {import.meta.env.DEV && <button type="button" class="btn" data-editor-footprints-save>Save to file</button>}
+              <button type="button" class="btn secondary" data-editor-footprints-copy>Copy</button>
+              <span class="monitor-editor-label" data-editor-footprints-notice role="status"></span>
+            </div>
           </div>
         </div>
       </section>
@@ -912,7 +944,12 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
     width:100%; box-sizing:border-box; resize:vertical; padding:var(--space-2); border:1px solid var(--line-soft); border-radius:var(--radius);
     background:var(--well); color:var(--text); font:var(--fs-xs)/1.4 var(--font-mono); white-space:pre;
   }
-  .monitor-editor-actions{ display:flex; flex-wrap:wrap; gap:var(--space-2) }
+  .monitor-editor-actions{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2) }
+  .monitor-editor-collision{
+    display:flex; flex-direction:column; gap:var(--space-2); padding-left:var(--space-3);
+    border-left:2px solid var(--danger);
+  }
+  .monitor-editor-collision[hidden]{ display:none }
 
   .monitor-file{ --file-tint:var(--primary); display:flex; flex-direction:column; gap:var(--space-3) }
   .monitor-file-empty{ margin:0; color:var(--muted) }
