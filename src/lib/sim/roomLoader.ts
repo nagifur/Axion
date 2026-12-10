@@ -38,6 +38,11 @@ interface RoomJson {
   foregroundDepths?: unknown;
 }
 
+export interface RoomLayoutJson {
+  props: unknown[];
+  items: unknown[];
+}
+
 type UnlabelledRoom = Omit<LoadedRoom, 'data'> & {
   data: Omit<RoomData, 'camera'> & { camera?: string };
 };
@@ -193,10 +198,11 @@ function readElevator(raw: unknown, id: string, nav: RoomData['nav']): RoomData[
   return { shaft, big: big ?? false };
 }
 
-async function readRoom(id: string, assetsDir: string): Promise<UnlabelledRoom> {
+async function readRoom(id: string, assetsDir: string, layout?: RoomLayoutJson): Promise<UnlabelledRoom> {
   const folder = path.join(assetsDir, 'rooms', id);
   const label = `sim_assets/rooms/${id}`;
   const json = JSON.parse(await readFile(path.join(folder, 'room.json'), 'utf8')) as RoomJson;
+  if (layout) Object.assign(json, layout);
 
   if (typeof json.name !== 'string' || typeof json.level !== 'number') {
     throw new NavMapError(`${label}/room.json: needs "name" (text) and "level" (number).`);
@@ -293,8 +299,8 @@ async function readRoom(id: string, assetsDir: string): Promise<UnlabelledRoom> 
         `Known: ${known.join(', ')} (any image in sim_assets/props/ can be placed).`,
       );
     }
-    if (!Number.isInteger(x) || !Number.isInteger(y)) {
-      throw new NavMapError(`${label}/room.json: prop ${index + 1} (${type}) needs whole-number "x" and "y".`);
+    if (!Number.isInteger(x) || !Number.isInteger(y) || (flip !== undefined && typeof flip !== 'boolean')) {
+      throw new NavMapError(`${label}/room.json: prop ${index + 1} (${type}) needs whole-number "x"/"y" and an optional boolean "flip".`);
     }
     if (layer !== undefined && !isPropLayer(layer)) {
       throw new NavMapError(`${label}/room.json: prop ${index + 1} (${type}) "layer" must be "scene" or "foreground".`);
@@ -371,6 +377,11 @@ async function readRoom(id: string, assetsDir: string): Promise<UnlabelledRoom> 
     exits: readExits(json.exits, id),
     instances,
   };
+}
+
+/** Check editor changes with the same asset, state and coordinate rules as loading a room. */
+export async function validateRoomLayout(id: string, layout: RoomLayoutJson, assetsDir = SIM_ASSETS_DIR): Promise<void> {
+  await readRoom(id, assetsDir, layout);
 }
 
 /** Loads a single room on its own, without connecting its doors to other rooms. */

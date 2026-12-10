@@ -7,6 +7,7 @@ import { placeablePropTypes, propTypeOf } from '../src/lib/sim/sprites.ts';
 import { World } from '../src/lib/sim/world.ts';
 import { wait } from '../src/lib/sim/tasks.ts';
 import { Prop } from '../src/lib/sim/prop.ts';
+import { Item } from '../src/lib/sim/item.ts';
 import { PROP_COLLISIONS } from '../src/lib/sim/propCollisions.ts';
 import { toSimCharacter, toSimCreature } from '../src/lib/sim/roster.ts';
 import { setRandomSource } from '../src/lib/sim/random.ts';
@@ -355,6 +356,38 @@ function groupRoom() {
 }
 
 const press = (key, modifiers = {}) => ({ key, shiftKey: false, metaKey: false, ctrlKey: false, ...modifiers });
+
+test('saved layout snapshots track authored items and reset to the saved state even across camera switches', () => {
+  const { room, editor } = groupRoom();
+  const authored = room.items[0];
+  editor.selected = authored;
+  editor.nudge(2, 3);
+  room.items = room.items.filter((item) => item !== authored);
+  const drop = new Item({ type: 'can', asset: 'item:can', x: 10, y: 20, w: 12, h: 12, flip: false });
+  room.items.push(drop);
+  const prop = room.props[0];
+  editor.selected = prop;
+  editor.nudge(5, 0);
+  const snapshot = editor.snapshot();
+  assert.deepEqual(JSON.parse(`{${snapshot.snippet}}`).items, [{ type: 'can', x: 302, y: 53 }],
+    'pickups remain authored; runtime drops are not saved');
+  editor.nudge(7, 0);
+  const other = groupRoom().room;
+  editor.setRoom(other);
+  editor.markSaved(snapshot);
+  assert.equal(editor.isEdited(other), false, 'a completed save does not alter the newly viewed room');
+  assert.equal(editor.isEdited(room), true, 'changes made after the request stay unsaved');
+  editor.setRoom(room);
+  editor.reset();
+  assert.equal(room.props[0].x, 5, 'reset uses the saved snapshot, not the initial layout or later edits');
+  assert.ok(room.items.includes(drop), 'reset preserves runtime drops');
+  assert.ok(!room.items.includes(authored), 'a picked-up item is not respawned by reset');
+  assert.equal(editor.isEdited(), false);
+  editor.selected = room.props[0];
+  editor.nudge(1, 0);
+  editor.markSaved(editor.snapshot());
+  assert.equal(editor.isEdited(), false, 'a successful save clears the dirty state');
+});
 
 test('shift-click builds a group that drags, nudges and cancels together', (t) => {
   opaqueCanvas(t);

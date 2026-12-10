@@ -7,6 +7,7 @@ import remarkArticleImage from './src/lib/remarkArticleImage';
 import remarkHoverTooltip from './src/lib/remarkHoverTooltip';
 import { rehypeSanitizeContent } from './src/lib/rehypeSanitizeContent';
 import { propCollisionsDevSave } from './src/lib/sim/propCollisionsDevSave';
+import { roomLayoutDevSave } from './src/lib/sim/roomLayoutDevSave';
 
 // https://astro.build/config
 export default defineConfig({
@@ -21,9 +22,9 @@ export default defineConfig({
     "/caard": "http://nagifur.art",
     
   },
-  // Lets the monitor's debug prop editor save collision areas while running `astro dev`.
+  // Lets the monitor editor save room layouts and collision areas while running `astro dev`.
   vite: {
-    plugins: [propCollisionsDevSave()],
+    plugins: [propCollisionsDevSave(), roomLayoutDevSave()],
   },
 
 

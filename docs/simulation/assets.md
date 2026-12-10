@@ -372,7 +372,10 @@ camera and press **Edit props / items**:
    **Ctrl/⌘+C** copies the selection and **Ctrl/⌘+V** pastes fresh copies standing under
    the cursor, keeping their layout, flips, interaction sides and starting state. The
    editor clipboard survives camera switches, so a group can be copied into another room.
-3. Press **Copy** and replace the `"props"` and `"items"` lists in the room's `room.json` with it.
+3. Under `astro dev`, press **Save to file** to update the room's `"props"` and `"items"`
+   lists directly, without reloading the simulation. Other room fields (doors, exits,
+   metadata, etc.) are preserved. Otherwise press **Copy** and replace those lists
+   in the room's `room.json`.
    The editor supports moving, nudging, flipping, deleting and resetting both; power
    and broken-state controls apply only to props. The copied item list reflects the
    room's authored layout, not live inventory: runtime drops and pickups do not change it.
@@ -383,8 +386,12 @@ camera and press **Edit props / items**:
 While editing, the feed shows the walkable floor (green), floor blocked by props (red),
 seats (blue dots) and the position of the selected prop. Selected and previewed
 props also label their sitting/standing interactions and collision areas. Changes
-apply to the running simulation straight away but are not saved anywhere until pasted into `room.json`;
-reloading the page discards them.
+apply to the running simulation straight away, but reloading discards them unless saved
+or pasted into `room.json`. **Revert to saved layout** restores the last successfully
+saved layout. Edits made while a save is in flight remain marked as unsaved, even if
+you switch cameras. For a room instance, saving updates its shared template's
+`room.json`; other instances pick up the change on reload, not in the running simulation.
+Runtime item drops and pickups are not written into the authored layout.
 
 ## Drawing Prop Collision
 

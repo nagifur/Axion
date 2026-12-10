@@ -429,15 +429,17 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
             Red is floor the prop blocks (select a prop and press C to draw it); blue dots are seats. Selected and previewed props label their Collision area,
             Sit points and facing, or Use side and standing point. A red Use marker means there is no nearby walkable floor on that side.
             Draw layer applies to the new prop or all selected props. Above foreground draws over room foregrounds and
-            occupants, but still receives room lighting; Normal keeps the usual floor-depth order. Copy the updated lists to save.
+            occupants, but still receives room lighting; Normal keeps the usual floor-depth order. Save to file on the dev server, or copy the updated lists.
           </p>
           <label class="monitor-editor-label" for="monitor-editor-snippet">
             Replace the <code>"props"</code> and <code>"items"</code> lists in <code data-editor-file></code> with:
           </label>
           <textarea id="monitor-editor-snippet" class="monitor-editor-snippet" data-editor-snippet readonly spellcheck="false" rows="6"></textarea>
           <div class="monitor-editor-actions">
+            {import.meta.env.DEV && <button type="button" class="btn" data-editor-save>Save to file</button>}
             <button type="button" class="btn" data-editor-copy>Copy</button>
-            <button type="button" class="btn secondary" data-editor-reset>Undo all changes in this room</button>
+            <button type="button" class="btn secondary" data-editor-reset>Revert to saved layout</button>
+            <span class="monitor-editor-label" data-editor-save-notice role="status"></span>
           </div>
           <div class="monitor-editor-collision" data-editor-collisions hidden>
             <label class="monitor-editor-label" for="monitor-editor-collisions">

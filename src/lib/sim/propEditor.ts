@@ -1,4 +1,4 @@
-// Debug-only tool for placing props and items, then copying them into room.json. Its collision mode
+// Debug-only tool for placing props and items, then saving them into room.json. Its collision mode
 // (propCollisionEditor.ts) draws the floor each prop type blocks, saved in props/collisions.json.
 
 import { drawItemSprite, drawPropSprite, PropPicker, type Assets } from './render.ts';
@@ -20,6 +20,15 @@ export interface DoorSelection {
 }
 
 type Outlined = Rect & { type: string };
+
+export const ROOM_LAYOUT_SAVE_PATH = '/__axion/room-layout';
+
+export interface EditorLayoutSnapshot {
+  room: Room;
+  props: Prop[];
+  items: Map<Item, Item>;
+  snippet: string;
+}
 
 /** What the pointer is doing between pointerDown and pointerUp. */
 type Gesture =
@@ -190,6 +199,23 @@ export class PropEditor {
   snippet() {
     const authoredItems = this.authoredItems.get(this.room);
     return `${propsSnippet(this.room.props)},\n${itemsSnippet([...(authoredItems?.values() ?? [])])}`;
+  }
+
+  /** Capture the authored layout, not runtime pickups or drops, before an asynchronous save. */
+  snapshot(): EditorLayoutSnapshot {
+    return {
+      room: this.room,
+      props: clone(this.room.props),
+      items: new Map([...(this.authoredItems.get(this.room) ?? [])].map(([item, data]) => [item, new Item(data)])),
+      snippet: this.snippet(),
+    };
+  }
+
+  /** Reset and change detection now use exactly the layout that reached disk. */
+  markSaved(snapshot: EditorLayoutSnapshot) {
+    this.original.set(snapshot.room, snapshot.props);
+    this.originalItems.set(snapshot.room, snapshot.items);
+    this.onChange();
   }
 
   /** Puts the room back the way room.json has it. */

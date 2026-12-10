@@ -1,5 +1,5 @@
 import { Prop, isPropLayer, mirrorPropSide } from './prop.ts';
-import type { PropEditor } from './propEditor.ts';
+import { ROOM_LAYOUT_SAVE_PATH, type PropEditor } from './propEditor.ts';
 import type { Point } from './room.ts';
 import { isPropSide, propTypeOf } from './propTypes.ts';
 import { COLLISIONS_FILE, COLLISIONS_SAVE_PATH, PROP_COLLISIONS, parseCollisions } from './propCollisions.ts';
@@ -16,6 +16,8 @@ export class EditorPanel {
   private readonly copyTimers = new Map<HTMLButtonElement, number>();
   private noticeTimer = 0;
   private collisionsNotice = '';
+  private layoutSaving = false;
+  private readonly layoutNotices = new Map<string, string>();
   private readonly cursor: HTMLElement | null;
   private readonly snippet: HTMLTextAreaElement | null;
 
@@ -54,6 +56,11 @@ export class EditorPanel {
     const edited = editor.isEdited();
     panel.querySelector('[data-editor-room]')!.textContent = `${room.camera} · ${room.name}${edited ? ' · unsaved changes' : ''}`;
     panel.querySelector('[data-editor-file]')!.textContent = `src/sim_assets/rooms/${room.templateId ?? room.id}/room.json`;
+    const save = panel.querySelector<HTMLButtonElement>('[data-editor-save]');
+    if (save) save.disabled = this.layoutSaving || !edited;
+    const notice = panel.querySelector('[data-editor-save-notice]');
+    if (notice) notice.textContent = this.layoutNotices.get(room.id) ??
+      (room.templateId ? 'Shared template: saving also changes other instances on reload.' : '');
     panel.querySelector('[data-editor-selected]')!.textContent = placing
       ? `Click the feed to place: ${placing}`
       : selectedDoor
@@ -153,12 +160,39 @@ export class EditorPanel {
     else if (target.hasAttribute('data-editor-delete')) editor.remove();
     else if (target.hasAttribute('data-editor-reset')) editor.reset();
     else if (target.hasAttribute('data-editor-copy')) this.copyText(this.snippet, target);
+    else if (target.hasAttribute('data-editor-save')) void this.saveLayout();
     else if (target.hasAttribute('data-editor-collision')) editor.toggleCollision();
     else if (target.hasAttribute('data-editor-collisions-copy')) {
       this.copyText(this.panel?.querySelector<HTMLTextAreaElement>('[data-editor-collisions-snippet]') ?? null, target);
     } else if (target.hasAttribute('data-editor-collisions-save')) void this.saveCollisions(target);
     else this.onCollisionAreasClick(target);
   };
+
+  private async saveLayout() {
+    const editor = this.editor;
+    if (!editor || this.layoutSaving) return;
+    const snapshot = editor.snapshot();
+    const room = snapshot.room;
+    const folder = room.templateId ?? room.id;
+    this.layoutSaving = true;
+    this.layoutNotices.set(room.id, 'Saving…');
+    this.render();
+    try {
+      const response = await fetch(ROOM_LAYOUT_SAVE_PATH, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ room: folder, layout: JSON.parse(`{${snapshot.snippet}}`) }),
+      });
+      if (!response.ok) throw new Error((await response.text()) || `HTTP ${response.status}`);
+      editor.markSaved(snapshot);
+      this.layoutNotices.set(room.id, `Saved src/sim_assets/rooms/${folder}/room.json.`);
+    } catch (error) {
+      this.layoutNotices.set(room.id, `Not saved (${error instanceof Error ? error.message : String(error)}). Copy it instead.`);
+    } finally {
+      this.layoutSaving = false;
+      this.render();
+    }
+  }
 
   private onCollisionAreasClick(target: HTMLButtonElement) {
     const collision = this.editor?.collision;
