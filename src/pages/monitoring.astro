@@ -9,7 +9,7 @@ import type { MonitorConfig } from '../lib/sim/monitor';
 import { itemPreview, listPropTypes, loadFacility, propPreview } from '../lib/sim/roomLoader';
 import { particleAsset } from '../lib/sim/particles';
 import { propTypeOf } from '../lib/sim/sprites';
-import { FOOTPRINTS_FILE } from '../lib/sim/propFootprints';
+import { COLLISIONS_FILE } from '../lib/sim/propCollisions';
 import { cameraGroupsOnLevel } from '../lib/sim/facilityLayout';
 import { feedAspect } from '../lib/sim/feedFrame';
 import characterSheet from '../sim_assets/characters/char_spritesheet.png';
@@ -397,19 +397,19 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
                 <option value="foreground">Above foreground</option>
               </select>
             </label>
-            <button type="button" class="btn secondary" data-editor-footprint aria-pressed="false" disabled title="Draw the floor this prop type blocks">Edit collision (C)</button>
+            <button type="button" class="btn secondary" data-editor-collision aria-pressed="false" disabled title="Draw the floor this prop type blocks">Edit collision (C)</button>
             <button type="button" class="btn danger" data-editor-delete disabled>Delete</button>
           </div>
-          <div class="monitor-editor-collision" data-editor-footprint-tools hidden>
+          <div class="monitor-editor-collision" data-editor-collision-tools hidden>
             <div class="monitor-editor-selected">
-              <span data-editor-footprint-status></span>
-              <button type="button" class="btn secondary" data-editor-footprint-preset="base" title="Bottom quarter of the artwork">Add base</button>
-              <button type="button" class="btn secondary" data-editor-footprint-preset="artwork">Add whole artwork</button>
-              <button type="button" class="btn secondary" data-editor-footprint-delete>Delete area</button>
-              <button type="button" class="btn secondary" data-editor-footprint-undo>Undo</button>
-              <button type="button" class="btn secondary" data-editor-footprint-redo>Redo</button>
-              <button type="button" class="btn secondary" data-editor-footprint-revert title={`Back to ${FOOTPRINTS_FILE}`}>Revert</button>
-              <button type="button" class="btn danger" data-editor-footprint-clear>Clear</button>
+              <span data-editor-collision-status></span>
+              <button type="button" class="btn secondary" data-editor-collision-preset="base" title="Bottom quarter of the artwork">Add base</button>
+              <button type="button" class="btn secondary" data-editor-collision-preset="artwork">Add whole artwork</button>
+              <button type="button" class="btn secondary" data-editor-collision-delete>Delete area</button>
+              <button type="button" class="btn secondary" data-editor-collision-undo>Undo</button>
+              <button type="button" class="btn secondary" data-editor-collision-redo>Redo</button>
+              <button type="button" class="btn secondary" data-editor-collision-revert title={`Back to ${COLLISIONS_FILE}`}>Revert</button>
+              <button type="button" class="btn danger" data-editor-collision-clear>Clear</button>
             </div>
             <p class="monitor-editor-help">
               Collision is shared by every prop of this type, in every room. Drag on the prop to draw a blocked floor area;
@@ -439,15 +439,15 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
             <button type="button" class="btn" data-editor-copy>Copy</button>
             <button type="button" class="btn secondary" data-editor-reset>Undo all changes in this room</button>
           </div>
-          <div class="monitor-editor-collision" data-editor-footprints hidden>
-            <label class="monitor-editor-label" for="monitor-editor-footprints">
-              Collision changed (all rooms): replace <code>{FOOTPRINTS_FILE}</code> with:
+          <div class="monitor-editor-collision" data-editor-collisions hidden>
+            <label class="monitor-editor-label" for="monitor-editor-collisions">
+              Collision changed (all rooms): replace <code>{COLLISIONS_FILE}</code> with:
             </label>
-            <textarea id="monitor-editor-footprints" class="monitor-editor-snippet" data-editor-footprints-snippet readonly spellcheck="false" rows="6"></textarea>
+            <textarea id="monitor-editor-collisions" class="monitor-editor-snippet" data-editor-collisions-snippet readonly spellcheck="false" rows="6"></textarea>
             <div class="monitor-editor-actions">
-              {import.meta.env.DEV && <button type="button" class="btn" data-editor-footprints-save>Save to file</button>}
-              <button type="button" class="btn secondary" data-editor-footprints-copy>Copy</button>
-              <span class="monitor-editor-label" data-editor-footprints-notice role="status"></span>
+              {import.meta.env.DEV && <button type="button" class="btn" data-editor-collisions-save>Save to file</button>}
+              <button type="button" class="btn secondary" data-editor-collisions-copy>Copy</button>
+              <span class="monitor-editor-label" data-editor-collisions-notice role="status"></span>
             </div>
           </div>
         </div>

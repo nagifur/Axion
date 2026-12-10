@@ -6,7 +6,7 @@ import test from 'node:test';
 import sharp from 'sharp';
 import { NAV_COLORS, NavMapError, parseNavMap } from '../src/lib/sim/navMap.ts';
 import { Room } from '../src/lib/sim/room.ts';
-import { PROP_FOOTPRINTS } from '../src/lib/sim/propFootprints.ts';
+import { PROP_COLLISIONS } from '../src/lib/sim/propCollisions.ts';
 import { SIM_ASSETS_DIR, loadFacility, loadRoom } from '../src/lib/sim/roomLoader.ts';
 import { World } from '../src/lib/sim/world.ts';
 import { doorTowardExit, stepTowardWork, wanderDoors, wanderFloors } from '../src/lib/sim/routing.ts';
@@ -215,10 +215,10 @@ test('random walks stay reachable when standing margins close a painted floor co
 
 test('routes reject thin furniture barriers and blocked destinations', (t) => {
   PROP_TYPES.route_wall_test = { asset: 'route_wall_test' };
-  PROP_FOOTPRINTS.set('route_wall_test', [{ x: 0, y: 0, w: 1, h: 80 }]);
+  PROP_COLLISIONS.set('route_wall_test', [{ x: 0, y: 0, w: 1, h: 80 }]);
   t.after(() => {
     delete PROP_TYPES.route_wall_test;
-    PROP_FOOTPRINTS.revert('route_wall_test');
+    PROP_COLLISIONS.revert('route_wall_test');
   });
   const room = areaRoom('barrier', false);
   room.setProps([{ type: 'route_wall_test', asset: 'route_wall_test', x: 21, y: 0, w: 1, h: 80, flip: false }]);

@@ -2,8 +2,8 @@ import { Prop, isPropLayer, mirrorPropSide } from './prop.ts';
 import type { PropEditor } from './propEditor.ts';
 import type { Point } from './room.ts';
 import { isPropSide, propTypeOf } from './propTypes.ts';
-import { FOOTPRINTS_FILE, FOOTPRINTS_SAVE_PATH, PROP_FOOTPRINTS, parseFootprints } from './propFootprints.ts';
-import { isFootprintPreset } from './propFootprintEditor.ts';
+import { COLLISIONS_FILE, COLLISIONS_SAVE_PATH, PROP_COLLISIONS, parseCollisions } from './propCollisions.ts';
+import { isCollisionPreset } from './propCollisionEditor.ts';
 
 const COPIED_MS = 1500;
 const NOTICE_MS = 4000;
@@ -15,7 +15,7 @@ export class EditorPanel {
   editor: PropEditor | null = null;
   private readonly copyTimers = new Map<HTMLButtonElement, number>();
   private noticeTimer = 0;
-  private footprintsNotice = '';
+  private collisionsNotice = '';
   private readonly cursor: HTMLElement | null;
   private readonly snippet: HTMLTextAreaElement | null;
 
@@ -93,26 +93,26 @@ export class EditorPanel {
       button.setAttribute('aria-pressed', String(button.dataset.editorAdd === placing));
     }
     if (this.snippet) this.snippet.value = editor.snippet();
-    this.renderFootprint(panel, editor);
+    this.renderCollision(panel, editor);
   };
 
-  /** The collision toggle and toolbar, and the footprints.json save area. */
-  private renderFootprint(panel: HTMLElement, editor: PropEditor) {
-    const footprint = editor.footprint;
-    const toggle = panel.querySelector<HTMLButtonElement>('[data-editor-footprint]');
+  /** The collision toggle and toolbar, and the collisions.json save area. */
+  private renderCollision(panel: HTMLElement, editor: PropEditor) {
+    const collision = editor.collision;
+    const toggle = panel.querySelector<HTMLButtonElement>('[data-editor-collision]');
     if (toggle) {
-      toggle.disabled = !footprint && !(editor.selected instanceof Prop);
-      toggle.setAttribute('aria-pressed', String(!!footprint));
-      toggle.textContent = footprint ? 'Done editing collision (C)' : 'Edit collision (C)';
+      toggle.disabled = !collision && !(editor.selected instanceof Prop);
+      toggle.setAttribute('aria-pressed', String(!!collision));
+      toggle.textContent = collision ? 'Done editing collision (C)' : 'Edit collision (C)';
     }
-    const tools = panel.querySelector<HTMLElement>('[data-editor-footprint-tools]');
-    if (tools) tools.hidden = !footprint;
-    if (footprint) {
-      const { type, areas, selected, selectedArea } = footprint;
+    const tools = panel.querySelector<HTMLElement>('[data-editor-collision-tools]');
+    if (tools) tools.hidden = !collision;
+    if (collision) {
+      const { type, areas, selected, selectedArea } = collision;
       const shared = editor.room.props.filter((prop) => prop.type === type).length;
-      panel.querySelector('[data-editor-footprint-status]')!.textContent =
+      panel.querySelector('[data-editor-collision-status]')!.textContent =
         `Collision · ${type} · ${areas.length ? countLabel(areas.length, 'area') : 'none, drag on the prop to draw'}` +
-        ` · ${countLabel(shared, 'prop')} of this type here${footprint.edited ? ' · unsaved' : ''}` +
+        ` · ${countLabel(shared, 'prop')} of this type here${collision.edited ? ' · unsaved' : ''}` +
         (selectedArea && selected !== null
           ? ` · #${selected + 1}: x ${selectedArea.x}, y ${selectedArea.y}, ${selectedArea.w}×${selectedArea.h}`
           : '');
@@ -120,18 +120,18 @@ export class EditorPanel {
         const button = panel.querySelector<HTMLButtonElement>(selector);
         if (button) button.disabled = disabled;
       };
-      disable('[data-editor-footprint-delete]', selectedArea === null);
-      disable('[data-editor-footprint-undo]', !footprint.canUndo);
-      disable('[data-editor-footprint-redo]', !footprint.canRedo);
-      disable('[data-editor-footprint-revert]', !footprint.edited);
-      disable('[data-editor-footprint-clear]', !areas.length);
+      disable('[data-editor-collision-delete]', selectedArea === null);
+      disable('[data-editor-collision-undo]', !collision.canUndo);
+      disable('[data-editor-collision-redo]', !collision.canRedo);
+      disable('[data-editor-collision-revert]', !collision.edited);
+      disable('[data-editor-collision-clear]', !areas.length);
     }
-    const save = panel.querySelector<HTMLElement>('[data-editor-footprints]');
-    if (save) save.hidden = !PROP_FOOTPRINTS.isEdited() && !this.footprintsNotice;
-    const snippet = panel.querySelector<HTMLTextAreaElement>('[data-editor-footprints-snippet]');
-    if (snippet) snippet.value = PROP_FOOTPRINTS.serialize();
-    const notice = panel.querySelector('[data-editor-footprints-notice]');
-    if (notice) notice.textContent = this.footprintsNotice;
+    const save = panel.querySelector<HTMLElement>('[data-editor-collisions]');
+    if (save) save.hidden = !PROP_COLLISIONS.isEdited() && !this.collisionsNotice;
+    const snippet = panel.querySelector<HTMLTextAreaElement>('[data-editor-collisions-snippet]');
+    if (snippet) snippet.value = PROP_COLLISIONS.serialize();
+    const notice = panel.querySelector('[data-editor-collisions-notice]');
+    if (notice) notice.textContent = this.collisionsNotice;
   }
 
   dispose() {
@@ -153,39 +153,39 @@ export class EditorPanel {
     else if (target.hasAttribute('data-editor-delete')) editor.remove();
     else if (target.hasAttribute('data-editor-reset')) editor.reset();
     else if (target.hasAttribute('data-editor-copy')) this.copyText(this.snippet, target);
-    else if (target.hasAttribute('data-editor-footprint')) editor.toggleFootprint();
-    else if (target.hasAttribute('data-editor-footprints-copy')) {
-      this.copyText(this.panel?.querySelector<HTMLTextAreaElement>('[data-editor-footprints-snippet]') ?? null, target);
-    } else if (target.hasAttribute('data-editor-footprints-save')) void this.saveFootprints(target);
-    else this.onFootprintClick(target);
+    else if (target.hasAttribute('data-editor-collision')) editor.toggleCollision();
+    else if (target.hasAttribute('data-editor-collisions-copy')) {
+      this.copyText(this.panel?.querySelector<HTMLTextAreaElement>('[data-editor-collisions-snippet]') ?? null, target);
+    } else if (target.hasAttribute('data-editor-collisions-save')) void this.saveCollisions(target);
+    else this.onCollisionAreasClick(target);
   };
 
-  private onFootprintClick(target: HTMLButtonElement) {
-    const footprint = this.editor?.footprint;
-    if (!footprint) return;
-    const preset = target.dataset.editorFootprintPreset;
+  private onCollisionAreasClick(target: HTMLButtonElement) {
+    const collision = this.editor?.collision;
+    if (!collision) return;
+    const preset = target.dataset.editorCollisionPreset;
     if (preset !== undefined) {
-      if (!isFootprintPreset(preset)) throw new Error(`Unknown collision preset "${preset}".`);
-      footprint.addPreset(preset);
-    } else if (target.hasAttribute('data-editor-footprint-delete')) footprint.deleteSelected();
-    else if (target.hasAttribute('data-editor-footprint-undo')) footprint.undo();
-    else if (target.hasAttribute('data-editor-footprint-redo')) footprint.redo();
-    else if (target.hasAttribute('data-editor-footprint-revert')) footprint.revert();
-    else if (target.hasAttribute('data-editor-footprint-clear')) footprint.clear();
+      if (!isCollisionPreset(preset)) throw new Error(`Unknown collision preset "${preset}".`);
+      collision.addPreset(preset);
+    } else if (target.hasAttribute('data-editor-collision-delete')) collision.deleteSelected();
+    else if (target.hasAttribute('data-editor-collision-undo')) collision.undo();
+    else if (target.hasAttribute('data-editor-collision-redo')) collision.redo();
+    else if (target.hasAttribute('data-editor-collision-revert')) collision.revert();
+    else if (target.hasAttribute('data-editor-collision-clear')) collision.clear();
   }
 
-  /** Dev server only: writes footprints.json through propFootprintsDevSave.ts. */
-  private async saveFootprints(button: HTMLButtonElement) {
-    const text = PROP_FOOTPRINTS.serialize();
+  /** Dev server only: writes collisions.json through propCollisionsDevSave.ts. */
+  private async saveCollisions(button: HTMLButtonElement) {
+    const text = PROP_COLLISIONS.serialize();
     button.disabled = true;
     this.notify('Saving…');
     try {
-      const response = await fetch(FOOTPRINTS_SAVE_PATH, {
+      const response = await fetch(COLLISIONS_SAVE_PATH, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: text,
       });
       if (!response.ok) throw new Error((await response.text()) || `HTTP ${response.status}`);
-      PROP_FOOTPRINTS.markSaved(parseFootprints(JSON.parse(text)));
-      this.notify(`Saved ${FOOTPRINTS_FILE}.`);
+      PROP_COLLISIONS.markSaved(parseCollisions(JSON.parse(text)));
+      this.notify(`Saved ${COLLISIONS_FILE}.`);
     } catch (error) {
       this.notify(`Not saved (${error instanceof Error ? error.message : String(error)}). Copy it instead.`);
     } finally {
@@ -194,10 +194,10 @@ export class EditorPanel {
   }
 
   private notify(message: string) {
-    this.footprintsNotice = message;
+    this.collisionsNotice = message;
     window.clearTimeout(this.noticeTimer);
     this.noticeTimer = window.setTimeout(() => {
-      this.footprintsNotice = '';
+      this.collisionsNotice = '';
       this.render();
     }, NOTICE_MS);
     this.render();

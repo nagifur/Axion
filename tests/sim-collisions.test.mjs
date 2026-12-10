@@ -5,24 +5,24 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import test from 'node:test';
 import {
-  FOOTPRINTS_FILE, FOOTPRINTS_SAVE_PATH, FootprintRegistry, PROP_FOOTPRINTS, formatFootprints, parseFootprints,
-} from '../src/lib/sim/propFootprints.ts';
-import { propFootprintsDevSave } from '../src/lib/sim/propFootprintsDevSave.ts';
+  COLLISIONS_FILE, COLLISIONS_SAVE_PATH, PropCollisionRegistry, PROP_COLLISIONS, formatCollisions, parseCollisions,
+} from '../src/lib/sim/propCollisions.ts';
+import { propCollisionsDevSave } from '../src/lib/sim/propCollisionsDevSave.ts';
 import { Prop } from '../src/lib/sim/prop.ts';
 import { Room } from '../src/lib/sim/room.ts';
 
-test('footprints.json is in its saved layout, so saving it unchanged gives no diff', async () => {
-  const text = await readFile(FOOTPRINTS_FILE, 'utf8');
-  assert.equal(formatFootprints(parseFootprints(JSON.parse(text))), text);
-  assert.equal(PROP_FOOTPRINTS.serialize(), text);
-  assert.ok(PROP_FOOTPRINTS.of('chair').length, 'chairs and tables keep their migrated collision');
-  assert.ok(PROP_FOOTPRINTS.of('table').length);
+test('collisions.json is in its saved layout, so saving it unchanged gives no diff', async () => {
+  const text = await readFile(COLLISIONS_FILE, 'utf8');
+  assert.equal(formatCollisions(parseCollisions(JSON.parse(text))), text);
+  assert.equal(PROP_COLLISIONS.serialize(), text);
+  assert.ok(PROP_COLLISIONS.of('chair').length, 'chairs and tables keep their migrated collision');
+  assert.ok(PROP_COLLISIONS.of('table').length);
 });
 
-test('footprints are validated and formatted one area per line in type order', () => {
-  const footprints = parseFootprints({ tub: [{ x: 1, y: 2, w: 3, h: 4 }, { x: 0, y: 0, w: 1, h: 1 }], art: [], bench: [{ x: 0, y: 5, w: 9, h: 2 }] });
-  assert.deepEqual([...footprints.keys()], ['tub', 'bench'], 'types without areas are left out');
-  assert.equal(formatFootprints(footprints), [
+test('collisions are validated and formatted one area per line in type order', () => {
+  const collisions = parseCollisions({ tub: [{ x: 1, y: 2, w: 3, h: 4 }, { x: 0, y: 0, w: 1, h: 1 }], art: [], bench: [{ x: 0, y: 5, w: 9, h: 2 }] });
+  assert.deepEqual([...collisions.keys()], ['tub', 'bench'], 'types without areas are left out');
+  assert.equal(formatCollisions(collisions), [
     '{',
     '  "bench": [',
     '    { "x": 0, "y": 5, "w": 9, "h": 2 }',
@@ -34,25 +34,25 @@ test('footprints are validated and formatted one area per line in type order', (
     '}',
     '',
   ].join('\n'));
-  assert.equal(formatFootprints(new Map()), '{}\n');
+  assert.equal(formatCollisions(new Map()), '{}\n');
   for (const bad of [null, [], { tub: {} }, { tub: [{ x: 0, y: 0, w: 0, h: 1 }] }, { tub: [{ x: -1, y: 0, w: 1, h: 1 }] },
     { tub: [{ x: 0.5, y: 0, w: 1, h: 1 }] }, { tub: [{ x: 0, y: 0, w: 1 }] }, { tub: ['wide'] }]) {
-    assert.throws(() => parseFootprints(bad), /footprints\.json/, JSON.stringify(bad));
+    assert.throws(() => parseCollisions(bad), /collisions\.json/, JSON.stringify(bad));
   }
 });
 
 test('the registry tracks live edits against what was saved', () => {
-  const registry = new FootprintRegistry(parseFootprints({ tub: [{ x: 0, y: 0, w: 4, h: 4 }] }));
+  const registry = new PropCollisionRegistry(parseCollisions({ tub: [{ x: 0, y: 0, w: 4, h: 4 }] }));
   assert.equal(registry.isEdited(), false);
-  assert.throws(() => registry.set('tub', [{ x: 0, y: 0, w: -1, h: 4 }]), /Footprint of "tub"/);
+  assert.throws(() => registry.set('tub', [{ x: 0, y: 0, w: -1, h: 4 }]), /Collision of "tub"/);
   assert.deepEqual(registry.of('tub'), [{ x: 0, y: 0, w: 4, h: 4 }], 'a rejected edit changes nothing');
   registry.set('sink', [{ x: 1, y: 1, w: 2, h: 2 }]);
   registry.set('tub', []);
-  assert.deepEqual(registry.of('tub'), [], 'an empty footprint removes the type');
+  assert.deepEqual(registry.of('tub'), [], 'an empty collision removes the type');
   assert.equal(registry.isEdited('tub'), true);
   assert.equal(registry.isEdited('lamp'), false);
-  assert.equal(registry.serialize(), formatFootprints(parseFootprints({ sink: [{ x: 1, y: 1, w: 2, h: 2 }] })));
-  const written = parseFootprints(JSON.parse(registry.serialize()));
+  assert.equal(registry.serialize(), formatCollisions(parseCollisions({ sink: [{ x: 1, y: 1, w: 2, h: 2 }] })));
+  const written = parseCollisions(JSON.parse(registry.serialize()));
   registry.set('sink', [{ x: 1, y: 1, w: 3, h: 3 }]);
   registry.markSaved(written);
   assert.equal(registry.isEdited('sink'), true, 'edits made while saving stay unsaved');
@@ -62,13 +62,13 @@ test('the registry tracks live edits against what was saved', () => {
 });
 
 test('a prop blocks every area of its type, mirrored with the prop, and rooms route around them', (t) => {
-  PROP_FOOTPRINTS.set('footprint_test', [{ x: 0, y: 30, w: 10, h: 10 }, { x: 20, y: 0, w: 5, h: 100 }]);
-  t.after(() => PROP_FOOTPRINTS.revert('footprint_test'));
-  const placed = (x, flip) => new Prop({ type: 'footprint_test', asset: 'footprint_test', x, y: 0, w: 100, h: 100, flip });
+  PROP_COLLISIONS.set('collision_test', [{ x: 0, y: 30, w: 10, h: 10 }, { x: 20, y: 0, w: 5, h: 100 }]);
+  t.after(() => PROP_COLLISIONS.revert('collision_test'));
+  const placed = (x, flip) => new Prop({ type: 'collision_test', asset: 'collision_test', x, y: 0, w: 100, h: 100, flip });
   assert.deepEqual(placed(50, false).blockedAreas, [{ x: 50, y: 30, w: 10, h: 10 }, { x: 70, y: 0, w: 5, h: 100 }]);
   assert.deepEqual(placed(50, true).blockedAreas, [{ x: 140, y: 30, w: 10, h: 10 }, { x: 125, y: 0, w: 5, h: 100 }]);
   const room = new Room({
-    id: 'footprints', name: 'Footprints', level: 1, camera: 'test', width: 200, height: 100,
+    id: 'collisions', name: 'Collisions', level: 1, camera: 'test', width: 200, height: 100,
     nav: { floor: Array.from({ length: 100 }, () => [0, 200]), exits: [] },
     props: [placed(50, true).toData()], links: {},
   });
@@ -80,14 +80,14 @@ test('a prop blocks every area of its type, mirrored with the prop, and rooms ro
 
 /** The plugin's middleware with a fake server, root and request, as the Vite dev server calls it. */
 async function devSave(t) {
-  const root = await mkdtemp(path.join(tmpdir(), 'axion-footprints-'));
+  const root = await mkdtemp(path.join(tmpdir(), 'axion-collisions-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await mkdir(path.join(root, path.dirname(FOOTPRINTS_FILE)), { recursive: true });
-  const plugin = propFootprintsDevSave(root);
+  await mkdir(path.join(root, path.dirname(COLLISIONS_FILE)), { recursive: true });
+  const plugin = propCollisionsDevSave(root);
   let route;
   let handler;
   plugin.configureServer({ middlewares: { use: (at, fn) => { route = at; handler = fn; } } });
-  assert.equal(route, FOOTPRINTS_SAVE_PATH);
+  assert.equal(route, COLLISIONS_SAVE_PATH);
   assert.equal(plugin.apply, 'serve', 'never part of a build');
   const request = (body, { method = 'PUT', origin = 'http://localhost:4321', type = 'application/json' } = {}) =>
     new Promise((resolve) => {
@@ -97,21 +97,21 @@ async function devSave(t) {
       const res = { statusCode: 200, setHeader() {}, end: (text = '') => resolve({ status: res.statusCode, text }) };
       handler(req, res);
     });
-  return { root, plugin, request, file: path.join(root, FOOTPRINTS_FILE) };
+  return { root, plugin, request, file: path.join(root, COLLISIONS_FILE) };
 }
 
-test('the dev endpoint writes formatted footprints without reloading the editor', async (t) => {
+test('the dev endpoint writes formatted collisions without reloading the editor', async (t) => {
   const { plugin, request, file } = await devSave(t);
   const body = JSON.stringify({ tub: [{ x: 1, y: 2, w: 3, h: 4 }], none: [] });
   assert.deepEqual(await request(body), { status: 204, text: '' });
   const text = await readFile(file, 'utf8');
-  assert.equal(text, formatFootprints(parseFootprints(JSON.parse(body))));
+  assert.equal(text, formatCollisions(parseCollisions(JSON.parse(body))));
   const update = (content) => plugin.handleHotUpdate({ file: file.split(path.sep).join('/'), read: async () => content });
   assert.deepEqual(await update(text), [], 'its own write does not reload the page');
   assert.equal(await update('{}\n'), undefined, 'edits made outside the editor still reload');
 });
 
-test('the dev endpoint only accepts valid footprints PUT from the editor page', async (t) => {
+test('the dev endpoint only accepts valid collisions PUT from the editor page', async (t) => {
   const { request, file } = await devSave(t);
   const valid = JSON.stringify({ tub: [{ x: 0, y: 0, w: 1, h: 1 }] });
   assert.equal((await request(valid, { method: 'POST' })).status, 405);

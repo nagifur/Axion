@@ -394,7 +394,7 @@ never flicker.
 | File | Purpose |
 | --- | --- |
 | [`src/sim_assets/`](../../src/sim_assets/) | Pixel art: `characters/`, `props/` (shared), `remains/` (what predators leave behind), and one folder per room in `rooms/`. |
-| [`src/lib/sim/sprites.ts`](../../src/lib/sim/sprites.ts) | Character poses, item crops, and hand anchors. [`propSprites.ts`](../../src/lib/sim/propSprites.ts) maps prop artwork to frames; [`propTypes.ts`](../../src/lib/sim/propTypes.ts) defines prop capabilities and seats; [`propFootprints.ts`](../../src/lib/sim/propFootprints.ts) holds their collision footprints, edited by [`propFootprintEditor.ts`](../../src/lib/sim/propFootprintEditor.ts). |
+| [`src/lib/sim/sprites.ts`](../../src/lib/sim/sprites.ts) | Character poses, item crops, and hand anchors. [`propSprites.ts`](../../src/lib/sim/propSprites.ts) maps prop artwork to frames; [`propTypes.ts`](../../src/lib/sim/propTypes.ts) defines prop capabilities and seats; [`propCollisions.ts`](../../src/lib/sim/propCollisions.ts) holds collision areas, edited by [`propCollisionEditor.ts`](../../src/lib/sim/propCollisionEditor.ts). |
 | [`src/lib/sim/prop.ts`](../../src/lib/sim/prop.ts) | Placed props and their live state (on/off, broken). |
 | [`src/lib/sim/statusEffects.ts`](../../src/lib/sim/statusEffects.ts) | Per-target effect instances: apply, refresh, tick, remove, and query. [`statusDefinitions.ts`](../../src/lib/sim/statusDefinitions.ts) owns the effect catalog, eligibility, and hooks. |
 | [`src/lib/sim/electrical.ts`](../../src/lib/sim/electrical.ts) | Broken electrical prop exposure, shock chances, and recovery grace. |

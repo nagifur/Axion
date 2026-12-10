@@ -558,7 +558,7 @@ it as PNG. Keep it as a layer in the same art file as the room so it stays align
 
 Don't paint furniture on the nav map. Place props in `room.json` instead; each prop
 type brings its own seats ([`propTypes.ts`](../../src/lib/sim/propTypes.ts)) and blocked floor
-([`footprints.json`](../../src/sim_assets/props/footprints.json), drawn in the editor; see
+([`collisions.json`](../../src/sim_assets/props/collisions.json), drawn in the editor; see
 [Drawing Prop Collision](assets.md#drawing-prop-collision)):
 
 ```json
@@ -632,7 +632,7 @@ ceilings, keep drawing above the scene. Configuration names must match discovere
 
 Each layer has one horizontal depth line. Split artwork into separate layers (or
 use a prop with a sloped `depthLine`) for shapes needing different floor depths.
-This only changes drawing: keep blocked counter footprints in `nav_map.png`.
+This only changes drawing: keep blocked counter collisions in `nav_map.png`.
 
 Images in [`src/sim_assets/props/`](../../src/sim_assets/props/) can be placed by file
 name (`plant.png` → `"type": "plant"`) as plain decoration, except for the reserved

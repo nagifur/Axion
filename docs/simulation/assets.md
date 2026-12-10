@@ -169,7 +169,7 @@ Props with seats use their individually configured seat positions instead. A
 selected or previewed seating prop labels every point **Sit: facing** (for example,
 `Sit: front` or `Sit: left`). Its blocked floor is outlined and labelled
 **Collision**, separately from its visible-art bounding box. Seat coordinates come
-from each `PROP_TYPES` entry's `seats`; collision comes from the prop type's footprint
+from each `PROP_TYPES` entry's `seats`; collision comes from the prop type's collision
 (see [Drawing Prop Collision](#drawing-prop-collision)). Both are relative to the
 unflipped displayed frame. `prop.seats` and `prop.blockedAreas` transform them for
 both gameplay and editor overlays, including during dragging. A seat may be inside
@@ -184,7 +184,7 @@ clamped to the endpoints. This lets a character pass in front of the shallow end
 without always appearing in front of the deeper end. Pixel picking uses the same
 edge, while seated occupants and emitted particles use the frontmost depth.
 The line mirrors with the sprite and is independent of interaction-side overrides.
-It is not a collision area; draw a footprint separately where floor must be blocked.
+It is not a collision area; draw a collision separately where floor must be blocked.
 
 ## Carryable Items
 
@@ -388,17 +388,17 @@ reloading the page discards them.
 
 ## Drawing Prop Collision
 
-The floor a prop blocks is its type's **footprint**: one or more rectangles in
-[`src/sim_assets/props/footprints.json`](../../src/sim_assets/props/footprints.json),
+The floor a prop blocks is its type's **collision**: one or more rectangles in
+[`src/sim_assets/props/collisions.json`](../../src/sim_assets/props/collisions.json),
 in whole pixels relative to the unflipped displayed frame. Every prop of that type
 shares it and flipped props mirror it. A type without an entry blocks nothing.
-Footprints cover only the floor under the object (a bathtub's base, not its rim or
+Collision areas cover only the floor under the object (a bathtub's base, not its rim or
 the wall behind it), and can use several areas for L-shapes or legs.
 
 Draw them in the editor instead of writing the file by hand:
 
 1. Select a prop and press **C** (or **Edit collision**). The prop's frame is dashed and
-   the footprint is shaded red.
+   the collision is shaded red.
 2. Drag on empty space to draw an area. Drag an area to move it, or drag its handles to
    resize it. **Base** adds a strip along the bottom quarter of the visible artwork and
    **Artwork** covers all of it, as starting points.
@@ -407,13 +407,13 @@ Draw them in the editor instead of writing the file by hand:
    **Ctrl/⌘+Z** undoes and **Ctrl/⌘+Shift+Z** (or **Ctrl/⌘+Y**) redoes. **F**, **B**
    and **O** still act on the prop. **Esc** cancels a drag, then deselects the area,
    then leaves collision mode; **C** leaves it directly.
-4. Under `astro dev`, **Save to file** writes `footprints.json` without reloading the
+4. Under `astro dev`, **Save to file** writes `collisions.json` without reloading the
    page. Otherwise **Copy** the file contents shown and paste them over the file.
-   **Revert** restores the type's saved footprint.
+   **Revert** restores the type's saved collision.
 
 Edits apply to every prop of the type straight away, and each dropped change rebuilds
 navigation in every room that has one, so routing can be tested before saving. The
-save endpoint (`propFootprintsDevSave.ts`) only runs on the dev server, accepts JSON
+save endpoint (`propCollisionsDevSave.ts`) only runs on the dev server, accepts JSON
 only from the page's own origin, and validates and formats the file the same way as
 loading it, so saved files diff cleanly.
 

@@ -1,12 +1,12 @@
 // Collision mode for the debug prop editor: draw, move and resize the floor areas a prop type
-// blocks. Edits apply live to every prop of the type (see propFootprints.ts); navigation is rebuilt
+// blocks. Edits apply live to every prop of the type (see propCollisions.ts); navigation is rebuilt
 // through onCommit once a change is dropped, like moving a prop.
 //
 // Gestures work in room pixels, which is what the pointer and screen directions use, and are
 // converted to the unflipped frame only when written, so flipped props edit naturally.
 
 import { frameAreaOf, placeFrameArea, type Prop } from './prop.ts';
-import { PROP_FOOTPRINTS, sameFootprint, type Footprint } from './propFootprints.ts';
+import { PROP_COLLISIONS, sameCollisionAreas, type CollisionAreas } from './propCollisions.ts';
 import type { Rect } from './navMap.ts';
 import type { Point } from './room.ts';
 
@@ -16,12 +16,12 @@ export interface Handle {
   y: -1 | 0 | 1;
 }
 
-export const FOOTPRINT_PRESETS = ['base', 'artwork'] as const;
-export type FootprintPreset = (typeof FOOTPRINT_PRESETS)[number];
-export const isFootprintPreset = (value: unknown): value is FootprintPreset =>
-  FOOTPRINT_PRESETS.some((preset) => preset === value);
+export const COLLISION_PRESETS = ['base', 'artwork'] as const;
+export type CollisionPreset = (typeof COLLISION_PRESETS)[number];
+export const isCollisionPreset = (value: unknown): value is CollisionPreset =>
+  COLLISION_PRESETS.some((preset) => preset === value);
 
-export interface FootprintKey {
+export interface CollisionKey {
   key: string;
   shiftKey?: boolean;
   altKey?: boolean;
@@ -63,18 +63,18 @@ type Gesture =
   | { kind: 'move'; anchor: Point; origin: Rect; index: number }
   | { kind: 'resize'; handle: Handle; origin: Rect; index: number };
 
-export class FootprintEditor {
-  /** The prop being edited; its position and flip map the shared footprint onto the screen. */
+export class PropCollisionEditor {
+  /** The prop being edited; its position and flip map the shared collision onto the screen. */
   readonly prop: Prop;
-  /** Index of the selected area in the type's footprint. */
+  /** Index of the selected area in the type's collision. */
   selected: number | null = null;
   /** Screen pixels per room pixel, updated as the overlay is drawn so handles keep their on-screen size. */
   viewScale = 1;
   private gesture: Gesture | null = null;
-  /** The footprint before the current gesture, for undo and Esc. */
-  private before: Footprint | null = null;
-  private readonly undoStack: Footprint[] = [];
-  private readonly redoStack: Footprint[] = [];
+  /** The collision before the current gesture, for undo and Esc. */
+  private before: CollisionAreas | null = null;
+  private readonly undoStack: CollisionAreas[] = [];
+  private readonly redoStack: CollisionAreas[] = [];
   private readonly onCommit: () => void;
   private readonly onChange: () => void;
 
@@ -89,12 +89,12 @@ export class FootprintEditor {
     return this.prop.type;
   }
 
-  /** The shared footprint, relative to the unflipped frame, as saved. */
-  get areas(): Footprint {
-    return PROP_FOOTPRINTS.of(this.type);
+  /** The shared collision, relative to the unflipped frame, as saved. */
+  get areas(): CollisionAreas {
+    return PROP_COLLISIONS.of(this.type);
   }
 
-  /** The footprint on this prop, in room pixels. */
+  /** The collision on this prop, in room pixels. */
   get roomAreas(): Rect[] {
     return this.prop.blockedAreas;
   }
@@ -109,7 +109,7 @@ export class FootprintEditor {
   }
 
   get edited(): boolean {
-    return PROP_FOOTPRINTS.isEdited(this.type);
+    return PROP_COLLISIONS.isEdited(this.type);
   }
 
   get canUndo(): boolean {
@@ -188,10 +188,10 @@ export class FootprintEditor {
     this.record(before);
   }
 
-  /** Esc mid-gesture puts the footprint back as it was. Returns whether there was a gesture. */
+  /** Esc mid-gesture puts the collision back as it was. Returns whether there was a gesture. */
   cancelGesture(): boolean {
     if (!this.gesture || !this.before) return false;
-    PROP_FOOTPRINTS.set(this.type, this.before);
+    PROP_COLLISIONS.set(this.type, this.before);
     if (this.gesture.kind === 'draw') this.selected = null;
     this.gesture = null;
     this.before = null;
@@ -203,7 +203,7 @@ export class FootprintEditor {
    * Collision-mode shortcuts. Returns whether the key was used; an unused Esc means "leave
    * collision mode", which is up to the caller.
    */
-  key(event: FootprintKey): boolean {
+  key(event: CollisionKey): boolean {
     if (event.metaKey || event.ctrlKey) {
       const key = event.key.toLowerCase();
       if (key === 'z') return event.shiftKey ? this.redo() : this.undo();
@@ -231,7 +231,7 @@ export class FootprintEditor {
   }
 
   /** Adds a starting area derived from the prop's visible artwork, and selects it. */
-  addPreset(preset: FootprintPreset) {
+  addPreset(preset: CollisionPreset) {
     const art = this.prop.artBounds ?? { x: 0, y: 0, w: this.prop.w, h: this.prop.h };
     const h = preset === 'base' ? Math.max(1, Math.round(art.h * BASE_SHARE)) : art.h;
     const area = { x: art.x, y: art.y + art.h - h, w: art.w, h };
@@ -248,9 +248,9 @@ export class FootprintEditor {
     if (this.areas.length) this.change([], null);
   }
 
-  /** Back to the footprint in footprints.json; undoable like any other change. */
+  /** Back to the collision in collisions.json; undoable like any other change. */
   revert() {
-    this.change(PROP_FOOTPRINTS.savedOf(this.type), null);
+    this.change(PROP_COLLISIONS.savedOf(this.type), null);
   }
 
   undo(): boolean {
@@ -261,12 +261,12 @@ export class FootprintEditor {
     return this.travel(this.redoStack, this.undoStack);
   }
 
-  private travel(from: Footprint[], to: Footprint[]): boolean {
-    const footprint = from.pop();
-    if (!footprint) return false;
+  private travel(from: CollisionAreas[], to: CollisionAreas[]): boolean {
+    const collision = from.pop();
+    if (!collision) return false;
     to.push(this.areas);
-    PROP_FOOTPRINTS.set(this.type, footprint);
-    if (this.selected !== null && this.selected >= footprint.length) this.selected = footprint.length ? footprint.length - 1 : null;
+    PROP_COLLISIONS.set(this.type, collision);
+    if (this.selected !== null && this.selected >= collision.length) this.selected = collision.length ? collision.length - 1 : null;
     this.onCommit();
     return true;
   }
@@ -299,17 +299,17 @@ export class FootprintEditor {
     return true;
   }
 
-  /** Replaces the footprint as one undoable step. */
+  /** Replaces the collision as one undoable step. */
   private change(areas: readonly Rect[], selected: number | null) {
     const before = this.areas;
-    PROP_FOOTPRINTS.set(this.type, areas);
+    PROP_COLLISIONS.set(this.type, areas);
     this.selected = selected;
     this.record(before);
   }
 
   /** Makes a finished change undoable and rebuilds navigation; does nothing for a no-op. */
-  private record(before: Footprint) {
-    if (sameFootprint(before, this.areas)) {
+  private record(before: CollisionAreas) {
+    if (sameCollisionAreas(before, this.areas)) {
       this.onChange();
       return;
     }
@@ -318,11 +318,11 @@ export class FootprintEditor {
     this.onCommit();
   }
 
-  /** Writes a room-pixel area into the footprint at `index`, appending if index is the length. */
+  /** Writes a room-pixel area into the collision at `index`, appending if index is the length. */
   private writeRoomArea(index: number, area: Rect) {
     const areas = [...this.areas];
     areas[index] = frameAreaOf(this.prop, area);
-    PROP_FOOTPRINTS.set(this.type, areas);
+    PROP_COLLISIONS.set(this.type, areas);
   }
 
   /** The area with the handle's edges moved to `point`; it can be dragged through itself. */

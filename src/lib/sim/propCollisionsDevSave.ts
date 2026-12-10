@@ -1,13 +1,13 @@
-// Dev-server endpoint behind the prop editor's "Save to file": writes collision footprints to
-// src/sim_assets/props/footprints.json. Never part of a build.
+// Dev-server endpoint behind the prop editor's "Save to file": writes collision areas to
+// src/sim_assets/props/collisions.json. Never part of a build.
 
 import { writeFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import type { Plugin } from 'vite';
-import { FOOTPRINTS_FILE, FOOTPRINTS_SAVE_PATH, formatFootprints, parseFootprints } from './propFootprints.ts';
+import { COLLISIONS_FILE, COLLISIONS_SAVE_PATH, formatCollisions, parseCollisions } from './propCollisions.ts';
 
-/** Generous for a few hundred prop types; anything larger is not a footprints file. */
+/** Generous for a few hundred prop types; anything larger is not a collision data file. */
 const MAX_BODY_BYTES = 256 * 1024;
 
 class RequestError extends Error {
@@ -24,7 +24,7 @@ async function readBody(request: IncomingMessage): Promise<string> {
   let size = 0;
   for await (const chunk of request) {
     size += (chunk as Buffer).length;
-    if (size > MAX_BODY_BYTES) throw new RequestError(413, 'Footprints are too large.');
+    if (size > MAX_BODY_BYTES) throw new RequestError(413, 'Collision data is too large.');
     chunks.push(chunk as Buffer);
   }
   return Buffer.concat(chunks).toString('utf8');
@@ -41,9 +41,9 @@ function sameOrigin(request: IncomingMessage): boolean {
   }
 }
 
-export function propFootprintsDevSave(root = process.cwd()): Plugin {
+export function propCollisionsDevSave(root = process.cwd()): Plugin {
   // Vite reports changed files with forward slashes on every platform.
-  const file = path.resolve(root, FOOTPRINTS_FILE).split(path.sep).join('/');
+  const file = path.resolve(root, COLLISIONS_FILE).split(path.sep).join('/');
   /** What this endpoint last wrote, so the resulting file change doesn't reload the editor. */
   let written: string | null = null;
 
@@ -57,9 +57,9 @@ export function propFootprintsDevSave(root = process.cwd()): Plugin {
         data = JSON.parse(await readBody(request));
       } catch (error) {
         if (error instanceof RequestError) throw error;
-        throw new RequestError(400, 'Footprints are not valid JSON.');
+        throw new RequestError(400, 'Collision data is not valid JSON.');
       }
-      const text = formatFootprints(parseFootprints(data));
+      const text = formatCollisions(parseCollisions(data));
       written = text;
       await writeFile(file, text);
       response.statusCode = 204;
@@ -72,13 +72,13 @@ export function propFootprintsDevSave(root = process.cwd()): Plugin {
   };
 
   return {
-    name: 'axion:prop-footprints-dev-save',
+    name: 'axion:prop-collisions-dev-save',
     apply: 'serve',
     configureServer(server) {
-      server.middlewares.use(FOOTPRINTS_SAVE_PATH, (request, response) => void save(request, response));
+      server.middlewares.use(COLLISIONS_SAVE_PATH, (request, response) => void save(request, response));
     },
     async handleHotUpdate({ file: changed, read }) {
-      // The running editor already has these footprints; edits made outside it still reload.
+      // The running editor already has these collisions; edits made outside it still reload.
       if (changed === file && written !== null && await read() === written) return [];
     },
   };

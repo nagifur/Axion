@@ -8,7 +8,7 @@ import { chance, range } from './random.ts';
 import { StatusEffects } from './statusEffects.ts';
 import type { LevelPower } from './levelState.ts';
 import type { VoreActor } from './vore.ts';
-import { mirrorArea, PROP_FOOTPRINTS } from './propFootprints.ts';
+import { mirrorArea, PROP_COLLISIONS } from './propCollisions.ts';
 
 export interface PropState {
   /** Switched on. Only used by switchable props. */
@@ -308,9 +308,9 @@ export class Prop implements PlacedProp {
     }));
   }
 
-  /** Floor collision in room coordinates, from the type's footprint; independent of the visible-art box. */
+  /** Floor collision in room coordinates, from the type's collision; independent of the visible-art box. */
   get blockedAreas(): Rect[] {
-    return PROP_FOOTPRINTS.of(this.type).map((area) => this.placeArea(area));
+    return PROP_COLLISIONS.of(this.type).map((area) => this.placeArea(area));
   }
 
   /** Area a tripping agent can hit, in room coordinates. */

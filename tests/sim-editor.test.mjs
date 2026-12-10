@@ -7,7 +7,7 @@ import { placeablePropTypes, propTypeOf } from '../src/lib/sim/sprites.ts';
 import { World } from '../src/lib/sim/world.ts';
 import { wait } from '../src/lib/sim/tasks.ts';
 import { Prop } from '../src/lib/sim/prop.ts';
-import { PROP_FOOTPRINTS } from '../src/lib/sim/propFootprints.ts';
+import { PROP_COLLISIONS } from '../src/lib/sim/propCollisions.ts';
 import { toSimCharacter, toSimCreature } from '../src/lib/sim/roster.ts';
 import { setRandomSource } from '../src/lib/sim/random.ts';
 
@@ -461,7 +461,7 @@ test('copy and paste duplicate a group under the cursor with its layout and star
 /** A room with a flipped crate, and a second room sharing the crate type, for collision mode. */
 function collisionRooms(t) {
   opaqueCanvas(t);
-  t.after(() => PROP_FOOTPRINTS.revert('crate'));
+  t.after(() => PROP_COLLISIONS.revert('crate'));
   const crate = (x, y, flip = false) => ({ type: 'crate', asset: 'crate', x, y, w: 96, h: 96, flip });
   const roomWith = (id, props) => new Room({
     id, name: id, level: 1, camera: 'test', width: 400, height: 200,
@@ -476,17 +476,17 @@ function collisionRooms(t) {
   return { room, other, editor, prop: room.props[0] };
 }
 
-test('collision mode draws a footprint on a flipped prop and shares it with every prop of the type', (t) => {
+test('collision mode draws a collision on a flipped prop and shares it with every prop of the type', (t) => {
   const { room, other, editor, prop } = collisionRooms(t);
   assert.equal(editor.key(press('c')), true);
-  const footprint = editor.footprint;
-  assert.equal(footprint.prop, prop);
+  const collision = editor.collision;
+  assert.equal(collision.prop, prop);
   assert.equal(editor.cursorAt({ x: 120, y: 70 }), 'crosshair');
   editor.pointerDown({ x: 110, y: 60 });
   editor.pointerMove({ x: 140, y: 80 });
   assert.equal(room.blockedAreas.length, 0, 'navigation waits for the drop');
   editor.pointerUp();
-  assert.deepEqual(PROP_FOOTPRINTS.of('crate'), [{ x: 56, y: 60, w: 30, h: 20 }], 'saved unflipped and frame-relative');
+  assert.deepEqual(PROP_COLLISIONS.of('crate'), [{ x: 56, y: 60, w: 30, h: 20 }], 'saved unflipped and frame-relative');
   assert.deepEqual(room.blockedAreas, [{ x: 110, y: 60, w: 30, h: 20 }]);
   assert.deepEqual(other.blockedAreas, [{ x: 56, y: 60, w: 30, h: 20 }], 'rooms off screen are rebuilt too');
   assert.equal(room.isWalkable({ x: 120, y: 70 }), false);
@@ -511,49 +511,49 @@ test('collision mode draws a footprint on a flipped prop and shares it with ever
   assert.deepEqual(prop.blockedAreas, [{ x: 100, y: 60, w: 41, h: 30 }]);
   assert.equal(editor.key(press('z', { metaKey: true, shiftKey: true })), true);
   assert.equal(prop.blockedAreas[0].x, 155);
-  assert.deepEqual(other.blockedAreas, PROP_FOOTPRINTS.of('crate'), 'undo and redo rebuild navigation');
+  assert.deepEqual(other.blockedAreas, PROP_COLLISIONS.of('crate'), 'undo and redo rebuild navigation');
 });
 
-test('collision mode keys edit the footprint, Esc unwinds step by step, and the mode ends with the selection', (t) => {
+test('collision mode keys edit the collision, Esc unwinds step by step, and the mode ends with the selection', (t) => {
   const { room, editor, prop } = collisionRooms(t);
-  editor.toggleFootprint();
-  const footprint = editor.footprint;
-  footprint.addPreset('base');
-  footprint.addPreset('artwork');
-  assert.deepEqual(PROP_FOOTPRINTS.of('crate'), [{ x: 0, y: 72, w: 96, h: 24 }, { x: 0, y: 0, w: 96, h: 96 }]);
-  assert.equal(footprint.selected, 1);
+  editor.toggleCollision();
+  const collision = editor.collision;
+  collision.addPreset('base');
+  collision.addPreset('artwork');
+  assert.deepEqual(PROP_COLLISIONS.of('crate'), [{ x: 0, y: 72, w: 96, h: 24 }, { x: 0, y: 0, w: 96, h: 96 }]);
+  assert.equal(collision.selected, 1);
   assert.equal(editor.key(press('Tab')), true);
-  assert.equal(footprint.selected, 0);
+  assert.equal(collision.selected, 0);
   editor.key(press('Tab', { shiftKey: true }));
-  assert.equal(footprint.selected, 1, 'Tab cycles both ways');
+  assert.equal(collision.selected, 1, 'Tab cycles both ways');
   assert.equal(editor.key(press('Delete')), true);
-  assert.deepEqual(PROP_FOOTPRINTS.of('crate'), [{ x: 0, y: 72, w: 96, h: 24 }], 'Delete removes the area, not the prop');
+  assert.deepEqual(PROP_COLLISIONS.of('crate'), [{ x: 0, y: 72, w: 96, h: 24 }], 'Delete removes the area, not the prop');
   assert.ok(room.props.includes(prop));
   assert.equal(editor.key(press('f')), true, 'flip stays available');
   assert.equal(prop.flip, false);
 
   editor.pointerDown({ x: 110, y: 10 });
   editor.pointerMove({ x: 120, y: 20 });
-  assert.equal(PROP_FOOTPRINTS.of('crate').length, 2);
+  assert.equal(PROP_COLLISIONS.of('crate').length, 2);
   assert.equal(editor.key(press('Escape')), true);
-  assert.equal(PROP_FOOTPRINTS.of('crate').length, 1, 'Esc cancels a gesture first');
+  assert.equal(PROP_COLLISIONS.of('crate').length, 1, 'Esc cancels a gesture first');
   editor.pointerUp();
-  footprint.selected = 0;
+  collision.selected = 0;
   assert.equal(editor.key(press('Escape')), true);
-  assert.equal(footprint.selected, null, 'then deselects the area');
-  assert.ok(editor.footprint);
+  assert.equal(collision.selected, null, 'then deselects the area');
+  assert.ok(editor.collision);
   assert.equal(editor.key(press('Escape')), true);
-  assert.equal(editor.footprint, null, 'then leaves collision mode');
+  assert.equal(editor.collision, null, 'then leaves collision mode');
   assert.equal(editor.selected, prop);
 
-  editor.toggleFootprint();
+  editor.toggleCollision();
   editor.key(press('c'));
-  assert.equal(editor.footprint, null, 'C toggles the mode off again');
-  editor.toggleFootprint();
+  assert.equal(editor.collision, null, 'C toggles the mode off again');
+  editor.toggleCollision();
   editor.remove();
-  assert.equal(editor.footprint, null, 'the mode ends when its prop goes');
+  assert.equal(editor.collision, null, 'the mode ends when its prop goes');
   room.setProps([...room.props, prop]);
   editor.pointerDown({ x: 148, y: 48 });
   editor.pointerUp();
-  assert.equal(editor.footprint, null, 'selecting the prop again does not resume it');
+  assert.equal(editor.collision, null, 'selecting the prop again does not resume it');
 });
