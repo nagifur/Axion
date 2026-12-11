@@ -93,3 +93,34 @@ test('following updates immediately at rest, survives resizing, and manual camer
   assert.equal(viewport.zoom, 1.5);
   assert.ok(Math.abs(parseFloat(stage.style.left) + 150) < 1e-9);
 });
+
+test('zooming out of a fitted room opens the floor overview, which then owns the zoom controls', () => {
+  const { viewport, controls, click } = setup();
+  const calls = [];
+  const floor = {
+    active: false, available: true, canZoomOut: true, canReset: false,
+    enter() { calls.push('enter'); this.active = true; },
+    zoomIn() { calls.push('in'); },
+    zoomOut() { calls.push('out'); },
+    reset() { calls.push('reset'); },
+  };
+  viewport.setFloor(floor);
+  assert.equal(controls['zoom-out'].disabled, false, 'zoom out is offered at 100%');
+  click('zoom-in');
+  click('zoom-out');
+  assert.equal(viewport.zoom, 1);
+  assert.deepEqual(calls, [], 'zooming out of a zoomed room only goes back to 100% first');
+  click('zoom-out');
+  assert.deepEqual(calls, ['enter']);
+  assert.equal(controls['zoom-level'].textContent, 'Floor');
+  assert.equal(viewport.canPan, false);
+  click('zoom-in');
+  click('zoom-out');
+  click('zoom-reset');
+  assert.deepEqual(calls, ['enter', 'in', 'out', 'reset']);
+  floor.active = false;
+  floor.available = false;
+  viewport.refreshControls();
+  assert.equal(controls['zoom-out'].disabled, true, 'unavailable while carrying someone or editing');
+  assert.equal(controls['zoom-level'].textContent, '100%');
+});

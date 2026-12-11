@@ -35,7 +35,7 @@ export interface ForegroundReveal {
 }
 
 export class Renderer extends ActorRenderer {
-  private readonly canvas: Canvas;
+  private canvas: Canvas;
   private readonly litArrows?: Canvas;
   private readonly passageDoorCanvas = makeCanvas(96, 96);
   private readonly emergencySheets = new Map<string, Canvas>();
@@ -67,14 +67,32 @@ export class Renderer extends ActorRenderer {
 
   /** Renders at an integer multiple of the room size so pixels stay square and crisp. */
   resize() {
-    const { width, height } = this.room;
     const ratio = window.devicePixelRatio || 1;
-    const cssWidth = this.canvas.clientWidth || width;
-    const scale = Math.max(1, Math.round((cssWidth * ratio) / width));
+    const cssWidth = this.canvas.clientWidth || this.room.width;
+    this.setPixelScale(Math.round((cssWidth * ratio) / this.room.width));
+  }
+
+  /** Sizes the canvas to the room at a whole number of screen pixels per room pixel. */
+  setPixelScale(scale: number) {
+    const { width, height } = this.room;
+    scale = Math.max(1, Math.round(scale));
     if (scale === this.pixelScale && this.canvas.width === width * scale && this.canvas.height === height * scale) return;
     this.pixelScale = scale;
     this.canvas.width = width * scale;
     this.canvas.height = height * scale;
+  }
+
+  /**
+   * Points the renderer at another canvas and room. Sprite caches (scaled sheets, recolours, masks)
+   * are kept, so one renderer can draw any number of feeds without rebuilding them for each.
+   */
+  attach(canvas: Canvas, room: Room, pixelScale: number) {
+    if (canvas !== this.canvas) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext('2d')!;
+    }
+    this.room = room;
+    this.setPixelScale(pixelScale);
   }
 
   /** The elevator car, its sliding doors and arrow lights, drawn behind the room art. */

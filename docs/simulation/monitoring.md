@@ -103,6 +103,57 @@ grow the page below the feed. On wide screens the selected file, incidents and a
 share a sticky sidebar with a fixed, viewport-based height; each panel scrolls on its own.
 Below 1080px the sidebar panels stack under the feed.
 
+### Floor overview
+
+Pressing **Zoom out** at 100% pulls the camera back into a
+live overview of the whole level: every camera on the floor drawn as its own feed, laid out
+where its doors lead. The watched feed shrinks into its place while the rest of the floor
+fades in around it. While it is open the zoom label reads **Floor**, **Fit floor** refits the
+plan, and the heading reads `Level N · Floor overview · K cameras`.
+
+- **Scroll** zooms about the pointer; **drag** pans; arrow keys pan, `+`/`-` zoom, `0`/Home refits.
+- **Click a feed** to dive into that camera. The tile grows until it exactly covers the feed,
+  then the normal camera takes over with no static burst. Scrolling in past a room's own
+  scale dives too, so zoom works as one continuous ladder from the floor down to 400%.
+- **Click someone** to select them (file, vitals and a pin on the plan); **double-click** to
+  follow them and dive into their camera. **Esc** dives back into the watched camera; Enter
+  opens the focused or hovered feed.
+- **Floor buttons** and PageUp/PageDown switch the overview to another level.
+- Each tile shows its camera code, title, head count and chips (Lift, power, breach). Labels
+  drop detail as tiles shrink (`OVERVIEW_LABELS`). The HUD sums who is on camera on the level.
+- Connectors are coloured by the live door state (`LINK_STATES` in
+  [`overviewView.ts`](../../src/lib/sim/overviewView.ts): broken → unpowered → open → closed,
+  first match wins). Short pulses travel along a connector when someone walks between rooms.
+
+**Layout.** [`floorPlan.ts`](../../src/lib/sim/floorPlan.ts) turns `RoomData` into a `FloorPlan`
+with no hand placement. Rooms keep their real pixel size and are placed breadth-first from the
+best-connected room, next to the wall each door is on, nudged sideways before being pushed
+further out, and never overlapping (`resolvePlacement`). Rows of rooms hanging off one wall of
+a hub (containment cells, personal rooms) are detected from their doors and stacked as rigid
+**banks**. Doors at two depths along that wall give a bank two lanes (front and back cells).
+Connectors are orthogonal and routed through channels with keep-out regions so they never cut
+through a room. Doors leading off-level become short stubs. Parts of a level that no door
+connects sit side by side. Every spacing value lives in `FLOOR_PLAN_STYLE`.
+`planFacility(rooms)` returns one plan per level. It is pure and deterministic, and is
+covered by `tests/sim-floor-plan.test.mjs`.
+
+**Runtime.** [`monitorOverview.ts`](../../src/lib/sim/monitorOverview.ts) (`FloorOverview`) owns
+the DOM: one transformed plane holding the connector SVG and a canvas per room, plus
+screen-space layers for labels, pins, HUD and tooltip, so text stays crisp at any zoom. It
+uses one dedicated `Renderer` retargeted per tile with `Renderer.attach(canvas, room, scale)`,
+sharing the loaded assets with the main feed. Tiles are redrawn by a budgeted scheduler
+(`scheduleTiles` + `DrawBudget`): unseen tiles first, then by age weighted for the watched,
+hovered and occupied feeds. The per-frame budget backs off when frames run long. Camera
+math (`fitView`, `frameView`, `zoomAbout`, `interpolateView`) is pure and tested in
+`tests/sim-overview-view.test.mjs`. Motion timings are in `OVERVIEW_MOTION` and zoom limits in
+`OVERVIEW_ZOOM`. With `prefers-reduced-motion`, transitions jump straight to their end.
+
+`monitorViewport.ts` exposes the overview as an optional `FloorZoom` delegate (`setFloor`):
+zooming out at 100% calls `enter()`, and while it is active the zoom buttons, label and reset
+button route to it. `monitor.ts` skips drawing the main feed while the overview is open.
+The selected file, vitals, incidents, achievements and simulation all keep running. The
+overview closes when prop editing starts and is unavailable while an actor is being dragged.
+
 ## Selected-Actor Vitals HUD
 
 Selecting an agent or creature slides a HUD into the feed's top-left corner

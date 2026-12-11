@@ -5,9 +5,16 @@ import { roomTitle } from './roomTitles.ts';
 
 const SWITCH_STATIC_MS = 220;
 
+export interface CameraControlHooks {
+  /** Replaces the feed heading (e.g. while the floor overview is open). */
+  heading?: () => string | null;
+  /** Handles a floor button instead of navigating to that floor's camera. */
+  changeLevel?: (room: Room) => void;
+}
+
 export function bindCameraControls(
   root: HTMLElement, canvas: HTMLCanvasElement, stage: HTMLElement | null, world: World,
-  listeners: EventListeners, currentRoom: () => Room, navigate: (room: Room) => void,
+  listeners: EventListeners, currentRoom: () => Room, navigate: (room: Room) => void, hooks: CameraControlHooks = {},
 ) {
   const screen = root.querySelector<HTMLElement>('[data-monitor-screen]');
   const camTitle = root.querySelector<HTMLElement>('[data-monitor-cam-title]');
@@ -22,17 +29,18 @@ export function bindCameraControls(
   // The viewed room's title can change while watching (an owner checks in), so this also runs on refresh.
   function labelFeed(room: Room) {
     const title = roomTitle(world, room);
-    const heading = `${room.camera} · ${room.label} · ${title}`;
+    const heading = hooks.heading?.() ?? `${room.camera} · ${room.label} · ${title}`;
     if (camTitle?.textContent === heading) return;
     canvas.setAttribute('aria-label', `Live camera feed of the ${room.label} ${title}. Use the name tags to inspect personnel and entities.`);
     if (camTitle) camTitle.textContent = heading;
   }
 
-  function show(room: Room, changed: boolean) {
+  /** `quiet` skips the channel-change static, for switches that have their own transition. */
+  function show(room: Room, changed: boolean, quiet = false) {
     // The screen keeps one size for every camera; CSS fits the room inside it from its aspect.
     stage?.style.setProperty('--room-aspect', String(room.width / room.height));
     canvas.style.aspectRatio = `${room.width} / ${room.height}`;
-    if (changed && screen) {
+    if (changed && !quiet && screen) {
       // A burst of static, like a real CCTV feed changing channel.
       screen.classList.remove('is-switching');
       void screen.offsetWidth;
@@ -74,7 +82,7 @@ export function bindCameraControls(
   };
   const onLevelClick = (event: MouseEvent) => {
     const target = cameraOnLevel(Number((event.currentTarget as HTMLElement).dataset.monitorLevel));
-    if (target) navigate(target);
+    if (target) (hooks.changeLevel ?? navigate)(target);
   };
   for (const button of levelButtons) listeners.listen(button, 'click', onLevelClick);
 
@@ -98,5 +106,5 @@ export function bindCameraControls(
     }
   };
 
-  return { show, cameraOnLevel, updateCameraCounts, dispose: () => window.clearTimeout(staticTimer) };
+  return { show, cameraOnLevel, updateCameraCounts, refreshTitle: () => labelFeed(currentRoom()), dispose: () => window.clearTimeout(staticTimer) };
 }

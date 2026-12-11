@@ -205,6 +205,7 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
             ></div>
             <div class="monitor-tags" data-monitor-tags></div>
           </div>
+          <div class="monitor-overview" data-monitor-overview aria-label="Floor overview: every camera on this level, live" hidden></div>
           <div class="monitor-crt" aria-hidden="true"></div>
           <div class="monitor-vitals" data-monitor-vitals role="group" aria-label="Selected personnel or entity vitals"></div>
           <p class="monitor-status" data-monitor-status>Connecting to feed…</p>
@@ -223,7 +224,7 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
           <button type="button" class="btn secondary" data-monitor-toggle-pause aria-pressed="false">Pause feed</button>
           <button type="button" class="btn secondary" data-monitor-toggle-follow aria-pressed="false" disabled>Follow selected</button>
           <span class="monitor-follow-status" data-monitor-follow-status role="status"></span>
-          <span class="monitor-zoom-help">Zoom in for a closer view. Drag empty space or focus the feed and use arrow keys to pan.</span>
+          <span class="monitor-zoom-help">Zoom in for a closer view. Drag empty space or focus the feed and use arrow keys to pan. Zoom out past 100% to see the whole floor live.</span>
           <div class="monitor-debug" data-monitor-debug hidden>
             <span class="monitor-debug-label">Debug</span>
             <button type="button" class="btn" data-debug="impostor">Impostor</button>
@@ -1010,8 +1011,155 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
     :is(.monitor-file-jump, .monitor-incident-camera):hover{ background:color-mix(in srgb, var(--primary) 16%, transparent) }
   }
   @keyframes monitor-incident-blink{ to{ opacity:0.35 } }
+  /* Floor overview: every feed on the level at once, scaled on one plane; labels stay in screen space. */
+  .monitor-overview{
+    position:absolute; inset:0; overflow:hidden; cursor:grab; touch-action:none; user-select:none; outline:none;
+    background:
+      radial-gradient(ellipse at 50% 40%, color-mix(in srgb, var(--feed-tint) 7%, transparent), transparent 70%),
+      linear-gradient(color-mix(in srgb, var(--feed-tint) 6%, transparent) 1px, transparent 1px) 0 0 / 32px 32px,
+      linear-gradient(90deg, color-mix(in srgb, var(--feed-tint) 6%, transparent) 1px, transparent 1px) 0 0 / 32px 32px,
+      var(--feed-bg);
+    font-family:var(--font-label); color:var(--feed-text);
+  }
+  .monitor-overview[hidden]{ display:none }
+  .monitor-overview.is-panning{ cursor:grabbing }
+  .monitor-overview.is-over-actor{ cursor:pointer }
+  .monitor-overview:focus-visible{ box-shadow:inset 0 0 0 2px var(--feed-tint) }
+  .monitor-screen.is-overview .monitor-stage{ visibility:hidden }
+  .monitor-screen.is-overview .monitor-backdrop{ opacity:0 }
+  .monitor-backdrop{ transition:opacity 0.4s }
+  .monitor-overview-plane{ position:absolute; left:0; top:0; transform-origin:0 0; will-change:transform }
+  .monitor-overview-links{ position:absolute; inset:0; overflow:visible; pointer-events:none }
+  .monitor-overview-links *{ vector-effect:non-scaling-stroke; fill:none }
+  .monitor-overview-bank{ stroke:color-mix(in srgb, var(--feed-tint) 22%, transparent); stroke-width:1; stroke-dasharray:4 4 }
+  .monitor-overview-link, .monitor-overview-stub{
+    --link:var(--feed-tint); stroke:var(--link); stroke-width:2; stroke-linejoin:round; stroke-linecap:round;
+    transition:stroke 0.3s, opacity 0.3s;
+  }
+  .monitor-overview-stub{ stroke-width:2; opacity:0.55; stroke-dasharray:3 3 }
+  /* Door states, by LINK_STATES id in overviewView.ts. */
+  .monitor-overview-links .is-open{ --link:var(--feed-tint); filter:drop-shadow(0 0 3px color-mix(in srgb, var(--feed-tint) 60%, transparent)) }
+  .monitor-overview-links .is-closed{ --link:color-mix(in srgb, var(--feed-tint) 55%, var(--feed-bg)); stroke-dasharray:5 3 }
+  .monitor-overview-links .is-unpowered{ --link:var(--feed-accent); stroke-dasharray:2 4 }
+  .monitor-overview-links .is-broken{ --link:var(--feed-danger); stroke-dasharray:8 3 2 3 }
+  .monitor-overview-tiles{ position:absolute; inset:0 }
+  .monitor-overview-tile{
+    position:absolute; margin:0; padding:0; border:0; background:#000; cursor:inherit; display:block;
+    transition:opacity 0.45s cubic-bezier(.2,.7,.2,1), filter 0.3s;
+  }
+  .monitor-overview-tile:focus-visible{ outline:none }
+  .monitor-screen .monitor-overview-feed{ width:100%; height:100%; image-rendering:pixelated }
+  .monitor-overview-plane.is-smooth .monitor-overview-feed{ image-rendering:auto }
+  .monitor-overview-tile.is-empty{ filter:saturate(0.55) brightness(0.8) }
+  .monitor-overview-tile.is-hovered, .monitor-overview-tile.is-viewed{ filter:none }
+  .monitor-overview-tile.is-power-off{ filter:brightness(0.45) saturate(0.3) }
+  /* Zooming in and out of one feed: everything else fades so the chosen room carries the motion. */
+  .monitor-overview.is-focus .monitor-overview-tile:not(.is-focus),
+  .monitor-overview.is-focus .monitor-overview-room:not(.is-focus),
+  .monitor-overview.is-focus .monitor-overview-links,
+  .monitor-overview.is-focus .monitor-overview-bank-label,
+  .monitor-overview.is-focus .monitor-overview-hud,
+  .monitor-overview.is-focus .monitor-overview-hint{ opacity:0 }
+  .monitor-overview.is-focus .monitor-overview-room.is-focus .monitor-overview-bar{ opacity:0 }
+  .monitor-overview-links, .monitor-overview-room, .monitor-overview-bar, .monitor-overview-bank-label,
+  .monitor-overview-hud, .monitor-overview-hint{ transition:opacity 0.45s cubic-bezier(.2,.7,.2,1) }
+  .monitor-overview-labels, .monitor-overview-pins{ position:absolute; inset:0; pointer-events:none }
+  .monitor-overview-room{
+    position:absolute; left:0; top:0; box-sizing:border-box;
+    box-shadow:0 0 0 1px color-mix(in srgb, var(--feed-tint) 30%, transparent);
+  }
+  .monitor-overview-room.is-hovered{ box-shadow:0 0 0 2px var(--feed-text), 0 0 18px color-mix(in srgb, var(--feed-text) 25%, transparent) }
+  .monitor-overview-room.is-viewed{ box-shadow:0 0 0 2px var(--feed-tint), 0 0 22px color-mix(in srgb, var(--feed-tint) 35%, transparent) }
+  .monitor-overview-room.is-breach{ animation:monitor-overview-breach 1s steps(2) infinite }
+  @keyframes monitor-overview-breach{
+    0%{ box-shadow:0 0 0 2px var(--feed-danger), 0 0 24px color-mix(in srgb, var(--feed-danger) 55%, transparent) }
+    100%{ box-shadow:0 0 0 2px color-mix(in srgb, var(--feed-danger) 35%, transparent) }
+  }
+  .monitor-overview-bar{
+    position:absolute; left:0; right:0; top:0; display:flex; align-items:baseline; gap:6px; padding:2px 5px 6px;
+    font-size:clamp(0.55rem, 1.1cqi, 0.72rem); letter-spacing:0.12em; text-transform:uppercase; white-space:nowrap;
+    background:linear-gradient(color-mix(in srgb, var(--feed-bg) 82%, transparent), transparent);
+    text-shadow:0 1px 2px var(--feed-bg);
+  }
+  .monitor-overview-code{ color:var(--feed-tint); font-weight:700 }
+  .monitor-overview-room.is-viewed .monitor-overview-code::after{ content:' ● live'; color:var(--feed-danger) }
+  .monitor-overview-title{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; color:var(--feed-text) }
+  .monitor-overview-count{
+    padding:0 5px; border-radius:8px; background:color-mix(in srgb, var(--feed-tint) 22%, var(--feed-bg)); color:var(--feed-text);
+  }
+  .monitor-overview-room.is-empty .monitor-overview-count{ background:color-mix(in srgb, var(--feed-text) 10%, var(--feed-bg)); color:color-mix(in srgb, var(--feed-text) 55%, transparent) }
+  .monitor-overview-chips{
+    position:absolute; left:4px; bottom:4px; padding:1px 5px; border-radius:2px; font-size:clamp(0.5rem, 0.95cqi, 0.64rem);
+    letter-spacing:0.14em; text-transform:uppercase; background:color-mix(in srgb, var(--feed-bg) 80%, transparent); color:var(--feed-accent);
+  }
+  .monitor-overview-chips[hidden]{ display:none }
+  .monitor-overview-room.is-breach .monitor-overview-chips{ color:var(--feed-danger) }
+  .monitor-overview-room.is-compact .monitor-overview-title, .monitor-overview-room.is-compact .monitor-overview-chips{ display:none }
+  .monitor-overview-room.is-minimal .monitor-overview-bar, .monitor-overview-room.is-minimal .monitor-overview-chips{ display:none }
+  .monitor-overview-bank-label{
+    position:absolute; left:0; top:0; padding-bottom:3px; white-space:nowrap;
+    font-size:clamp(0.5rem, 0.95cqi, 0.64rem); letter-spacing:0.22em; text-transform:uppercase;
+    color:color-mix(in srgb, var(--feed-tint) 60%, transparent);
+  }
+  .monitor-overview-bank-label[hidden]{ display:none }
+  .monitor-overview-pulse{
+    position:absolute; left:-4px; top:-4px; width:8px; height:8px; border-radius:50%;
+    background:var(--pulse, var(--feed-tint)); box-shadow:0 0 0 2px var(--feed-bg), 0 0 10px var(--pulse, var(--feed-tint));
+  }
+  .monitor-overview-pin{
+    --pin:var(--feed-tint); position:absolute; left:0; top:0; width:0; height:0;
+  }
+  .monitor-overview-pin[hidden]{ display:none }
+  .monitor-overview-pin::before{
+    content:''; position:absolute; left:-6px; top:-16px; width:12px; height:12px; box-sizing:border-box;
+    border:2px solid var(--pin); border-radius:50% 50% 50% 0; transform:rotate(-45deg);
+    background:color-mix(in srgb, var(--pin) 40%, var(--feed-bg)); box-shadow:0 0 8px var(--pin);
+    animation:monitor-overview-pin 1.2s ease-in-out infinite alternate;
+  }
+  .monitor-overview-pin.is-followed::before{ background:var(--pin) }
+  @keyframes monitor-overview-pin{ to{ translate:0 -3px } }
+  .monitor-overview-pin-name{
+    position:absolute; left:50%; bottom:20px; transform:translateX(-50%); padding:1px 5px; border-radius:2px; white-space:nowrap;
+    font-size:clamp(0.5rem, 0.95cqi, 0.64rem); letter-spacing:0.1em; text-transform:uppercase;
+    background:color-mix(in srgb, var(--feed-bg) 82%, transparent); color:var(--pin); border:1px solid color-mix(in srgb, var(--pin) 55%, transparent);
+  }
+  .monitor-overview-hud{
+    position:absolute; left:10px; top:10px; display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; max-width:calc(100% - 20px);
+    padding:6px 10px; background:color-mix(in srgb, var(--feed-bg) 78%, transparent);
+    border:1px solid color-mix(in srgb, var(--feed-tint) 30%, transparent); border-radius:3px;
+    font-size:clamp(0.55rem, 1.05cqi, 0.72rem); letter-spacing:0.14em; text-transform:uppercase; pointer-events:none;
+  }
+  .monitor-overview-heading{ color:var(--feed-tint) }
+  .monitor-overview-stats{ color:color-mix(in srgb, var(--feed-text) 70%, transparent) }
+  .monitor-overview-legend{ display:flex; gap:10px; margin:0; padding:0; list-style:none; color:color-mix(in srgb, var(--feed-text) 70%, transparent) }
+  .monitor-overview-legend li::before{
+    content:''; display:inline-block; width:14px; height:0; margin-right:4px; vertical-align:middle; border-top:2px solid var(--link);
+  }
+  .monitor-overview-legend .is-open{ --link:var(--feed-tint) }
+  .monitor-overview-legend .is-closed{ --link:color-mix(in srgb, var(--feed-tint) 55%, var(--feed-bg)) }
+  .monitor-overview-legend .is-closed::before{ border-top-style:dashed }
+  .monitor-overview-legend .is-unpowered{ --link:var(--feed-accent) }
+  .monitor-overview-legend .is-unpowered::before{ border-top-style:dotted }
+  .monitor-overview-legend .is-broken{ --link:var(--feed-danger) }
+  .monitor-overview-hint{
+    position:absolute; left:50%; bottom:8px; transform:translateX(-50%); margin:0; padding:2px 8px; max-width:calc(100% - 20px);
+    background:color-mix(in srgb, var(--feed-bg) 70%, transparent); border-radius:2px; text-align:center;
+    font-size:clamp(0.5rem, 0.95cqi, 0.64rem); letter-spacing:0.12em; text-transform:uppercase;
+    color:color-mix(in srgb, var(--feed-text) 60%, transparent); pointer-events:none;
+    animation:monitor-overview-hint 0.6s 6s forwards;
+  }
+  /* The controls are worth reading once; after that the hint gets out of the way of the feeds. */
+  @keyframes monitor-overview-hint{ to{ opacity:0 } }
+  .monitor-overview-tip{
+    position:absolute; left:0; top:0; z-index:1; max-width:260px; padding:5px 8px; white-space:pre-line; pointer-events:none;
+    background:color-mix(in srgb, var(--feed-bg) 90%, transparent); border:1px solid color-mix(in srgb, var(--feed-tint) 45%, transparent);
+    border-radius:3px; font-size:clamp(0.55rem, 1cqi, 0.7rem); letter-spacing:0.06em; color:var(--feed-text);
+  }
+  .monitor-overview-tip[hidden]{ display:none }
+
   @media (prefers-reduced-motion: reduce){
     .monitor-stage{ translate:none }
+    .monitor-overview *, .monitor-overview *::before{ transition:none !important; animation:none !important }
   }
 
   .monitor-roster{ margin:var(--space-2) 0; font-size:var(--fs-sm); color:var(--muted) }

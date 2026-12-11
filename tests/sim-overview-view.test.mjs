@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  DrawBudget, clampView, fitView, frameView, interpolateView, linkState, pointAlong, scheduleTiles, toPlan, toScreen, zoomAbout,
+} from '../src/lib/sim/overviewView.ts';
+
+const close = (a, b, message) => assert.ok(Math.abs(a - b) < 1e-6, `${message}: ${a} vs ${b}`);
+
+test('fitting centres the whole plan inside the margin', () => {
+  const view = fitView({ width: 1000, height: 200 }, { width: 520, height: 300 }, 10);
+  close(view.scale, 0.5, 'width limits');
+  close(view.x, 10, 'left margin');
+  close(view.y, 100, 'centred vertically');
+});
+
+test('framing maps a plan rect exactly onto a screen rect', () => {
+  const view = frameView({ x: 200, y: 100, w: 400, h: 200 }, { x: 10, y: 20, w: 800, h: 400 });
+  assert.deepEqual(toScreen(view, { x: 200, y: 100 }), { x: 10, y: 20 });
+  assert.deepEqual(toScreen(view, { x: 600, y: 300 }), { x: 810, y: 420 });
+});
+
+test('zooming keeps the point under the cursor still and respects the limits', () => {
+  const view = { scale: 0.5, x: 30, y: -20 };
+  const anchor = { x: 140, y: 90 };
+  const under = toPlan(view, anchor);
+  const zoomed = zoomAbout(view, 1.7, anchor, { min: 0.1, max: 3 });
+  close(zoomed.scale, 0.85, 'scale');
+  const after = toScreen(zoomed, under);
+  close(after.x, anchor.x, 'x');
+  close(after.y, anchor.y, 'y');
+  assert.equal(zoomAbout(view, 100, anchor, { min: 0.1, max: 3 }).scale, 3);
+  assert.equal(zoomAbout(view, 0.001, anchor, { min: 0.1, max: 3 }).scale, 0.1);
+});
+
+test('panning cannot lose the plan off screen', () => {
+  const plan = { width: 1000, height: 500 };
+  const screen = { width: 400, height: 200 };
+  const far = clampView({ scale: 1, x: 5000, y: -5000 }, plan, screen, 0.25);
+  assert.equal(far.x, 300, 'a quarter of the screen still shows plan on the right');
+  assert.equal(far.y, -450, 'and at the bottom');
+  const inside = { scale: 1, x: -100, y: -50 };
+  assert.deepEqual(clampView(inside, plan, screen), inside);
+});
+
+test('transitions zoom geometrically while the focus point glides in a straight line', () => {
+  const from = { scale: 4, x: -1000, y: -500 };
+  const to = { scale: 0.25, x: 20, y: 10 };
+  const focus = { x: 300, y: 150 };
+  assert.equal(interpolateView(from, to, 0, focus), from);
+  assert.equal(interpolateView(from, to, 1, focus), to);
+  const mid = interpolateView(from, to, 0.5, focus);
+  close(mid.scale, 1, 'halfway in log scale');
+  const start = toScreen(from, focus), end = toScreen(to, focus), now = toScreen(mid, focus);
+  close(now.x, (start.x + end.x) / 2, 'focus x');
+  close(now.y, (start.y + end.y) / 2, 'focus y');
+});
+
+test('the tile scheduler skips off-screen feeds and draws never-drawn, then most overdue, first', () => {
+  const order = scheduleTiles([
+    { id: 'a', age: 100, visible: true, weight: 1 },
+    { id: 'b', age: 40, visible: true, weight: 4 },
+    { id: 'c', age: Infinity, visible: true, weight: 0.1 },
+    { id: 'd', age: Infinity, visible: false, weight: 9 },
+    { id: 'e', age: 100, visible: true, weight: 1 },
+  ]);
+  assert.deepEqual(order, ['c', 'b', 'a', 'e']);
+});
+
+test('the draw budget backs off on slow frames and recovers on fast ones', () => {
+  const budget = new DrawBudget(6, 2, 10);
+  for (let i = 0; i < 20; i++) budget.frame(40);
+  assert.equal(budget.ms, 2);
+  for (let i = 0; i < 100; i++) budget.frame(12);
+  assert.equal(budget.ms, 10);
+  budget.frame(20);
+  assert.equal(budget.ms, 10, 'frames in between leave it alone');
+});
+
+test('connectors show the most urgent door state, and doorways read as open', () => {
+  const door = (state) => ({ broken: false, powered: true, passable: false, ...state });
+  assert.equal(linkState(undefined), 'open');
+  assert.equal(linkState(door({})), 'closed');
+  assert.equal(linkState(door({ passable: true })), 'open');
+  assert.equal(linkState(door({ passable: true, powered: false })), 'unpowered');
+  assert.equal(linkState(door({ broken: true, powered: false })), 'broken');
+});
+
+test('points along a polyline are measured by distance', () => {
+  const points = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 300 }];
+  assert.deepEqual(pointAlong(points, 0), { x: 0, y: 0 });
+  assert.deepEqual(pointAlong(points, 0.25), { x: 100, y: 0 });
+  assert.deepEqual(pointAlong(points, 0.5), { x: 100, y: 100 });
+  assert.deepEqual(pointAlong(points, 1), { x: 100, y: 300 });
+});

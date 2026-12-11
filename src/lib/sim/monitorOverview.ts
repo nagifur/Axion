@@ -1,0 +1,907 @@
+// The floor overview: every camera on a level at once, live, laid out by floorPlan.ts.
+// It sits below 100% on the zoom ladder (see FloorZoom in monitorViewport.ts). Opening it zooms out
+// of the watched feed, and choosing a room zooms back into it, so the two views read as one space.
+
+import { Creature } from './creature.ts';
+import type { FloorPlan, PlanDoor, PlanRoom } from './floorPlan.ts';
+import type { EventListeners } from './monitorDom.ts';
+import { followCameraTarget } from './monitorFollow.ts';
+import type { MonitorSelection } from './monitorSelection.ts';
+import { viewportFrame, type FloorZoom } from './monitorViewport.ts';
+import type { Point, Rect } from './navMap.ts';
+import {
+  DrawBudget, LINK_STATES, OVERVIEW_ZOOM, clampView, easeInOutCubic, fitView, frameView, interpolateView, linkState,
+  pointAlong, polylineLength, sameView, scheduleTiles, screenRect, toPlan, toScreen, zoomAbout, zoomLimits,
+  type DoorLike, type LinkState, type Size, type View,
+} from './overviewView.ts';
+import { Remains } from './remains.ts';
+import type { Renderer } from './render.ts';
+import type { Room } from './room.ts';
+import { roomTitle } from './roomTitles.ts';
+import type { CameraActor, World } from './world.ts';
+
+/** Feel of the overview. Durations are in milliseconds. */
+export const OVERVIEW_MOTION = {
+  enter: 620,
+  /** How long the watched feed zooms out alone before the rest of the floor fades in around it. */
+  reveal: 140,
+  dive: 560,
+  level: 420,
+  button: 240,
+  /** Pointer travel before a press becomes a pan rather than a click. */
+  dragThreshold: 4,
+  /** Wheel delta (pixels) to zoom factor exponent. */
+  wheel: 0.0016,
+  /** Arrow-key pan, in screen pixels. */
+  keyPan: 80,
+  /** How long someone takes to cross a connector. */
+  transit: 900,
+  maxPulses: 48,
+  /** How often room labels re-read titles and head counts. */
+  labelRefresh: 250,
+};
+
+/** Room label detail by on-screen tile width. The first entry the tile is wide enough for wins. */
+export const OVERVIEW_LABELS = [
+  { minWidth: 190, detail: 'full' },
+  { minWidth: 84, detail: 'compact' },
+  { minWidth: 0, detail: 'minimal' },
+] as const;
+
+/** Feed refresh priority. Higher weights are redrawn more often when the frame budget is tight. */
+const TILE_WEIGHT = { base: 0.35, occupied: 1, perOccupant: 0.15, viewed: 3, hovered: 4, tracked: 3 };
+
+const SVG = 'http://www.w3.org/2000/svg';
+
+export interface OverviewOptions {
+  container: HTMLElement;
+  screen: HTMLElement;
+  world: World;
+  plans: ReadonlyMap<number, FloorPlan>;
+  listeners: EventListeners;
+  selection: MonitorSelection;
+  /** A renderer of its own; it is pointed at each tile's canvas in turn. */
+  renderer: Renderer;
+  currentRoom(): Room;
+  /** Where the live feed is on the screen right now (screen-local pixels). */
+  feedFrame(): Rect | null;
+  /** The overview can't open while something else owns the feed (carrying someone, editing). */
+  allowed(): boolean;
+  /** About to open: drop drags, pans and hovers on the feed. */
+  opening(): void;
+  /** Shows `room` on the main feed, quietly (the dive was the transition). */
+  show(room: Room): void;
+  /** Moves to the next floor up (+1) or down (-1). */
+  changeLevel(step: number): void;
+  /** Selection, follow and pickup highlight colours from the feed. */
+  highlights(): Map<CameraActor | Remains, string>;
+  /** Opened, closed, zoomed or changed floor. */
+  changed(): void;
+}
+
+interface Tile {
+  room: Room;
+  rect: PlanRoom;
+  button: HTMLButtonElement;
+  canvas: HTMLCanvasElement;
+  frame: HTMLElement;
+  code: HTMLElement;
+  title: HTMLElement;
+  count: HTMLElement;
+  chips: HTMLElement;
+  drawnAt: number;
+  occupants: number;
+  detail: string;
+  state: string;
+}
+
+interface Connector {
+  element: SVGElement;
+  doors: (DoorLike | undefined)[];
+  state: LinkState | null;
+}
+
+interface Pulse {
+  points: Point[];
+  start: number;
+  duration: number;
+  element: HTMLElement;
+}
+
+interface Transition {
+  from: View;
+  to: View;
+  focus: Point;
+  start: number;
+  duration: number;
+  done?: () => void;
+}
+
+interface Press {
+  id: number;
+  start: Point;
+  view: View;
+  moved: boolean;
+}
+
+const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, parent?: Element) => {
+  const node = document.createElement(tag);
+  node.className = className;
+  parent?.append(node);
+  return node;
+};
+const setText = (node: HTMLElement, text: string) => {
+  if (node.textContent !== text) node.textContent = text;
+};
+
+export class FloorOverview implements FloorZoom {
+  active = false;
+  /** Floor on show, or null before the first opening. */
+  level: number | null = null;
+
+  private readonly options: OverviewOptions;
+  private readonly plane: HTMLElement;
+  private readonly links: SVGSVGElement;
+  private readonly tileLayer: HTMLElement;
+  private readonly labelLayer: HTMLElement;
+  private readonly pinLayer: HTMLElement;
+  private readonly heading: HTMLElement;
+  private readonly stats: HTMLElement;
+  private readonly tip: HTMLElement;
+  private readonly budget = new DrawBudget();
+  private plan: FloorPlan | null = null;
+  private tiles = new Map<string, Tile>();
+  private connectors: Connector[] = [];
+  private bankLabels: { rect: Rect; element: HTMLElement }[] = [];
+  private pulses: Pulse[] = [];
+  private pins = new Map<string, HTMLElement>();
+  private lastRooms = new Map<CameraActor, Room>();
+  private view: View = { scale: 1, x: 0, y: 0 };
+  private applied: View | null = null;
+  private size: Size = { width: 0, height: 0 };
+  private fitted = true;
+  private transition: Transition | null = null;
+  private diving: Room | null = null;
+  private press: Press | null = null;
+  private suppressClick = false;
+  private hovered: { tile: Tile; actor: CameraActor | null; client: Point } | null = null;
+  private lastFrame = 0;
+  private labelsAt = -Infinity;
+  private revealAt = 0;
+
+  constructor(options: OverviewOptions) {
+    this.options = options;
+    const { container, listeners } = options;
+    container.hidden = true;
+    container.tabIndex = -1;
+    container.setAttribute('role', 'application');
+    container.setAttribute('aria-roledescription', 'floor overview');
+    this.plane = el('div', 'monitor-overview-plane', container);
+    this.links = document.createElementNS(SVG, 'svg');
+    this.links.setAttribute('class', 'monitor-overview-links');
+    this.links.setAttribute('aria-hidden', 'true');
+    this.plane.append(this.links);
+    this.tileLayer = el('div', 'monitor-overview-tiles', this.plane);
+    this.labelLayer = el('div', 'monitor-overview-labels', container);
+    this.labelLayer.setAttribute('aria-hidden', 'true');
+    this.pinLayer = el('div', 'monitor-overview-pins', container);
+    this.pinLayer.setAttribute('aria-hidden', 'true');
+
+    const hud = el('div', 'monitor-overview-hud', container);
+    this.heading = el('strong', 'monitor-overview-heading', hud);
+    this.stats = el('span', 'monitor-overview-stats', hud);
+    const legend = el('ul', 'monitor-overview-legend', hud);
+    legend.setAttribute('aria-label', 'Door states');
+    for (const state of LINK_STATES) {
+      const item = el('li', `is-${state.id}`, legend);
+      item.textContent = state.label;
+    }
+    const hint = el('p', 'monitor-overview-hint', container);
+    hint.textContent = 'Scroll to zoom · drag to pan · click a feed to open it · double-click someone to follow · Esc to return';
+    this.tip = el('div', 'monitor-overview-tip', container);
+    this.tip.hidden = true;
+    this.tip.setAttribute('aria-hidden', 'true');
+
+    listeners.listen(container, 'pointerdown', (event) => this.onPointerDown(event as PointerEvent));
+    listeners.listen(container, 'pointermove', (event) => this.onPointerMove(event as PointerEvent));
+    listeners.listen(container, 'pointerup', (event) => this.onPointerUp(event as PointerEvent));
+    listeners.listen(container, 'pointercancel', (event) => this.onPointerUp(event as PointerEvent));
+    listeners.listen(container, 'pointerleave', () => this.setHover(null));
+    listeners.listen(container, 'click', (event) => this.onClick(event as MouseEvent));
+    listeners.listen(container, 'dblclick', (event) => this.onDoubleClick(event as MouseEvent));
+    listeners.listen(container, 'wheel', (event) => this.onWheel(event as WheelEvent), { passive: false });
+    listeners.listen(container, 'keydown', (event) => this.onKeyDown(event as KeyboardEvent));
+  }
+
+  // --- FloorZoom ------------------------------------------------------------
+
+  get available() {
+    return this.options.plans.has(this.options.currentRoom().level) && this.options.allowed();
+  }
+
+  get canZoomOut() {
+    return this.active && this.view.scale > this.limits().min * 1.001;
+  }
+
+  get canReset() {
+    return this.active && !this.fitted;
+  }
+
+  /** Zooms out of the watched feed until the whole floor is in view. */
+  enter() {
+    if (this.active || !this.available) return;
+    const room = this.options.currentRoom();
+    this.options.opening();
+    this.measure();
+    this.build(room.level);
+    const tile = this.tiles.get(room.id);
+    const feed = this.options.feedFrame();
+    const zooming = Boolean(tile && feed) && !reducedMotion();
+    // Focus before the container is shown, so the first style the other feeds ever get is hidden and they fade in.
+    if (zooming) this.focusOn(tile!);
+    this.active = true;
+    this.options.container.hidden = false;
+    this.options.screen.classList.add('is-overview');
+    const fit = this.fit();
+    this.drawAll(performance.now());
+    if (zooming) {
+      this.revealAt = performance.now() + OVERVIEW_MOTION.reveal;
+      this.setView(frameView(tile!.rect, feed!));
+      this.animate(fit, OVERVIEW_MOTION.enter, centre(tile!.rect));
+    } else {
+      this.setView(fit);
+    }
+    this.fitted = true;
+    this.options.container.focus({ preventScroll: true });
+    this.options.changed();
+  }
+
+  zoomIn() {
+    this.zoomBy(OVERVIEW_ZOOM.step, this.screenCentre(), true);
+  }
+
+  zoomOut() {
+    this.zoomBy(1 / OVERVIEW_ZOOM.step, this.screenCentre(), true);
+  }
+
+  /** Back to the whole floor. */
+  reset() {
+    if (!this.active) return;
+    this.fitted = true;
+    this.animate(this.fit(), OVERVIEW_MOTION.button, this.planCentre());
+    this.options.changed();
+  }
+
+  // --- Leaving ---------------------------------------------------------------
+
+  /** Zooms into `room` until it fills the feed, then hands the screen back to the live camera. */
+  dive(room: Room) {
+    if (!this.active) return;
+    if (room.level !== this.level) this.showLevel(room.level, false);
+    const tile = this.tiles.get(room.id);
+    if (!tile || reducedMotion()) {
+      this.finish(room);
+      return;
+    }
+    this.diving = room;
+    this.setHover(null);
+    this.focusOn(tile);
+    const frame = viewportFrame(room, this.size, 1, { x: 0.5, y: 0.5 });
+    const target = frameView(tile.rect, { x: frame.left, y: frame.top, w: frame.width, h: frame.height });
+    this.animate(target, OVERVIEW_MOTION.dive, centre(tile.rect), () => this.finish(room));
+  }
+
+  /** Closes at once, without the zoom (e.g. jumping to a camera from an incident). */
+  close() {
+    if (!this.active) return;
+    this.active = false;
+    this.diving = null;
+    this.transition = null;
+    this.press = null;
+    this.setHover(null);
+    for (const pulse of this.pulses) pulse.element.remove();
+    this.pulses = [];
+    this.lastRooms.clear();
+    this.options.container.hidden = true;
+    this.revealAt = 0;
+    this.options.container.classList.remove('is-focus');
+    this.options.screen.classList.remove('is-overview');
+    this.options.changed();
+  }
+
+  private finish(room: Room) {
+    this.options.show(room);
+    const focused = this.options.container.contains(document.activeElement);
+    this.close();
+    if (focused) this.options.screen.querySelector<HTMLElement>('[data-monitor-stage]')?.focus({ preventScroll: true });
+  }
+
+  /** The feed heading while the overview is open. */
+  get title() {
+    const tiles = this.tiles.size;
+    return `Level ${this.level} · Floor overview · ${tiles} camera${tiles === 1 ? '' : 's'}`;
+  }
+
+  // --- Frame -----------------------------------------------------------------
+
+  /** Advances animations and redraws as many feeds as the frame budget allows. */
+  frame(now = performance.now()) {
+    if (!this.active) return;
+    if (this.lastFrame) this.budget.frame(now - this.lastFrame);
+    this.lastFrame = now;
+    const viewed = this.options.currentRoom();
+    if (!this.diving && viewed.level !== this.level) this.showLevel(viewed.level, true);
+    if (this.measure()) this.setView(this.fitted ? this.fit() : this.clamp(this.view));
+    if (this.revealAt && now >= this.revealAt) {
+      this.revealAt = 0;
+      this.options.container.classList.remove('is-focus');
+    }
+    if (this.transition) {
+      const transition = this.transition;
+      const t = transition.duration > 0 ? Math.min(1, (now - transition.start) / transition.duration) : 1;
+      this.setView(interpolateView(transition.from, transition.to, easeInOutCubic(t), transition.focus));
+      if (t >= 1) {
+        this.transition = null;
+        transition.done?.();
+        if (!this.active) return;
+      }
+    }
+    this.applyView();
+    this.trackTransits(now);
+    this.updateConnectors();
+    if (now - this.labelsAt >= OVERVIEW_MOTION.labelRefresh) {
+      this.labelsAt = now;
+      this.refreshLabels(viewed);
+    }
+    this.placeLabels();
+    this.placePulses(now);
+    this.placePins();
+    this.drawTiles(now, viewed);
+  }
+
+  // --- Building a floor ------------------------------------------------------
+
+  private showLevel(level: number, animate: boolean) {
+    if (!this.options.plans.has(level)) return;
+    this.build(level);
+    this.fitted = true;
+    this.transition = null;
+    this.setView(this.fit());
+    this.drawAll(performance.now());
+    if (animate && !reducedMotion()) {
+      this.plane.animate?.([{ opacity: 0, transform: `${transformOf(this.view)} scale(0.96)` }, { opacity: 1, transform: transformOf(this.view) }],
+        { duration: OVERVIEW_MOTION.level, easing: 'cubic-bezier(.2,.7,.2,1)' });
+    }
+    this.options.changed();
+  }
+
+  private build(level: number) {
+    if (this.level === level && this.plan) return;
+    const plan = this.options.plans.get(level)!;
+    const { world } = this.options;
+    this.level = level;
+    this.plan = plan;
+    this.tileLayer.replaceChildren();
+    this.labelLayer.replaceChildren();
+    this.pinLayer.replaceChildren();
+    this.links.replaceChildren();
+    for (const pulse of this.pulses) pulse.element.remove();
+    this.pulses = [];
+    this.pins.clear();
+    this.lastRooms.clear();
+    this.tiles.clear();
+    this.connectors = [];
+    this.bankLabels = [];
+    this.applied = null;
+    this.plane.style.width = `${plan.width}px`;
+    this.plane.style.height = `${plan.height}px`;
+    this.links.setAttribute('viewBox', `0 0 ${plan.width} ${plan.height}`);
+    this.links.setAttribute('width', String(plan.width));
+    this.links.setAttribute('height', String(plan.height));
+
+    for (const bank of plan.banks) {
+      const outline = svg('rect', 'monitor-overview-bank', this.links);
+      const pad = 14;
+      outline.setAttribute('x', String(bank.x - pad));
+      outline.setAttribute('y', String(bank.y - pad));
+      outline.setAttribute('width', String(bank.w + pad * 2));
+      outline.setAttribute('height', String(bank.h + pad * 2));
+      outline.setAttribute('rx', '10');
+      if (bank.label) {
+        const label = el('span', 'monitor-overview-bank-label', this.labelLayer);
+        label.textContent = bank.label;
+        this.bankLabels.push({ rect: { x: bank.x - pad, y: bank.y - pad, w: bank.w + pad * 2, h: bank.h + pad * 2 }, element: label });
+      }
+    }
+
+    const doorOf = (end: PlanDoor): DoorLike | undefined => {
+      const door = world.room(end.room)?.doors.find((candidate) => candidate.id === end.door);
+      return door && world.passageDoorFor(door);
+    };
+    for (const link of plan.links) {
+      const line = svg('polyline', 'monitor-overview-link', this.links);
+      line.setAttribute('points', link.points.map((point) => `${point.x},${point.y}`).join(' '));
+      this.connectors.push({ element: line, doors: [doorOf(link.from), doorOf(link.to)], state: null });
+    }
+    for (const stub of plan.stubs) {
+      const [a, b] = stub.points;
+      const line = svg('line', 'monitor-overview-stub', this.links);
+      line.setAttribute('x1', String(a.x));
+      line.setAttribute('y1', String(a.y));
+      line.setAttribute('x2', String(b.x));
+      line.setAttribute('y2', String(b.y));
+      this.connectors.push({ element: line, doors: [doorOf(stub)], state: null });
+    }
+
+    for (const rect of plan.rooms) {
+      const room = world.room(rect.id);
+      if (!room) continue;
+      const button = el('button', 'monitor-overview-tile', this.tileLayer);
+      button.type = 'button';
+      button.dataset.overviewTile = room.id;
+      Object.assign(button.style, { left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` });
+      const canvas = el('canvas', 'monitor-overview-feed', button);
+      canvas.width = room.width;
+      canvas.height = room.height;
+      const frame = el('div', 'monitor-overview-room', this.labelLayer);
+      const bar = el('div', 'monitor-overview-bar', frame);
+      const code = el('span', 'monitor-overview-code', bar);
+      const title = el('span', 'monitor-overview-title', bar);
+      const count = el('span', 'monitor-overview-count', bar);
+      const chips = el('span', 'monitor-overview-chips', frame);
+      code.textContent = room.camera;
+      this.tiles.set(room.id, {
+        room, rect, button, canvas, frame, code, title, count, chips, drawnAt: -1, occupants: 0, detail: '', state: '',
+      });
+    }
+    this.labelsAt = -Infinity;
+  }
+
+  // --- View --------------------------------------------------------------------
+
+  private measure(): boolean {
+    const { clientWidth: width, clientHeight: height } = this.options.container.clientWidth
+      ? this.options.container : this.options.screen;
+    if (width === this.size.width && height === this.size.height) return false;
+    this.size = { width, height };
+    return true;
+  }
+
+  private limits() {
+    return this.plan ? zoomLimits(this.plan, this.size) : { min: 1, max: 1, fit: 1 };
+  }
+
+  private fit(): View {
+    return this.plan ? fitView(this.plan, this.size) : this.view;
+  }
+
+  private clamp(view: View): View {
+    return this.plan ? clampView(view, this.plan, this.size) : view;
+  }
+
+  private setView(view: View) {
+    this.view = view;
+  }
+
+  private applyView() {
+    if (this.applied && sameView(this.applied, this.view)) return;
+    this.applied = this.view;
+    this.plane.style.transform = transformOf(this.view);
+    const smooth = this.view.scale * (window.devicePixelRatio || 1) < 1;
+    this.plane.classList.toggle('is-smooth', smooth);
+  }
+
+  private animate(to: View, duration: number, focus: Point, done?: () => void) {
+    this.transition = { from: this.view, to, focus, start: performance.now(), duration: reducedMotion() ? 0 : duration, done };
+  }
+
+  private zoomBy(factor: number, anchor: Point, animated: boolean) {
+    if (!this.active || this.diving) return;
+    const base = this.transition?.to ?? this.view;
+    const next = this.clamp(zoomAbout(base, factor, anchor, this.limits()));
+    this.fitted = false;
+    if (animated) this.animate(next, OVERVIEW_MOTION.button, toPlan(base, anchor));
+    else {
+      this.transition = null;
+      this.setView(next);
+    }
+    this.options.changed();
+  }
+
+  private screenCentre(): Point {
+    return { x: this.size.width / 2, y: this.size.height / 2 };
+  }
+
+  private planCentre(): Point {
+    return toPlan(this.view, this.screenCentre());
+  }
+
+  /** Fades everything but `tile`, used for the zoom in and out of a feed. */
+  private focusOn(tile: Tile) {
+    for (const other of this.tiles.values()) {
+      other.button.classList.toggle('is-focus', other === tile);
+      other.frame.classList.toggle('is-focus', other === tile);
+    }
+    this.options.container.classList.add('is-focus');
+  }
+
+  // --- Live state ----------------------------------------------------------------
+
+  private updateConnectors() {
+    for (const connector of this.connectors) {
+      const state = linkState(connector.doors.find(Boolean));
+      if (state === connector.state) continue;
+      if (connector.state) connector.element.classList.remove(`is-${connector.state}`);
+      connector.element.classList.add(`is-${state}`);
+      connector.state = state;
+    }
+  }
+
+  /** Re-reads titles, head counts, power and breaches. Cheap, but no need to do it every frame. */
+  private refreshLabels(viewed: Room) {
+    const { world } = this.options;
+    let total = 0;
+    for (const tile of this.tiles.values()) {
+      const { room } = tile;
+      const actors = world.actorsIn(room);
+      tile.occupants = actors.length;
+      total += actors.length;
+      const breach = world.creaturesIn(room).some((creature) => !creature.contained);
+      const title = roomTitle(world, room);
+      setText(tile.title, title);
+      setText(tile.count, String(actors.length));
+      const chips: string[] = [];
+      if (breach) chips.push('Breach');
+      if (room.power !== 'normal') chips.push(room.power === 'off' ? 'No power' : 'Backup power');
+      if (tile.rect.elevator) chips.push('Lift');
+      const state = [room === viewed && 'viewed', breach && 'breach', room.power !== 'normal' && `power-${room.power}`,
+        !actors.length && 'empty'].filter(Boolean).join(' ');
+      if (state !== tile.state) {
+        tile.state = state;
+        for (const name of ['viewed', 'breach', 'power-off', 'power-backup', 'empty']) {
+          const on = state.split(' ').includes(name);
+          tile.frame.classList.toggle(`is-${name}`, on);
+          tile.button.classList.toggle(`is-${name}`, on);
+        }
+      }
+      const chipText = chips.join(' · ');
+      setText(tile.chips, chipText);
+      tile.chips.hidden = !chipText;
+      const names = actors.slice(0, 3).map((actor) => actor.character.name);
+      const label = `${room.camera} · ${title}: ${actors.length ? `${actors.length} on camera` : 'empty'}${
+        names.length ? ` (${names.join(', ')}${actors.length > names.length ? ', …' : ''})` : ''}${breach ? '. Containment breach' : ''}. Open this camera.`;
+      if (tile.button.getAttribute('aria-label') !== label) tile.button.setAttribute('aria-label', label);
+    }
+    setText(this.heading, `Level ${this.level}`);
+    setText(this.stats, `${this.tiles.size} camera${this.tiles.size === 1 ? '' : 's'} · ${total} on camera`);
+    if (this.hovered) this.updateTip();
+  }
+
+  /** Room frames and title bars stay crisp in screen space while the plan scales under them. */
+  private placeLabels() {
+    for (const tile of this.tiles.values()) {
+      const rect = screenRect(this.view, tile.rect);
+      const style = tile.frame.style;
+      style.transform = `translate(${rect.x}px, ${rect.y}px)`;
+      style.width = `${rect.w}px`;
+      style.height = `${rect.h}px`;
+      const detail = OVERVIEW_LABELS.find((entry) => rect.w >= entry.minWidth)!.detail;
+      if (detail !== tile.detail) {
+        if (tile.detail) tile.frame.classList.remove(`is-${tile.detail}`);
+        tile.frame.classList.add(`is-${detail}`);
+        tile.detail = detail;
+      }
+    }
+    for (const bank of this.bankLabels) {
+      const rect = screenRect(this.view, bank.rect);
+      bank.element.style.transform = `translate(${rect.x}px, ${rect.y}px) translateY(-100%)`;
+      bank.element.hidden = rect.w < 120;
+    }
+  }
+
+  /** Spots people crossing between rooms and sends a blip along the connector they used. */
+  private trackTransits(now: number) {
+    if (!this.plan) return;
+    const { world } = this.options;
+    const seen = new Set<CameraActor>();
+    const actors: CameraActor[] = [...world.agents, ...world.creatures.filter((creature) => creature.onCamera)];
+    for (const actor of actors) {
+      seen.add(actor);
+      const room = actor.room;
+      const before = this.lastRooms.get(actor);
+      this.lastRooms.set(actor, room);
+      if (!before || before === room || room.level !== this.level || before.level !== this.level) continue;
+      const link = this.plan.links.find((candidate) =>
+        (candidate.from.room === before.id && candidate.to.room === room.id) ||
+        (candidate.from.room === room.id && candidate.to.room === before.id));
+      if (!link || this.pulses.length >= OVERVIEW_MOTION.maxPulses) continue;
+      const points = link.from.room === before.id ? link.points : [...link.points].reverse();
+      const element = el('span', 'monitor-overview-pulse', this.pinLayer);
+      element.style.setProperty('--pulse', actor.character.tint);
+      element.title = actor.character.name;
+      const duration = Math.min(1600, Math.max(500, polylineLength(points) * 2.2)) * (OVERVIEW_MOTION.transit / 900);
+      this.pulses.push({ points, start: now, duration, element });
+    }
+    for (const actor of this.lastRooms.keys()) if (!seen.has(actor)) this.lastRooms.delete(actor);
+  }
+
+  private placePulses(now: number) {
+    this.pulses = this.pulses.filter((pulse) => {
+      const t = (now - pulse.start) / pulse.duration;
+      if (t >= 1) {
+        pulse.element.remove();
+        return false;
+      }
+      const point = toScreen(this.view, pointAlong(pulse.points, easeInOutCubic(t)));
+      pulse.element.style.transform = `translate(${point.x}px, ${point.y}px)`;
+      pulse.element.style.opacity = String(Math.min(1, (1 - t) * 4, t * 8));
+      return true;
+    });
+  }
+
+  /** Markers over the selected and followed people, so they can be found at any zoom. */
+  private placePins() {
+    const { selection, world, renderer } = this.options;
+    const wanted = new Map<string, { actor: CameraActor; followed: boolean }>();
+    if (selection.selected) wanted.set('selected', { actor: selection.selected, followed: selection.followed === selection.selected });
+    if (selection.followed && selection.followed !== selection.selected) wanted.set('followed', { actor: selection.followed, followed: true });
+    for (const [key, pin] of this.pins) {
+      if (wanted.has(key)) continue;
+      pin.remove();
+      this.pins.delete(key);
+    }
+    for (const [key, { actor, followed }] of wanted) {
+      const target = followCameraTarget(world, actor);
+      const tile = target && this.tiles.get(target.room.id);
+      let pin = this.pins.get(key);
+      if (!tile || !target) {
+        if (pin) pin.hidden = true;
+        continue;
+      }
+      if (!pin) {
+        pin = el('span', 'monitor-overview-pin', this.pinLayer);
+        el('span', 'monitor-overview-pin-name', pin);
+        this.pins.set(key, pin);
+      }
+      let point: Point;
+      if (target.subject instanceof Remains) point = { x: target.subject.x, y: target.subject.y };
+      else {
+        renderer.attach(tile.canvas, tile.room, 1);
+        const head = renderer.headPosition(target.subject);
+        point = { x: head.x, y: head.y };
+      }
+      const screen = toScreen(this.view, { x: tile.rect.x + point.x, y: tile.rect.y + point.y });
+      pin.hidden = false;
+      pin.classList.toggle('is-followed', followed);
+      pin.style.setProperty('--pin', actor.character.tint);
+      pin.style.transform = `translate(${screen.x}px, ${screen.y}px)`;
+      setText(pin.firstElementChild as HTMLElement, `${followed ? 'Following ' : ''}${actor.character.name}`);
+    }
+  }
+
+  // --- Drawing ---------------------------------------------------------------------
+
+  private highlights() {
+    const highlights = this.options.highlights();
+    if (this.hovered?.actor) highlights.set(this.hovered.actor, '#ffffff');
+    return highlights;
+  }
+
+  private drawTile(tile: Tile, now: number, highlights: Map<CameraActor | Remains, string>) {
+    const { renderer, world, selection } = this.options;
+    renderer.attach(tile.canvas, tile.room, 1);
+    renderer.draw(world, highlights, { selected: selection.selected, followed: selection.followed });
+    tile.drawnAt = now;
+  }
+
+  private drawAll(now: number) {
+    const highlights = this.highlights();
+    for (const tile of this.tiles.values()) this.drawTile(tile, now, highlights);
+  }
+
+  private drawTiles(now: number, viewed: Room) {
+    const { selection } = this.options;
+    const tracked = new Set([selection.selected?.room, selection.followed?.room]);
+    const screen = { x: 0, y: 0, w: this.size.width, h: this.size.height };
+    const order = scheduleTiles([...this.tiles.values()].map((tile) => {
+      const rect = screenRect(this.view, tile.rect);
+      let weight = tile.occupants ? TILE_WEIGHT.occupied + tile.occupants * TILE_WEIGHT.perOccupant : TILE_WEIGHT.base;
+      if (tile.room === viewed) weight += TILE_WEIGHT.viewed;
+      if (this.hovered?.tile === tile) weight += TILE_WEIGHT.hovered;
+      if (tracked.has(tile.room)) weight += TILE_WEIGHT.tracked;
+      return {
+        id: tile.room.id,
+        age: tile.drawnAt < 0 ? Infinity : now - tile.drawnAt,
+        visible: rect.x < screen.w && rect.y < screen.h && rect.x + rect.w > 0 && rect.y + rect.h > 0,
+        weight,
+      };
+    }));
+    if (!order.length) return;
+    const highlights = this.highlights();
+    const start = performance.now();
+    for (const id of order) {
+      this.drawTile(this.tiles.get(id)!, now, highlights);
+      if (performance.now() - start >= this.budget.ms) break;
+    }
+  }
+
+  // --- Input ------------------------------------------------------------------------
+
+  private local(event: { clientX: number; clientY: number }): Point {
+    const rect = this.options.container.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  }
+
+  /** The feed and the person (if any) under a pointer. */
+  private pick(event: MouseEvent): { tile: Tile; actor: CameraActor | null } | null {
+    const id = (event.target as Element | null)?.closest?.<HTMLElement>('[data-overview-tile]')?.dataset.overviewTile;
+    const tile = id ? this.tiles.get(id) : undefined;
+    if (!tile) return null;
+    const point = toPlan(this.view, this.local(event));
+    const { renderer, world } = this.options;
+    renderer.attach(tile.canvas, tile.room, 1);
+    return { tile, actor: renderer.hitTest(world, point.x - tile.rect.x, point.y - tile.rect.y) };
+  }
+
+  private setHover(next: { tile: Tile; actor: CameraActor | null; client: Point } | null) {
+    const before = this.hovered;
+    if (before && before.tile !== next?.tile) {
+      before.tile.frame.classList.remove('is-hovered');
+      before.tile.button.classList.remove('is-hovered');
+    }
+    this.hovered = next;
+    if (next) {
+      next.tile.frame.classList.add('is-hovered');
+      next.tile.button.classList.add('is-hovered');
+      this.options.container.classList.toggle('is-over-actor', !!next.actor);
+      this.updateTip();
+    } else {
+      this.options.container.classList.remove('is-over-actor');
+      this.tip.hidden = true;
+    }
+  }
+
+  private updateTip() {
+    const hovered = this.hovered;
+    if (!hovered || this.press?.moved || this.transition) {
+      this.tip.hidden = true;
+      return;
+    }
+    const { world } = this.options;
+    let text: string;
+    if (hovered.actor) {
+      const actor = hovered.actor;
+      const kind = actor instanceof Creature ? actor.character.species : actor.character.position;
+      text = `${actor.character.name}${kind ? ` · ${kind}` : ''}\nClick to select · double-click to follow`;
+    } else {
+      const people = world.actorsIn(hovered.tile.room).map((actor) => actor.character.name);
+      const list = people.length ? `${people.slice(0, 5).join(', ')}${people.length > 5 ? ` +${people.length - 5}` : ''}` : 'Nobody on camera';
+      text = `${hovered.tile.room.camera} · ${roomTitle(world, hovered.tile.room)}\n${list}`;
+    }
+    setText(this.tip, text);
+    this.tip.hidden = false;
+    const local = this.local({ clientX: hovered.client.x, clientY: hovered.client.y });
+    const x = Math.min(local.x + 14, this.size.width - this.tip.offsetWidth - 6);
+    const y = local.y + 18 + this.tip.offsetHeight > this.size.height ? local.y - this.tip.offsetHeight - 10 : local.y + 18;
+    this.tip.style.transform = `translate(${Math.max(6, x)}px, ${Math.max(6, y)}px)`;
+  }
+
+  private onPointerDown(event: PointerEvent) {
+    if (!this.active || this.diving || event.button !== 0) return;
+    this.press = { id: event.pointerId, start: { x: event.clientX, y: event.clientY }, view: this.view, moved: false };
+  }
+
+  private onPointerMove(event: PointerEvent) {
+    if (!this.active || this.diving) return;
+    const press = this.press;
+    if (press && press.id === event.pointerId) {
+      const dx = event.clientX - press.start.x, dy = event.clientY - press.start.y;
+      if (!press.moved && Math.hypot(dx, dy) >= OVERVIEW_MOTION.dragThreshold) {
+        press.moved = true;
+        this.transition = null;
+        this.fitted = false;
+        this.options.container.setPointerCapture?.(event.pointerId);
+        this.options.container.classList.add('is-panning');
+        this.setHover(null);
+        this.options.changed();
+      }
+      if (press.moved) {
+        this.setView(this.clamp({ scale: press.view.scale, x: press.view.x + dx, y: press.view.y + dy }));
+        return;
+      }
+    }
+    const picked = this.pick(event);
+    this.setHover(picked && { ...picked, client: { x: event.clientX, y: event.clientY } });
+  }
+
+  private onPointerUp(event: PointerEvent) {
+    const press = this.press;
+    if (!press || press.id !== event.pointerId) return;
+    this.press = null;
+    this.options.container.classList.remove('is-panning');
+    if (this.options.container.hasPointerCapture?.(event.pointerId)) this.options.container.releasePointerCapture(event.pointerId);
+    if (press.moved) {
+      this.suppressClick = true;
+      setTimeout(() => { this.suppressClick = false; }, 0);
+    }
+  }
+
+  private onClick(event: MouseEvent) {
+    if (!this.active || this.diving || this.suppressClick) return;
+    const picked = this.pick(event);
+    if (!picked) return;
+    event.preventDefault();
+    // Keyboard activation (detail 0) always opens the camera; pointer clicks on someone select them.
+    if (event.detail !== 0 && picked.actor) {
+      this.options.selection.select(picked.actor);
+      this.updateTip();
+      return;
+    }
+    this.dive(picked.tile.room);
+  }
+
+  private onDoubleClick(event: MouseEvent) {
+    if (!this.active || this.diving) return;
+    const picked = this.pick(event);
+    if (!picked?.actor) return;
+    event.preventDefault();
+    const { selection } = this.options;
+    selection.select(picked.actor);
+    if (selection.followed !== picked.actor) selection.toggleFollowing(picked.actor);
+    this.dive(picked.tile.room);
+  }
+
+  private onWheel(event: WheelEvent) {
+    if (!this.active) return;
+    event.preventDefault();
+    if (this.diving) return;
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? this.size.height : 1;
+    const factor = Math.exp(-event.deltaY * unit * OVERVIEW_MOTION.wheel);
+    const anchor = this.local(event);
+    this.zoomBy(factor, anchor, false);
+    // Semantic zoom: pushing in past the point where a room would fill the feed opens that room.
+    const picked = factor > 1 ? this.pick(event) : null;
+    if (picked) {
+      const frame = viewportFrame(picked.tile.room, this.size, 1, { x: 0.5, y: 0.5 });
+      if (this.view.scale >= frame.width / picked.tile.room.width * 0.98) this.dive(picked.tile.room);
+    }
+  }
+
+  private onKeyDown(event: KeyboardEvent) {
+    if (!this.active) return;
+    const pan = OVERVIEW_MOTION.keyPan;
+    const moves: Record<string, Point> = {
+      ArrowLeft: { x: pan, y: 0 }, ArrowRight: { x: -pan, y: 0 }, ArrowUp: { x: 0, y: pan }, ArrowDown: { x: 0, y: -pan },
+    };
+    const onTile = (event.target as Element | null)?.closest?.('[data-overview-tile]');
+    let handled = true;
+    if (event.key === 'Escape') this.dive(this.options.currentRoom());
+    else if (moves[event.key] && !this.diving) {
+      const base = this.transition?.to ?? this.view;
+      this.fitted = false;
+      this.animate(this.clamp({ ...base, x: base.x + moves[event.key].x, y: base.y + moves[event.key].y }), OVERVIEW_MOTION.button, this.planCentre());
+      this.options.changed();
+    } else if (event.key === '+' || event.key === '=') this.zoomIn();
+    else if (event.key === '-' || event.key === '_') this.zoomOut();
+    else if (event.key === '0' || event.key === 'Home') this.reset();
+    else if (event.key === 'PageUp') this.options.changeLevel(1);
+    else if (event.key === 'PageDown') this.options.changeLevel(-1);
+    else if (event.key === 'Enter' && !onTile) this.dive(this.hovered?.tile.room ?? this.options.currentRoom());
+    else handled = false;
+    if (!handled) return;
+    event.preventDefault();
+    // The feed's own Escape handling (clear selection, stop following) must not also run.
+    event.stopPropagation();
+  }
+}
+
+const centre = (rect: Rect): Point => ({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 });
+const transformOf = (view: View) => `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
+
+function svg(tag: string, className: string, parent: Element) {
+  const node = document.createElementNS(SVG, tag);
+  node.setAttribute('class', className);
+  parent.append(node);
+  return node;
+}

@@ -9,10 +9,12 @@ import { clock, EventListeners } from './monitorDom.ts';
 import { DoorNavigation } from './monitorDoors.ts';
 import { EditorPanel } from './monitorEditor.ts';
 import { MonitorFile } from './monitorFile.ts';
+import { planFacility } from './floorPlan.ts';
 import { followCameraTarget } from './monitorFollow.ts';
 import { bindFrameLoop } from './monitorFrameLoop.ts';
 import { IncidentFeed } from './monitorIncidents.ts';
 import { bindFeedInput } from './monitorInput.ts';
+import { FloorOverview } from './monitorOverview.ts';
 import { loadProgress } from './monitorProgress.ts';
 import { bindSelection } from './monitorSelection.ts';
 import { VitalsHud } from './monitorVitals.ts';
@@ -101,6 +103,7 @@ function bootMonitor(
   let speed = 1;
   let renderer: Renderer | null = null;
   let propPicker: PropPicker | null = null;
+  let overview: FloorOverview | null = null;
 
   const currentRoom = () => viewed;
   const achievements = bindAchievements(root, world, config.roster, progress, currentRoom, diagnostics);
@@ -110,9 +113,19 @@ function bootMonitor(
   function navigate(room: Room) {
     input.cancelPan();
     selection.stopFollowing();
-    switchCamera(room);
+    // With the floor overview open, picking a camera zooms into it rather than cutting to it.
+    if (overview?.active) overview.dive(room);
+    else switchCamera(room);
   }
-  const cameras = bindCameraControls(root, canvas, stage, world, listeners, currentRoom, navigate);
+  const cameras = bindCameraControls(root, canvas, stage, world, listeners, currentRoom, navigate, {
+    heading: () => overview?.active ? overview.title : null,
+    // Floor buttons keep the overview open and show the other floor's plan.
+    changeLevel: (room) => {
+      if (!overview?.active) return navigate(room);
+      selection.stopFollowing();
+      switchCamera(room);
+    },
+  });
   const editorPanel = new EditorPanel(root.querySelector<HTMLElement>('[data-monitor-editor]'), root);
   const input = bindFeedInput({
     root, canvas, inputSurface, tagLayer, world, listeners, selection, editorPanel, viewport,
@@ -125,13 +138,13 @@ function bootMonitor(
     () => !!renderer && !editorPanel.active && !input.held,
   ) : null;
 
-  function switchCamera(room: Room): void {
+  function switchCamera(room: Room, quiet = false): void {
     const changed = room !== viewed;
     if (changed) diagnostics.record('camera', `${viewed.id} -> ${room.id}`);
     if (changed && !input.held) input.cancelDrag();
     viewed = room;
     refreshDebugEvents?.();
-    cameras.show(room, changed);
+    cameras.show(room, changed, quiet || !!overview?.active);
     doors?.show(room);
     if (changed) {
       viewport.cameraChanged();
@@ -189,6 +202,7 @@ function bootMonitor(
 
   const toggleEditor = () => {
     if (!editorPanel.editor) return;
+    overview?.close();
     input.cancelDrag();
     const active = editorPanel.toggle();
     if (active) selection.stopFollowing();
@@ -297,6 +311,19 @@ function bootMonitor(
       }
     }
     viewport.update(viewed, selection.followed && !target ? undefined : focus, !!input.held || editorPanel.active);
+    if (overview?.active) {
+      diagnostics.phase('overview.frame');
+      overview.frame();
+    }
+    // The overview can close mid-frame (a dive landing), so the feed draws in that same frame.
+    if (!overview?.active) drawFeed(renderer, elapsed);
+    diagnostics.phase('file.render');
+    file?.render(selection.selected, viewed);
+    vitals?.render(selection.selected, viewed);
+    incidents?.sync();
+  }
+
+  function drawFeed(renderer: Renderer, elapsed: number) {
     const navigationHint = input.updateDragCameraHover();
     const highlights = input.highlights();
     diagnostics.phase('renderer.draw');
@@ -307,10 +334,6 @@ function bootMonitor(
     if (editorPanel.editor?.active) editorPanel.editor.draw(renderer.context, renderer.scale, world.time);
     diagnostics.phase('tags.sync');
     input.syncTags(renderer);
-    diagnostics.phase('file.render');
-    file?.render(selection.selected, viewed);
-    vitals?.render(selection.selected, viewed);
-    incidents?.sync();
   }
 
   diagnostics.phase('load-assets');
@@ -323,6 +346,44 @@ function bootMonitor(
     world.particles.setEmissionSampler(new PropEmissionSampler(assets).sample);
     propPicker = new PropPicker(assets);
     renderer.resize();
+    const overviewNode = root.querySelector<HTMLElement>('[data-monitor-overview]');
+    const screenNode = root.querySelector<HTMLElement>('[data-monitor-screen]');
+    if (overviewNode && screenNode) {
+      overview = new FloorOverview({
+        container: overviewNode, screen: screenNode, world, listeners, selection,
+        plans: planFacility(config.rooms),
+        renderer: new Renderer(document.createElement('canvas'), assets, viewed),
+        currentRoom,
+        feedFrame: () => {
+          const frame = viewport.frame;
+          return frame && { x: frame.left, y: frame.top, w: frame.width, h: frame.height };
+        },
+        allowed: () => !input.held && !editorPanel.active,
+        opening: () => {
+          input.cancelPan();
+          input.cancelDrag();
+          input.clearHover();
+        },
+        show: (room) => {
+          viewport.fit();
+          switchCamera(room, true);
+        },
+        changeLevel: (step) => {
+          const levels = [...new Set(rooms.map((room) => room.level))].sort((a, b) => a - b);
+          const next = levels[levels.indexOf(viewed.level) + step];
+          const target = next === undefined ? undefined : cameras.cameraOnLevel(next);
+          if (!target) return;
+          selection.stopFollowing();
+          switchCamera(target);
+        },
+        highlights: () => input.highlights(),
+        changed: () => {
+          viewport.refreshControls();
+          cameras.refreshTitle();
+        },
+      });
+      viewport.setFloor(overview);
+    }
     if (debugPanel && debugMode) {
       editorPanel.editor = new PropEditor(assets, viewed, editorPanel.render, (door) => world.passageDoorFor(door), () => world.rooms);
     }
@@ -346,6 +407,7 @@ function bootMonitor(
     window.clearInterval(clockTimer);
     listeners.dispose();
     achievements.dispose();
+    overview?.close();
     cameras.dispose();
     viewport.dispose();
     doors?.dispose();

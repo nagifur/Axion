@@ -35,7 +35,7 @@ export function actorDepth(actor: CameraActor) {
 }
 
 export abstract class ActorRenderer {
-  protected readonly ctx: CanvasRenderingContext2D;
+  protected ctx: CanvasRenderingContext2D;
   protected readonly assets: Assets;
   protected room: Room;
   private readonly redEyeSheet: Canvas;

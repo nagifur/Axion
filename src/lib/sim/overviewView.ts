@@ -1,0 +1,177 @@
+// Camera math and draw scheduling for the floor overview, kept free of the DOM so it can be tested.
+// A view maps plan pixels to screen pixels: screen = plan * scale + (x, y).
+
+import type { Point, Rect } from './navMap.ts';
+
+export interface View {
+  scale: number;
+  x: number;
+  y: number;
+}
+
+export interface Size {
+  width: number;
+  height: number;
+}
+
+/** How far the overview may zoom, relative to the scale that fits the whole floor. */
+export const OVERVIEW_ZOOM = {
+  /** Never smaller than this fraction of the fit. */
+  minOfFit: 0.85,
+  /** Never larger than this many screen pixels per room pixel. */
+  max: 3,
+  /** One wheel notch or +/- press. */
+  step: 1.35,
+  /** Screen pixels kept around the floor when fitting it. */
+  margin: 18,
+  /** Part of the screen that must keep showing the plan while panning. */
+  keepVisible: 0.25,
+};
+
+export const toScreen = (view: View, point: Point): Point => ({ x: point.x * view.scale + view.x, y: point.y * view.scale + view.y });
+export const toPlan = (view: View, point: Point): Point => ({ x: (point.x - view.x) / view.scale, y: (point.y - view.y) / view.scale });
+export const screenRect = (view: View, rect: Rect): Rect => ({
+  x: rect.x * view.scale + view.x, y: rect.y * view.scale + view.y, w: rect.w * view.scale, h: rect.h * view.scale,
+});
+
+/** Shows the whole plan, centred, as large as fits. */
+export function fitView(plan: Size, screen: Size, margin = OVERVIEW_ZOOM.margin): View {
+  const scale = Math.min((screen.width - margin * 2) / plan.width, (screen.height - margin * 2) / plan.height);
+  return { scale, x: (screen.width - plan.width * scale) / 2, y: (screen.height - plan.height * scale) / 2 };
+}
+
+/** The view that puts plan rect `from` exactly on screen rect `to` (same aspect assumed; width wins). */
+export function frameView(from: Rect, to: Rect): View {
+  const scale = to.w / from.w;
+  return { scale, x: to.x - from.x * scale, y: to.y - from.y * scale };
+}
+
+/** Keeps enough of the plan on screen that it can't be lost by panning. */
+export function clampView(view: View, plan: Size, screen: Size, keep = OVERVIEW_ZOOM.keepVisible): View {
+  const axis = (offset: number, size: number, available: number) => {
+    const visible = Math.min(size, available) * keep;
+    return Math.min(available - visible, Math.max(visible - size, offset));
+  };
+  return { scale: view.scale, x: axis(view.x, plan.width * view.scale, screen.width), y: axis(view.y, plan.height * view.scale, screen.height) };
+}
+
+export function zoomLimits(plan: Size, screen: Size) {
+  const fit = fitView(plan, screen).scale;
+  return { min: fit * OVERVIEW_ZOOM.minOfFit, max: Math.max(fit, OVERVIEW_ZOOM.max), fit };
+}
+
+/** Zooms by `factor`, keeping the plan point under `anchor` (screen pixels) fixed. */
+export function zoomAbout(view: View, factor: number, anchor: Point, limits: { min: number; max: number }): View {
+  const scale = Math.min(limits.max, Math.max(limits.min, view.scale * factor));
+  const ratio = scale / view.scale;
+  return { scale, x: anchor.x - (anchor.x - view.x) * ratio, y: anchor.y - (anchor.y - view.y) * ratio };
+}
+
+export const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+
+/**
+ * Between two views: the scale changes geometrically (so zooming feels even) while `focus` (a plan
+ * point) glides in a straight line on screen, which keeps the room being zoomed to steady.
+ */
+export function interpolateView(from: View, to: View, t: number, focus: Point): View {
+  if (t <= 0) return from;
+  if (t >= 1) return to;
+  const scale = from.scale * (to.scale / from.scale) ** t;
+  const start = toScreen(from, focus);
+  const end = toScreen(to, focus);
+  const screen = { x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t };
+  return { scale, x: screen.x - focus.x * scale, y: screen.y - focus.y * scale };
+}
+
+export const sameView = (a: View, b: View) =>
+  Math.abs(a.scale - b.scale) < 1e-6 && Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01;
+
+export interface TileDemand {
+  id: string;
+  /** Milliseconds since the tile was last drawn (Infinity if never). */
+  age: number;
+  /** On screen at all; off-screen tiles are skipped. */
+  visible: boolean;
+  /** Relative importance: watched, hovered, busy rooms refresh more often. */
+  weight: number;
+}
+
+/**
+ * Orders feeds by how overdue they are, so a frame budget is spent where it shows. Never-drawn
+ * visible tiles come first, then the largest weighted age; ties go by id so the order is stable.
+ */
+export function scheduleTiles(tiles: readonly TileDemand[]): string[] {
+  return tiles.filter((tile) => tile.visible)
+    .map((tile) => ({ id: tile.id, score: tile.age === Infinity ? Infinity : tile.age * tile.weight }))
+    .sort((a, b) => (b.score === a.score ? a.id.localeCompare(b.id) : b.score - a.score))
+    .map((tile) => tile.id);
+}
+
+/**
+ * Adapts how many milliseconds of each frame go to drawing feeds: backs off when frames run long,
+ * creeps back up while they're comfortably fast.
+ */
+export class DrawBudget {
+  ms: number;
+  private readonly min: number;
+  private readonly max: number;
+
+  constructor(start = 6, min = 2, max = 10) {
+    this.ms = start;
+    this.min = min;
+    this.max = max;
+  }
+
+  /** Feeds the length of the last whole frame, in milliseconds. */
+  frame(elapsed: number) {
+    if (elapsed > 24) this.ms = Math.max(this.min, this.ms * 0.8);
+    else if (elapsed < 18) this.ms = Math.min(this.max, this.ms + 0.25);
+  }
+}
+
+/** What the overview needs to know about a passage door to colour the connector through it. */
+export interface DoorLike {
+  readonly broken: boolean;
+  readonly powered: boolean;
+  readonly passable: boolean;
+}
+
+/**
+ * How connectors show the door they pass through, most urgent first: the first state whose test
+ * matches wins. Doorways without a door are open. Colours live in the page CSS by id.
+ */
+export const LINK_STATES = [
+  { id: 'broken', label: 'Broken door', test: (door: DoorLike) => door.broken },
+  { id: 'unpowered', label: 'No power', test: (door: DoorLike) => !door.powered },
+  { id: 'open', label: 'Open', test: (door: DoorLike) => door.passable },
+  { id: 'closed', label: 'Closed', test: () => true },
+] as const;
+
+export type LinkState = (typeof LINK_STATES)[number]['id'];
+
+export function linkState(door: DoorLike | undefined): LinkState {
+  if (!door) return 'open';
+  return LINK_STATES.find((state) => state.test(door))!.id;
+}
+
+export function polylineLength(points: readonly Point[]): number {
+  let length = 0;
+  for (let i = 1; i < points.length; i++) length += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+  return length;
+}
+
+/** The point `t` (0..1) of the way along a polyline, by distance. */
+export function pointAlong(points: readonly Point[], t: number): Point {
+  if (points.length === 1 || t <= 0) return points[0];
+  let remaining = Math.min(1, t) * polylineLength(points);
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i];
+    const segment = Math.hypot(b.x - a.x, b.y - a.y);
+    if (remaining <= segment && segment > 0) {
+      const k = remaining / segment;
+      return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
+    }
+    remaining -= segment;
+  }
+  return points[points.length - 1];
+}
