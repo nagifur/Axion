@@ -151,13 +151,41 @@ sharing the loaded assets with the main feed. Tiles are redrawn by a budgeted sc
 hovered and occupied feeds. The per-frame budget backs off when frames run long. Camera
 math (`fitView`, `frameView`, `zoomAbout`, `interpolateView`) is pure and tested in
 `tests/sim-overview-view.test.mjs`. Motion timings are in `OVERVIEW_MOTION` and zoom limits in
-`OVERVIEW_ZOOM`. With `prefers-reduced-motion`, transitions jump straight to their end.
+`OVERVIEW_ZOOM`. With `prefers-reduced-motion` or the site's animation toggle off,
+transitions jump straight to their end.
 
 `monitorViewport.ts` exposes the overview as an optional `FloorZoom` delegate (`setFloor`):
 zooming out at 100% calls `enter()`, and while it is active the zoom buttons, label and reset
 button route to it. `monitor.ts` skips drawing the main feed while the overview is open.
 The selected file, vitals, incidents, achievements and simulation all keep running. The
 overview closes when prop editing starts and is unavailable while an actor is being dragged.
+
+### Camera glides
+
+Moving between cameras on the same floor flies the view across the floor plan instead of
+cutting with static. This applies to door arrows, camera buttons and follow mode.
+`monitor.ts` routes these moves through `moveCamera(room)`, which asks
+`FloorOverview.glideTo(room, commit)` first. The overview runs in a chrome-less `is-glide`
+mode (no labels, HUD or pointer events) and commits the switch immediately and quietly, so the
+heading, file, doors and achievements update at once while only the picture travels.
+Neighbouring rooms stay live during the flight.
+
+The path is a van Wijk–Nuij smooth zoom-and-pan (`glidePath` in `overviewView.ts`): short hops
+barely pull back, while distant rooms rise high enough to keep both ends in view. The duration
+scales with path length (`glideDuration`). Tuning is in `CAMERA_GLIDE`: `rho` sets how far it
+pulls back, `msPerUnit`, `min` and `max` set the timing, and `fade` sets the cross-fade back to
+the live feed. The landing target is re-read from `viewport.frame` every frame, so a glide
+lands exactly on the zoomed or follow-panned feed even while its subject moves. A new move
+mid-glide continues from the current view.
+
+`glideTo` returns `false`, and the old static cut is used, in these cases:
+
+- the move changes floors
+- the overview is open
+- motion is reduced
+- the overview is unavailable (prop editing, dragging)
+
+Hold-to-switch while dragging also always cuts.
 
 ## Selected-Actor Vitals HUD
 

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  DrawBudget, clampView, fitView, frameView, interpolateView, linkState, pointAlong, scheduleTiles, toPlan, toScreen, zoomAbout,
+  DrawBudget, clampView, fitView, frameView, glideDuration, glidePath, interpolateView, linkState, pointAlong, scheduleTiles,
+  toPlan, toScreen, zoomAbout, CAMERA_GLIDE,
 } from '../src/lib/sim/overviewView.ts';
 
 const close = (a, b, message) => assert.ok(Math.abs(a - b) < 1e-6, `${message}: ${a} vs ${b}`);
@@ -98,4 +99,40 @@ test('points along a polyline are measured by distance', () => {
   assert.deepEqual(pointAlong(points, 0.25), { x: 100, y: 0 });
   assert.deepEqual(pointAlong(points, 0.5), { x: 100, y: 100 });
   assert.deepEqual(pointAlong(points, 1), { x: 100, y: 300 });
+});
+
+test('a glide starts and lands exactly on its two views', () => {
+  const screen = { width: 800, height: 450 };
+  const from = frameView({ x: 0, y: 0, w: 400, h: 225 }, { x: 0, y: 0, w: 800, h: 450 });
+  const to = frameView({ x: 460, y: 0, w: 400, h: 225 }, { x: 0, y: 0, w: 800, h: 450 });
+  const path = glidePath(from, to, screen);
+  assert.deepEqual(path.at(0), from);
+  assert.deepEqual(path.at(1), to);
+  assert.ok(Math.abs(path.at(1 - 1e-9).x - to.x) < 0.01, 'continuous into the landing');
+});
+
+test('a glide pulls back to travel, further for a longer hop', () => {
+  const screen = { width: 800, height: 450 };
+  const room = (x) => frameView({ x, y: 0, w: 400, h: 225 }, { x: 0, y: 0, w: 800, h: 450 });
+  const widest = (path) => Math.min(...Array.from({ length: 41 }, (_, i) => path.at(i / 40).scale));
+  const near = glidePath(room(0), room(460), screen);
+  const far = glidePath(room(0), room(2400), screen);
+  assert.ok(widest(near) < room(0).scale, 'zooms out a little for a neighbour');
+  assert.ok(widest(far) < widest(near), 'and further for a room across the floor');
+  assert.ok(far.length > near.length);
+  assert.ok(glideDuration(far.length) > glideDuration(near.length));
+  assert.ok(glideDuration(1e6) <= CAMERA_GLIDE.max && glideDuration(0) >= CAMERA_GLIDE.min);
+  // Midway along a level hop, the camera is between the rooms and level with them.
+  const middle = toPlan(near.at(0.5), { x: 400, y: 225 });
+  close(middle.x, 430, 'halfway across');
+  close(middle.y, 112.5, 'no drift off the line');
+});
+
+test('a glide between views on the same centre is a pure zoom', () => {
+  const screen = { width: 800, height: 450 };
+  const from = { scale: 1, x: 0, y: 0 };
+  const to = zoomAbout(from, 4, { x: 400, y: 225 }, { min: 0.1, max: 10 });
+  const path = glidePath(from, to, screen);
+  close(path.at(0.5).scale, 2, 'geometric halfway');
+  assert.deepEqual(toPlan(path.at(0.5), { x: 400, y: 225 }), { x: 400, y: 225 });
 });

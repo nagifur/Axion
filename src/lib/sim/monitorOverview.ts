@@ -1,6 +1,8 @@
 // The floor overview: every camera on a level at once, live, laid out by floorPlan.ts.
 // It sits below 100% on the zoom ladder (see FloorZoom in monitorViewport.ts). Opening it zooms out
 // of the watched feed, and choosing a room zooms back into it, so the two views read as one space.
+// The same plane also carries camera glides: changing camera on a floor slides across the plan to the
+// next room instead of cutting, so following someone through a door reads as one continuous shot.
 
 import { Creature } from './creature.ts';
 import type { FloorPlan, PlanDoor, PlanRoom } from './floorPlan.ts';
@@ -10,8 +12,9 @@ import type { MonitorSelection } from './monitorSelection.ts';
 import { viewportFrame, type FloorZoom } from './monitorViewport.ts';
 import type { Point, Rect } from './navMap.ts';
 import {
-  DrawBudget, LINK_STATES, OVERVIEW_ZOOM, clampView, easeInOutCubic, fitView, frameView, interpolateView, linkState,
-  pointAlong, polylineLength, sameView, scheduleTiles, screenRect, toPlan, toScreen, zoomAbout, zoomLimits,
+  CAMERA_GLIDE, DrawBudget, LINK_STATES, OVERVIEW_ZOOM, clampView, easeInOutCubic, fitView, frameView, glideDuration,
+  glidePath, interpolateView, linkState, pointAlong, polylineLength, sameView, scheduleTiles, screenRect, toPlan, toScreen,
+  zoomAbout, zoomLimits,
   type DoorLike, type LinkState, type Size, type View,
 } from './overviewView.ts';
 import { Remains } from './remains.ts';
@@ -119,6 +122,16 @@ interface Transition {
   done?: () => void;
 }
 
+/** A camera glide in flight: from wherever the camera was to `room`'s live feed. */
+interface Glide {
+  room: Room;
+  from: View;
+  start: number;
+  duration: number;
+  /** The other rooms have started fading out for the hand-off. */
+  landing: boolean;
+}
+
 interface Press {
   id: number;
   start: Point;
@@ -126,7 +139,9 @@ interface Press {
   moved: boolean;
 }
 
-const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** The site's animation switch (which also follows the reduced-motion preference) or the OS setting. */
+const reducedMotion = () => document.documentElement.dataset.animations === 'off' ||
+  (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, parent?: Element) => {
   const node = document.createElement(tag);
   node.className = className;
@@ -166,6 +181,7 @@ export class FloorOverview implements FloorZoom {
   private fitted = true;
   private transition: Transition | null = null;
   private diving: Room | null = null;
+  private glide: Glide | null = null;
   private press: Press | null = null;
   private suppressClick = false;
   private hovered: { tile: Tile; actor: CameraActor | null; client: Point } | null = null;
@@ -234,6 +250,8 @@ export class FloorOverview implements FloorZoom {
   /** Zooms out of the watched feed until the whole floor is in view. */
   enter() {
     if (this.active || !this.available) return;
+    // Zooming out mid-glide starts from the camera being glided to.
+    if (this.glide) this.close();
     const room = this.options.currentRoom();
     this.options.opening();
     this.measure();
@@ -297,9 +315,10 @@ export class FloorOverview implements FloorZoom {
 
   /** Closes at once, without the zoom (e.g. jumping to a camera from an incident). */
   close() {
-    if (!this.active) return;
+    if (!this.showing) return;
     this.active = false;
     this.diving = null;
+    this.glide = null;
     this.transition = null;
     this.press = null;
     this.setHover(null);
@@ -308,8 +327,10 @@ export class FloorOverview implements FloorZoom {
     this.lastRooms.clear();
     this.options.container.hidden = true;
     this.revealAt = 0;
-    this.options.container.classList.remove('is-focus');
-    this.options.screen.classList.remove('is-overview');
+    this.lastFrame = 0;
+    this.options.container.classList.remove('is-focus', 'is-glide');
+    this.options.container.removeAttribute('aria-hidden');
+    this.options.screen.classList.remove('is-overview', 'is-gliding');
     this.options.changed();
   }
 
@@ -326,20 +347,103 @@ export class FloorOverview implements FloorZoom {
     return `Level ${this.level} · Floor overview · ${tiles} camera${tiles === 1 ? '' : 's'}`;
   }
 
+  // --- Gliding between cameras -------------------------------------------------------
+
+  /** On screen at all: the overview proper, or a glide between two cameras. */
+  get showing() {
+    return this.active || !!this.glide;
+  }
+
+  /**
+   * Slides the camera across the floor plan from the watched feed to `room`'s, instead of cutting.
+   * `commit` switches the live camera and runs at once, so the file, doors and heading move on
+   * straight away; only the picture travels. Returns false when a glide doesn't apply (another floor,
+   * motion off, the overview open), and the caller cuts as before. A new glide mid-flight carries on
+   * from wherever the camera is.
+   */
+  glideTo(room: Room, commit: () => void): boolean {
+    const viewed = this.options.currentRoom();
+    if (this.active || reducedMotion() || !this.options.allowed()) return false;
+    if (room.level !== viewed.level || !this.options.plans.has(room.level)) return false;
+    if (room === viewed) return !!this.glide;
+    const now = performance.now();
+    let from = this.view;
+    if (!this.glide) {
+      this.measure();
+      this.build(room.level);
+      const tile = this.tiles.get(viewed.id);
+      const feed = this.options.feedFrame();
+      if (!tile || !feed || !this.tiles.has(room.id)) return false;
+      from = frameView(tile.rect, feed);
+      this.setView(from);
+      this.applyView();
+      // The watched room is drawn and in place before anything shows; the rest of the floor fades in
+      // around it as the camera moves (see revealAt), drawing the rooms that come into view first.
+      this.focusOn(tile);
+      for (const other of this.tiles.values()) other.drawnAt = -1;
+      this.drawTile(tile, now, this.highlights());
+      const { container, screen } = this.options;
+      container.classList.add('is-glide');
+      container.setAttribute('aria-hidden', 'true');
+      container.hidden = false;
+      screen.classList.add('is-gliding');
+      this.revealAt = now + OVERVIEW_MOTION.reveal;
+    }
+    if (!this.tiles.has(room.id)) return false;
+    commit();
+    const to = this.glideTarget(room) ?? from;
+    this.glide = { room, from, start: now, duration: glideDuration(glidePath(from, to, this.size).length), landing: false };
+    this.drawTile(this.tiles.get(room.id)!, now, this.highlights());
+    return true;
+  }
+
+  /** The view that puts `room`'s tile exactly where its live feed is now (it follows a moving follow target). */
+  private glideTarget(room: Room): View | null {
+    const tile = this.tiles.get(room.id);
+    const feed = this.options.feedFrame();
+    return tile && feed ? frameView(tile.rect, feed) : null;
+  }
+
+  /** Moves the camera along the glide. Returns false once it has landed and handed back to the feed. */
+  private stepGlide(glide: Glide, now: number): boolean {
+    const t = Math.min(1, (now - glide.start) / glide.duration);
+    const to = this.glideTarget(glide.room);
+    if (!to || t >= 1) {
+      this.close();
+      return false;
+    }
+    this.setView(glidePath(glide.from, to, this.size).at(easeInOutCubic(t)));
+    if (!glide.landing && now >= glide.start + glide.duration - CAMERA_GLIDE.fade) {
+      glide.landing = true;
+      this.focusOn(this.tiles.get(glide.room.id)!);
+    }
+    return true;
+  }
+
   // --- Frame -----------------------------------------------------------------
 
   /** Advances animations and redraws as many feeds as the frame budget allows. */
   frame(now = performance.now()) {
-    if (!this.active) return;
+    if (!this.showing) return;
     if (this.lastFrame) this.budget.frame(now - this.lastFrame);
     this.lastFrame = now;
     const viewed = this.options.currentRoom();
-    if (!this.diving && viewed.level !== this.level) this.showLevel(viewed.level, true);
-    if (this.measure()) this.setView(this.fitted ? this.fit() : this.clamp(this.view));
     if (this.revealAt && now >= this.revealAt) {
       this.revealAt = 0;
       this.options.container.classList.remove('is-focus');
     }
+    if (this.glide) {
+      if (!this.stepGlide(this.glide, now)) return;
+      this.applyView();
+      this.trackTransits(now);
+      this.updateConnectors();
+      this.placePulses(now);
+      this.placePins();
+      this.drawTiles(now, viewed);
+      return;
+    }
+    if (!this.diving && viewed.level !== this.level) this.showLevel(viewed.level, true);
+    if (this.measure()) this.setView(this.fitted ? this.fit() : this.clamp(this.view));
     if (this.transition) {
       const transition = this.transition;
       const t = transition.duration > 0 ? Math.min(1, (now - transition.start) / transition.duration) : 1;

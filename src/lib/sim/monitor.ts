@@ -115,7 +115,12 @@ function bootMonitor(
     selection.stopFollowing();
     // With the floor overview open, picking a camera zooms into it rather than cutting to it.
     if (overview?.active) overview.dive(room);
-    else switchCamera(room);
+    else moveCamera(room);
+  }
+  /** Changes camera the smoothest way available: a glide across the floor plan, else a cut with static. */
+  function moveCamera(room: Room) {
+    if (room !== viewed && overview?.glideTo(room, () => switchCamera(room, true))) return;
+    switchCamera(room);
   }
   const cameras = bindCameraControls(root, canvas, stage, world, listeners, currentRoom, navigate, {
     heading: () => overview?.active ? overview.title : null,
@@ -299,7 +304,7 @@ function bootMonitor(
     inputSurface.style.setProperty('--camera-shake-y', `${shake.y}px`);
     diagnostics.phase('drag-and-highlights');
     input.validatePickup();
-    selection.track(viewed, !!input.held, switchCamera);
+    selection.track(viewed, !!input.held, moveCamera);
     const target = selection.followed ? followCameraTarget(world, selection.followed) : null;
     let focus = null;
     if (target?.room === viewed) {
@@ -311,12 +316,12 @@ function bootMonitor(
       }
     }
     viewport.update(viewed, selection.followed && !target ? undefined : focus, !!input.held || editorPanel.active);
-    if (overview?.active) {
+    if (overview?.showing) {
       diagnostics.phase('overview.frame');
       overview.frame();
     }
-    // The overview can close mid-frame (a dive landing), so the feed draws in that same frame.
-    if (!overview?.active) drawFeed(renderer, elapsed);
+    // The overview can close mid-frame (a dive or glide landing), so the feed draws in that same frame.
+    if (!overview?.showing) drawFeed(renderer, elapsed);
     diagnostics.phase('file.render');
     file?.render(selection.selected, viewed);
     vitals?.render(selection.selected, viewed);

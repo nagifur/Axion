@@ -84,6 +84,68 @@ export function interpolateView(from: View, to: View, t: number, focus: Point): 
   return { scale, x: screen.x - focus.x * scale, y: screen.y - focus.y * scale };
 }
 
+/** Feel of a camera gliding across the floor plan from one room to another. Durations in milliseconds. */
+export const CAMERA_GLIDE = {
+  /** How much the camera pulls back to travel: higher pulls back further and pans less up close. */
+  rho: 1.25,
+  /** Duration per unit of path length (roughly, per screen-width travelled at the zoom in use). */
+  msPerUnit: 300,
+  min: 420,
+  max: 1150,
+  /** Before landing, the other rooms fade out over this long, so the hand-off to the live feed is clean. */
+  fade: 240,
+};
+
+export interface GlidePath {
+  /** The view `t` (0..1) of the way along; exact at both ends. */
+  at(t: number): View;
+  /** Path length in van Wijk's units: log-zoom and screen-widths of travel together. */
+  length: number;
+}
+
+/**
+ * The smooth zoom-and-pan path between two views (van Wijk & Nuij, "Smooth and efficient zooming
+ * and panning"): it pulls back just enough to bring the destination into sight, travels, and settles
+ * in, so a short hop barely zooms and a long one flies over the floor. Views keep `screen`'s aspect.
+ */
+export function glidePath(from: View, to: View, screen: Size, rho = CAMERA_GLIDE.rho): GlidePath {
+  const middle = { x: screen.width / 2, y: screen.height / 2 };
+  const c0 = toPlan(from, middle), c1 = toPlan(to, middle);
+  const w0 = screen.width / from.scale, w1 = screen.width / to.scale;
+  const dx = c1.x - c0.x, dy = c1.y - c0.y;
+  const d = Math.hypot(dx, dy);
+  const viewAt = (cx: number, cy: number, width: number): View => {
+    const scale = screen.width / width;
+    return { scale, x: middle.x - cx * scale, y: middle.y - cy * scale };
+  };
+  const ends = (inner: (t: number) => View) => (t: number) => (t <= 0 ? from : t >= 1 ? to : inner(t));
+  const rho2 = rho * rho;
+
+  // Same centre: a pure zoom, even in log-scale.
+  if (d < 1e-6 * Math.max(w0, w1)) {
+    const S = Math.log(w1 / w0) / rho;
+    return { length: Math.abs(S), at: ends((t) => viewAt(c0.x + dx * t, c0.y + dy * t, w0 * Math.exp(rho * S * t))) };
+  }
+  const b0 = (w1 * w1 - w0 * w0 + rho2 * rho2 * d * d) / (2 * w0 * rho2 * d);
+  const b1 = (w1 * w1 - w0 * w0 - rho2 * rho2 * d * d) / (2 * w1 * rho2 * d);
+  const r = (bi: number) => Math.log(Math.sqrt(bi * bi + 1) - bi);
+  const r0 = r(b0), r1 = r(b1);
+  const S = (r1 - r0) / rho;
+  const cosh0 = Math.cosh(r0), sinh0 = Math.sinh(r0);
+  return {
+    length: S,
+    at: ends((t) => {
+      const s = t * S;
+      const u = (w0 / (rho2 * d)) * (cosh0 * Math.tanh(rho * s + r0) - sinh0);
+      return viewAt(c0.x + u * dx, c0.y + u * dy, (w0 * cosh0) / Math.cosh(rho * s + r0));
+    }),
+  };
+}
+
+/** How long a glide along a path of `length` takes. */
+export const glideDuration = (length: number) =>
+  Math.min(CAMERA_GLIDE.max, Math.max(CAMERA_GLIDE.min, CAMERA_GLIDE.min * 0.5 + length * CAMERA_GLIDE.msPerUnit));
+
 export const sameView = (a: View, b: View) =>
   Math.abs(a.scale - b.scale) < 1e-6 && Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01;
 
