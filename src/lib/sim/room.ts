@@ -2,6 +2,7 @@
 // the nav map decides where feet can go and where the exits are, room.json places the props.
 
 import type { DoorSide, NavMapData, Point, Rect } from './navMap.ts';
+import type { RoomShape } from './roomShape.ts';
 import { segmentIntersectsRect } from './navMap.ts';
 import { NavGrid } from './pathfinding.ts';
 import { Prop, type PlacedProp } from './prop.ts';
@@ -40,6 +41,8 @@ export interface RoomData {
   camera: string;
   width: number;
   height: number;
+  /** Outline of room.png's painted art inside its void, when it has any; docked rooms meet here. */
+  shape?: RoomShape;
   /** Room-sized foreground PNG filenames; unconfigured layers draw above occupants. */
   foregrounds?: string[];
   /** Optional floor Y per foreground filename, for layers that share scene depth sorting. */
@@ -137,6 +140,7 @@ export class Room {
   readonly camera: string;
   readonly width: number;
   readonly height: number;
+  readonly shape?: RoomShape;
   readonly foregrounds: readonly string[];
   readonly foregroundDepths: Readonly<Record<string, number>>;
   props: Prop[] = [];
@@ -169,6 +173,7 @@ export class Room {
     this.camera = data.camera;
     this.width = data.width;
     this.height = data.height;
+    if (data.shape) this.shape = data.shape;
     this.foregrounds = data.foregrounds ?? [];
     this.foregroundDepths = data.foregroundDepths ?? {};
     this.floor = data.nav.floor;

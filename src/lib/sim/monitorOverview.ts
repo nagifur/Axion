@@ -3,9 +3,11 @@
 // of the watched feed, and choosing a room zooms back into it, so the two views read as one space.
 // The same plane also carries camera glides: changing camera on a floor slides across the plan to the
 // next room instead of cutting, so following someone through a door reads as one continuous shot.
+// Through a door, the next room is docked against the doorway (see PlanDock) and the camera slides
+// straight through it; only a jump to a room further away flies over the floor plan.
 
 import { Creature } from './creature.ts';
-import type { FloorPlan, PlanDoor, PlanRoom } from './floorPlan.ts';
+import { overlaps, type FloorPlan, type PlanDock, type PlanDoor, type PlanRoom } from './floorPlan.ts';
 import type { EventListeners } from './monitorDom.ts';
 import { followCameraTarget } from './monitorFollow.ts';
 import type { MonitorSelection } from './monitorSelection.ts';
@@ -13,13 +15,14 @@ import { viewportFrame, type FloorZoom } from './monitorViewport.ts';
 import type { Point, Rect } from './navMap.ts';
 import {
   CAMERA_GLIDE, DrawBudget, LINK_STATES, OVERVIEW_ZOOM, clampView, easeInOutCubic, fitView, frameView, glideDuration,
-  glidePath, interpolateView, linkState, pointAlong, polylineLength, sameView, scheduleTiles, screenRect, toPlan, toScreen,
-  zoomAbout, zoomLimits,
+  glidePath, interpolateView, linkState, pointAlong, polylineLength, sameView, scheduleTiles, screenRect, slidePath, toPlan,
+  toScreen, zoomAbout, zoomLimits,
   type DoorLike, type LinkState, type Size, type View,
 } from './overviewView.ts';
 import { Remains } from './remains.ts';
 import type { Renderer } from './render.ts';
 import type { Room } from './room.ts';
+import { outline } from './roomShape.ts';
 import { roomTitle } from './roomTitles.ts';
 import type { CameraActor, World } from './world.ts';
 
@@ -128,6 +131,8 @@ interface Glide {
   from: View;
   start: number;
   duration: number;
+  /** Sliding through a door between docked rooms, rather than flying over the floor plan. */
+  docked: boolean;
   /** The other rooms have started fading out for the hand-off. */
   landing: boolean;
 }
@@ -182,6 +187,8 @@ export class FloorOverview implements FloorZoom {
   private transition: Transition | null = null;
   private diving: Room | null = null;
   private glide: Glide | null = null;
+  /** Rooms shown during a docked glide, each moved this far from its place on the plan. */
+  private docked = new Map<Tile, Point>();
   private press: Press | null = null;
   private suppressClick = false;
   private hovered: { tile: Tile; actor: CameraActor | null; client: Point } | null = null;
@@ -319,6 +326,7 @@ export class FloorOverview implements FloorZoom {
     this.active = false;
     this.diving = null;
     this.glide = null;
+    for (const tile of this.docked.keys()) this.undock(tile);
     this.transition = null;
     this.press = null;
     this.setHover(null);
@@ -355,11 +363,12 @@ export class FloorOverview implements FloorZoom {
   }
 
   /**
-   * Slides the camera across the floor plan from the watched feed to `room`'s, instead of cutting.
-   * `commit` switches the live camera and runs at once, so the file, doors and heading move on
-   * straight away; only the picture travels. Returns false when a glide doesn't apply (another floor,
-   * motion off, the overview open), and the caller cuts as before. A new glide mid-flight carries on
-   * from wherever the camera is.
+   * Moves the camera from the watched feed to `room`'s instead of cutting. Through a door, the two
+   * rooms are docked doorway to doorway and the camera slides straight through; to a room further
+   * away it flies over the floor plan. `commit` switches the live camera and runs at once, so the
+   * file, doors and heading move on straight away; only the picture travels. Returns false when a
+   * glide doesn't apply (another floor, motion off, the overview open, or a jump away mid-slide), and
+   * the caller cuts as before. A new glide mid-flight carries on from wherever the camera is.
    */
   glideTo(room: Room, commit: () => void): boolean {
     const viewed = this.options.currentRoom();
@@ -367,41 +376,98 @@ export class FloorOverview implements FloorZoom {
     if (room.level !== viewed.level || !this.options.plans.has(room.level)) return false;
     if (room === viewed) return !!this.glide;
     const now = performance.now();
+    const fresh = !this.glide;
+    if (fresh) this.build(room.level);
+    const source = this.tiles.get(viewed.id);
+    const target = this.tiles.get(room.id);
+    const feed = this.options.feedFrame();
+    // Docked rooms only make sense among themselves, so a fly-over never turns into a slide or back.
+    const dock = this.glide?.docked === false ? undefined : this.dockBetween(viewed, room);
+    if (!source || !target || !feed || (this.glide?.docked && !dock)) {
+      this.close();
+      return false;
+    }
     let from = this.view;
-    if (!this.glide) {
+    if (fresh) {
       this.measure();
-      this.build(room.level);
-      const tile = this.tiles.get(viewed.id);
-      const feed = this.options.feedFrame();
-      if (!tile || !feed || !this.tiles.has(room.id)) return false;
-      from = frameView(tile.rect, feed);
+      from = frameView(source.rect, feed);
       this.setView(from);
       this.applyView();
-      // The watched room is drawn and in place before anything shows; the rest of the floor fades in
-      // around it as the camera moves (see revealAt), drawing the rooms that come into view first.
-      this.focusOn(tile);
+      // The watched room is drawn and in place before anything shows. For a fly-over the rest of the
+      // floor fades in around it as the camera moves (see revealAt), drawing what comes into view first.
+      this.focusOn(source);
       for (const other of this.tiles.values()) other.drawnAt = -1;
-      this.drawTile(tile, now, this.highlights());
+      this.drawTile(source, now, this.highlights());
       const { container, screen } = this.options;
       container.classList.add('is-glide');
       container.setAttribute('aria-hidden', 'true');
       container.hidden = false;
       screen.classList.add('is-gliding');
-      this.revealAt = now + OVERVIEW_MOTION.reveal;
+      if (dock) {
+        this.docked.set(source, { x: 0, y: 0 });
+        // Let the hidden state reach the screen, so the next room fades in rather than popping.
+        void container.offsetWidth;
+      } else {
+        this.revealAt = now + OVERVIEW_MOTION.reveal;
+      }
     }
-    if (!this.tiles.has(room.id)) return false;
+    if (dock) this.dock(target, source, dock);
     commit();
     const to = this.glideTarget(room) ?? from;
-    this.glide = { room, from, start: now, duration: glideDuration(glidePath(from, to, this.size).length), landing: false };
-    this.drawTile(this.tiles.get(room.id)!, now, this.highlights());
+    const duration = glideDuration((dock ? slidePath : glidePath)(from, to, this.size).length);
+    this.glide = { room, from, start: now, duration, docked: !!dock, landing: false };
+    this.drawTile(target, now, this.highlights());
     return true;
+  }
+
+  /** The door from one room straight into another, if they share one. */
+  private dockBetween(from: Room, to: Room): PlanDock | undefined {
+    return this.plan?.docks.find((dock) => dock.from.room === from.id && dock.to.room === to.id);
+  }
+
+  /** Where a tile is drawn: its place on the plan, or beside the doorway it's docked to. */
+  private placed(tile: Tile): Rect {
+    const offset = this.docked.get(tile);
+    return offset ? { x: tile.rect.x + offset.x, y: tile.rect.y + offset.y, w: tile.rect.w, h: tile.rect.h } : tile.rect;
+  }
+
+  /**
+   * Moves `tile` against `beside`'s doorway and shows only the rooms of this run of doors. Earlier
+   * rooms it would land on are dropped (a corridor turning back on itself), they're behind the camera.
+   */
+  private dock(tile: Tile, beside: Tile, dock: PlanDock) {
+    const anchor = this.placed(beside);
+    const offset = { x: anchor.x + dock.offset.x - tile.rect.x, y: anchor.y + dock.offset.y - tile.rect.y };
+    this.docked.set(tile, offset);
+    tile.button.style.translate = offset.x || offset.y ? `${offset.x}px ${offset.y}px` : '';
+    this.clipToShape(beside);
+    this.clipToShape(tile);
+    const rect = this.placed(tile);
+    for (const other of this.docked.keys()) {
+      if (other !== tile && other !== beside && overlaps(rect, this.placed(other))) this.undock(other);
+    }
+    this.focusOn(...this.docked.keys());
+  }
+
+  /** Puts a docked tile back on its place on the plan. */
+  private undock(tile: Tile) {
+    this.docked.delete(tile);
+    Object.assign(tile.button.style, { translate: '', clipPath: '' });
+  }
+
+  /** Docked rooms are pressed together by their painted art, so each one's void mustn't cover the other. */
+  private clipToShape(tile: Tile) {
+    const { room } = tile;
+    tile.button.style.clipPath = room.shape
+      ? `polygon(${outline(room).map((point) => `${point.x}px ${point.y}px`).join(', ')})`
+      : '';
   }
 
   /** The view that puts `room`'s tile exactly where its live feed is now (it follows a moving follow target). */
   private glideTarget(room: Room): View | null {
     const tile = this.tiles.get(room.id);
     const feed = this.options.feedFrame();
-    return tile && feed ? frameView(tile.rect, feed) : null;
+    return tile && feed ? frameView(this.placed(tile), feed) : null;
   }
 
   /** Moves the camera along the glide. Returns false once it has landed and handed back to the feed. */
@@ -412,7 +478,8 @@ export class FloorOverview implements FloorZoom {
       this.close();
       return false;
     }
-    this.setView(glidePath(glide.from, to, this.size).at(easeInOutCubic(t)));
+    const path = (glide.docked ? slidePath : glidePath)(glide.from, to, this.size);
+    this.setView(path.at(easeInOutCubic(t)));
     if (!glide.landing && now >= glide.start + glide.duration - CAMERA_GLIDE.fade) {
       glide.landing = true;
       this.focusOn(this.tiles.get(glide.room.id)!);
@@ -435,11 +502,14 @@ export class FloorOverview implements FloorZoom {
     if (this.glide) {
       if (!this.stepGlide(this.glide, now)) return;
       this.applyView();
-      this.trackTransits(now);
-      this.updateConnectors();
-      this.placePulses(now);
+      // Docked rooms are out of their places on the plan, so its connectors and transit blips don't apply.
+      if (!this.glide.docked) {
+        this.trackTransits(now);
+        this.updateConnectors();
+        this.placePulses(now);
+      }
       this.placePins();
-      this.drawTiles(now, viewed);
+      this.drawTiles(now, viewed, this.glide.docked ? [...this.docked.keys()] : undefined);
       return;
     }
     if (!this.diving && viewed.level !== this.level) this.showLevel(viewed.level, true);
@@ -647,11 +717,12 @@ export class FloorOverview implements FloorZoom {
     return toPlan(this.view, this.screenCentre());
   }
 
-  /** Fades everything but `tile`, used for the zoom in and out of a feed. */
-  private focusOn(tile: Tile) {
+  /** Fades everything but `shown`, used for the zoom in and out of a feed and for docked glides. */
+  private focusOn(...shown: Tile[]) {
     for (const other of this.tiles.values()) {
-      other.button.classList.toggle('is-focus', other === tile);
-      other.frame.classList.toggle('is-focus', other === tile);
+      const focus = shown.includes(other);
+      other.button.classList.toggle('is-focus', focus);
+      other.frame.classList.toggle('is-focus', focus);
     }
     this.options.container.classList.add('is-focus');
   }
@@ -801,7 +872,8 @@ export class FloorOverview implements FloorZoom {
         const head = renderer.headPosition(target.subject);
         point = { x: head.x, y: head.y };
       }
-      const screen = toScreen(this.view, { x: tile.rect.x + point.x, y: tile.rect.y + point.y });
+      const at = this.placed(tile);
+      const screen = toScreen(this.view, { x: at.x + point.x, y: at.y + point.y });
       pin.hidden = false;
       pin.classList.toggle('is-followed', followed);
       pin.style.setProperty('--pin', actor.character.tint);
@@ -830,12 +902,13 @@ export class FloorOverview implements FloorZoom {
     for (const tile of this.tiles.values()) this.drawTile(tile, now, highlights);
   }
 
-  private drawTiles(now: number, viewed: Room) {
+  /** Redraws feeds by priority within the frame budget; `tiles` limits it to the ones on show. */
+  private drawTiles(now: number, viewed: Room, tiles = [...this.tiles.values()]) {
     const { selection } = this.options;
     const tracked = new Set([selection.selected?.room, selection.followed?.room]);
     const screen = { x: 0, y: 0, w: this.size.width, h: this.size.height };
-    const order = scheduleTiles([...this.tiles.values()].map((tile) => {
-      const rect = screenRect(this.view, tile.rect);
+    const order = scheduleTiles(tiles.map((tile) => {
+      const rect = screenRect(this.view, this.placed(tile));
       let weight = tile.occupants ? TILE_WEIGHT.occupied + tile.occupants * TILE_WEIGHT.perOccupant : TILE_WEIGHT.base;
       if (tile.room === viewed) weight += TILE_WEIGHT.viewed;
       if (this.hovered?.tile === tile) weight += TILE_WEIGHT.hovered;

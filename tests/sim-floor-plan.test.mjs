@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { loadFacility } from '../src/lib/sim/roomLoader.ts';
-import { FLOOR_PLAN_STYLE, exitSide, overlaps, planFacility, planFloor, resolvePlacement } from '../src/lib/sim/floorPlan.ts';
+import { FLOOR_PLAN_STYLE, dockOffset, exitSide, overlaps, planFacility, planFloor, resolvePlacement } from '../src/lib/sim/floorPlan.ts';
+import { measureShape, outline, spanAt } from '../src/lib/sim/roomShape.ts';
 
 const facility = loadFacility();
 const cellNumber = (id) => Number(id.match(/(\d+)$/)[1]);
@@ -91,4 +92,66 @@ test('placement slides along the wall before pushing outward, unless pushing is 
   assert.deepEqual(resolvePlacement(ideal, 'north', placed, 10, 1), { x: 0, y: -60 });
   const blocked = resolvePlacement(ideal, 'north', placed, 10, 2, [{ x: 90, y: -400, w: 400, h: 800 }]);
   assert.deepEqual(blocked, { x: -110, y: 0 }, 'keep-out channels are avoided');
+});
+
+test('every door between two rooms on a floor docks them doorway to doorway, both ways', async () => {
+  const data = await facility;
+  const byId = new Map(data.map((room) => [room.id, room]));
+  for (const [level, plan] of planFacility(data)) {
+    const doors = data.filter((room) => room.level === level).flatMap((room) => Object.entries(room.links)
+      .filter(([door, link]) => byId.get(link.room)?.level === level && room.nav.exits.some((exit) => exit.id === door && exit.kind === 'door')));
+    assert.equal(plan.docks.length, doors.length, `level ${level} docks every door`);
+    for (const dock of plan.docks) {
+      const back = plan.docks.find((other) => other.from.room === dock.to.room && other.from.door === dock.to.door);
+      assert.ok(back, `${dock.from.room} -> ${dock.to.room} docks back`);
+      assert.deepEqual([back.offset.x, back.offset.y], [-dock.offset.x || 0, -dock.offset.y || 0], 'the same placement from either side');
+      const from = byId.get(dock.from.room), to = byId.get(dock.to.room);
+      const vertical = dock.side === 'north' || dock.side === 'south';
+      const axis = vertical ? 'cols' : 'rows';
+      const [first, second] = dock.side === 'south' || dock.side === 'east' ? [from, to] : [to, from];
+      const shift = (vertical ? dock.offset.y : dock.offset.x) * (first === from ? 1 : -1);
+      const lineUp = (vertical ? dock.offset.x : dock.offset.y) * (first === from ? 1 : -1);
+      let touching = false;
+      for (let at = 0; at < (vertical ? first.width : first.height); at++) {
+        const a = spanAt(first, axis, at), b = spanAt(second, axis, at - lineUp);
+        if (!a || !b) continue;
+        assert.ok(a[1] <= b[0] + shift, `${dock.from.room} and ${dock.to.room} art doesn't overlap at ${at}`);
+        touching ||= a[1] === b[0] + shift;
+      }
+      assert.ok(touching, `${dock.from.room} and ${dock.to.room} art touches`);
+    }
+  }
+});
+
+test('a docked room sits off the door\'s wall with the doors\' floor points lined up', () => {
+  const exit = (id, side, base) => ({ id, kind: 'door', side, bounds: { x: 0, y: 0, w: 1, h: 1 }, threshold: base, base });
+  const corridor = { width: 400, height: 300 }, restroom = { width: 200, height: 160 };
+  const east = dockOffset(corridor, exit('east', 'east', { x: 398, y: 220 }), restroom, exit('west', 'west', { x: 2, y: 120 }), 0);
+  assert.deepEqual(east, { x: 400, y: 100 }, 'right of the corridor, floors level');
+  const north = dockOffset(corridor, exit('north', 'north', { x: 180, y: 40 }), restroom, exit('south', 'south', { x: 100, y: 158 }), 8);
+  assert.deepEqual(north, { x: 80, y: -168 }, 'above the corridor across the gap, doors in line');
+  // Wide at the top, narrow by its door: only the narrow band shares rows with the corridor.
+  const dorms = { width: 300, height: 160, shape: { step: 80, rows: [[0, 300], [200, 300]], cols: [] } };
+  const painted = dockOffset(corridor, exit('east', 'east', { x: 398, y: 40 }), dorms, exit('west', 'west', { x: 202, y: 150 }), 0);
+  assert.deepEqual(painted, { x: 200, y: -110 }, 'pressed together until the art in the shared rows touches');
+});
+
+test('a room\'s shape is its art without the dark void around it', () => {
+  // A void border with a notch cut into the room, and dark paint inside the room that isn't void.
+  const pixels = [
+    '.......',
+    '.####..',
+    '.##d##.',
+    '.#####.',
+    '.......',
+  ];
+  const rgba = pixels.flatMap((row) => [...row].map((cell) => (cell === '#' ? [90, 90, 90, 255] : cell === 'd' ? [4, 4, 4, 255] : [0, 0, 0, 255])).flat());
+  const shape = measureShape(rgba, 7, 5, { step: 1, voidLevel: 16, minAlpha: 8 });
+  assert.deepEqual(shape.rows, [null, [1, 5], [1, 6], [1, 6], null]);
+  assert.deepEqual(shape.cols, [null, [1, 4], [1, 4], [1, 4], [1, 4], [2, 4], null]);
+  const room = { width: 7, height: 5, shape };
+  assert.deepEqual(spanAt(room, 'rows', 2), [1, 6]);
+  assert.equal(spanAt(room, 'rows', 9), null);
+  assert.deepEqual(outline(room).slice(0, 3), [{ x: 5, y: 1 }, { x: 5, y: 2 }, { x: 6, y: 2 }], 'follows the notch');
+  assert.equal(measureShape(Array(4 * 4).fill(200), 2, 2), undefined, 'art painted to the edges keeps its rectangle');
 });

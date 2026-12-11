@@ -7,6 +7,7 @@
 
 import type { DoorSide, NavExit, Point, Rect } from './navMap.ts';
 import type { RoomData } from './room.ts';
+import { spanAt } from './roomShape.ts';
 
 /** Every tunable of the layout, in room pixels. */
 export const FLOOR_PLAN_STYLE = {
@@ -28,9 +29,12 @@ export const FLOOR_PLAN_STYLE = {
   componentGap: 160,
   /** Empty border around the whole plan. */
   padding: 72,
+  /** Gap between two rooms docked door to door for a camera glide (0: the doorways touch). */
+  dockGap: 0,
 };
 
 export type FloorPlanStyle = typeof FLOOR_PLAN_STYLE;
+type DockRoom = Pick<RoomData, 'width' | 'height' | 'shape'>;
 
 export interface PlanRoom extends Rect {
   id: string;
@@ -70,6 +74,19 @@ export interface PlanBank extends Rect {
   label?: string;
 }
 
+/**
+ * Two rooms joined straight through one door, ignoring the rest of the plan: where the `to` room's
+ * top-left sits relative to the `from` room's when the doorways meet, floor lined up with floor.
+ * Camera glides use this so walking through a door reads as one space, whatever the overview did to fit.
+ */
+export interface PlanDock {
+  from: PlanDoor;
+  to: PlanDoor;
+  /** Wall of the `from` room the door is in, which is also the direction of travel. */
+  side: DoorSide;
+  offset: Point;
+}
+
 export interface FloorPlan {
   level: number;
   width: number;
@@ -78,6 +95,8 @@ export interface FloorPlan {
   links: PlanLink[];
   stubs: PlanStub[];
   banks: PlanBank[];
+  /** One per door between two rooms on the level, in both directions. */
+  docks: PlanDock[];
 }
 
 const SIDES: DoorSide[] = ['north', 'east', 'south', 'west'];
@@ -486,6 +505,49 @@ function rootOf(group: RoomData[], degree: (room: RoomData) => number) {
   return [...group].sort((a, b) => degree(b) - degree(a) || b.width * b.height - a.width * a.height || a.id.localeCompare(b.id))[0];
 }
 
+/**
+ * Where `to` sits relative to `from` when `toExit` meets `fromExit`: the doors' floor points (`base`,
+ * where feet cross) line up along the door's wall, and across it the rooms are pressed together until
+ * their painted art (see roomShape.ts) is `gap` apart, so rooms drawn inside a void still meet.
+ */
+export function dockOffset(from: DockRoom, fromExit: NavExit, to: DockRoom, toExit: NavExit, gap: number): Point {
+  const side = exitSide(fromExit);
+  const lineUp = along(side, fromExit.base) - along(side, toExit.base);
+  const vertical = side === 'north' || side === 'south';
+  const axis = vertical ? 'cols' : 'rows';
+  const forward = side === 'south' || side === 'east';
+  // How far `to` must sit across the wall for each shared row (or column) to clear `from`'s art.
+  let across = forward ? -Infinity : Infinity;
+  for (let at = 0; at < (vertical ? from.width : from.height); at++) {
+    const a = spanAt(from, axis, at), b = spanAt(to, axis, at - lineUp);
+    if (!a || !b) continue;
+    across = forward ? Math.max(across, a[1] - b[0] + gap) : Math.min(across, a[0] - b[1] - gap);
+  }
+  if (!Number.isFinite(across)) {
+    across = forward ? (vertical ? from.height : from.width) + gap : -gap - (vertical ? to.height : to.width);
+  }
+  return vertical ? { x: lineUp, y: across } : { x: across, y: lineUp };
+}
+
+function docksOf(rooms: RoomData[], gap: number): PlanDock[] {
+  const byId = new Map(rooms.map((room) => [room.id, room]));
+  const docks: PlanDock[] = [];
+  for (const room of rooms) {
+    for (const [door, link] of Object.entries(room.links)) {
+      const other = byId.get(link.room);
+      const exit = room.nav.exits.find((candidate) => candidate.id === door && candidate.kind === 'door');
+      const otherExit = other?.nav.exits.find((candidate) => candidate.id === link.door && candidate.kind === 'door');
+      if (!other || other === room || !exit || !otherExit) continue;
+      docks.push({
+        from: { room: room.id, door }, to: { room: other.id, door: link.door }, side: exitSide(exit),
+        offset: dockOffset(room, exit, other, otherExit, gap),
+      });
+    }
+  }
+  const key = (dock: PlanDock) => `${dock.from.room}\u0000${dock.from.door}`;
+  return docks.sort((a, b) => key(a).localeCompare(key(b)));
+}
+
 /** Lays out every room on one level. Rooms on other levels are ignored, as are links leading to them. */
 export function planFloor(allRooms: RoomData[], level: number, style: FloorPlanStyle = FLOOR_PLAN_STYLE): FloorPlan {
   const rooms = allRooms.filter((room) => room.level === level);
@@ -506,7 +568,7 @@ export function planFloor(allRooms: RoomData[], level: number, style: FloorPlanS
 
   // Unconnected parts sit side by side, centred on a shared horizon.
   const height = Math.max(0, ...parts.map((part) => part.bounds.h));
-  const plan: FloorPlan = { level, width: 0, height: 0, rooms: [], links: [], stubs: [], banks: [] };
+  const plan: FloorPlan = { level, width: 0, height: 0, rooms: [], links: [], stubs: [], banks: [], docks: docksOf(rooms, style.dockGap) };
   let x = style.padding;
   for (const part of parts) {
     const dx = x - part.bounds.x;

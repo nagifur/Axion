@@ -178,6 +178,35 @@ the live feed. The landing target is re-read from `viewport.frame` every frame, 
 lands exactly on the zoomed or follow-panned feed even while its subject moves. A new move
 mid-glide continues from the current view.
 
+#### Sliding through doors
+
+Following the map layout made moves through a door slide diagonally, because the floor plan
+does not put doorways next to each other. When the two rooms share a door, the glide docks
+instead:
+
+- **Docking.** The destination tile is moved (CSS `translate`) so the two rooms touch at that
+  door, and the camera slides straight through it (`slidePath`, which pulls back slightly by
+  `CAMERA_GLIDE.slidePullBack`). `planFloor` records every shared doorway as a `PlanDock` on
+  `FloorPlan.docks` (look them up with `docksOf`).
+- **Placement.** `dockOffset` lines up the door floor points (`exit.base`) along the wall. It
+  then presses the rooms together across the wall until their painted art touches, plus
+  `FLOOR_PLAN_STYLE.dockGap`. Offsets in the two directions are exact inverses.
+- **What is shown.** During a slide only the docked chain is visible; connectors and pulses are
+  hidden. A tile that leaves the chain is reset with `undock`.
+- **Other moves.** Jumps between rooms that are not adjacent still fly over the map. A jump to a
+  room that cannot dock, made in the middle of a slide, cuts with static.
+
+Room silhouettes (`roomShape.ts`) make the press work for art drawn inside black void, such
+as the diagonal Dorms:
+
+- `roomLoader` measures `RoomData.shape` from `room.png` at build time. `measureShape`
+  flood-fills from the image border over near-black or transparent pixels (`ROOM_SHAPE_STYLE`)
+  and stores the painted span of every 8px row and column band.
+- `dockOffset` uses these spans (`spanAt`) to find where the two rooms meet.
+- Docked tiles are clipped to their `outline` with `clip-path`, so one room's void never covers
+  its neighbour.
+- Rooms without a shape act as full rectangles.
+
 `glideTo` returns `false`, and the old static cut is used, in these cases:
 
 - the move changes floors

@@ -94,6 +94,11 @@ export const CAMERA_GLIDE = {
   max: 1150,
   /** Before landing, the other rooms fade out over this long, so the hand-off to the live feed is clean. */
   fade: 240,
+  /**
+   * Through a door the rooms are docked side by side and the camera slides straight across instead
+   * of flying. It eases back this fraction mid-slide for a touch of depth (0 keeps the zoom level).
+   */
+  slidePullBack: 0.06,
 };
 
 export interface GlidePath {
@@ -145,6 +150,24 @@ export function glidePath(from: View, to: View, screen: Size, rho = CAMERA_GLIDE
 /** How long a glide along a path of `length` takes. */
 export const glideDuration = (length: number) =>
   Math.min(CAMERA_GLIDE.max, Math.max(CAMERA_GLIDE.min, CAMERA_GLIDE.min * 0.5 + length * CAMERA_GLIDE.msPerUnit));
+
+/**
+ * A straight dolly from one view to another: the centre moves in a line, the zoom changes evenly in
+ * log-scale and dips by `pullBack` mid-way. Its length is in the same units as `glidePath`'s.
+ */
+export function slidePath(from: View, to: View, screen: Size, pullBack = CAMERA_GLIDE.slidePullBack): GlidePath {
+  const middle = { x: screen.width / 2, y: screen.height / 2 };
+  const c0 = toPlan(from, middle), c1 = toPlan(to, middle);
+  const w0 = screen.width / from.scale, w1 = screen.width / to.scale;
+  const zoom = Math.log(w1 / w0);
+  const at = (t: number): View => {
+    if (t <= 0) return from;
+    if (t >= 1) return to;
+    const scale = screen.width / (w0 * Math.exp(zoom * t) * (1 + pullBack * Math.sin(Math.PI * t)));
+    return { scale, x: middle.x - (c0.x + (c1.x - c0.x) * t) * scale, y: middle.y - (c0.y + (c1.y - c0.y) * t) * scale };
+  };
+  return { at, length: Math.hypot(c1.x - c0.x, c1.y - c0.y) / Math.sqrt(w0 * w1) + Math.abs(zoom) };
+}
 
 export const sameView = (a: View, b: View) =>
   Math.abs(a.scale - b.scale) < 1e-6 && Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01;

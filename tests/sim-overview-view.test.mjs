@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   DrawBudget, clampView, fitView, frameView, glideDuration, glidePath, interpolateView, linkState, pointAlong, scheduleTiles,
-  toPlan, toScreen, zoomAbout, CAMERA_GLIDE,
+  slidePath, toPlan, toScreen, zoomAbout, CAMERA_GLIDE,
 } from '../src/lib/sim/overviewView.ts';
 
 const close = (a, b, message) => assert.ok(Math.abs(a - b) < 1e-6, `${message}: ${a} vs ${b}`);
@@ -135,4 +135,20 @@ test('a glide between views on the same centre is a pure zoom', () => {
   const path = glidePath(from, to, screen);
   close(path.at(0.5).scale, 2, 'geometric halfway');
   assert.deepEqual(toPlan(path.at(0.5), { x: 400, y: 225 }), { x: 400, y: 225 });
+});
+
+test('a slide through a door runs straight and level, with only a slight pull back', () => {
+  const screen = { width: 800, height: 450 };
+  const room = (x, y) => frameView({ x, y, w: 400, h: 225 }, { x: 0, y: 0, w: 800, h: 450 });
+  const from = room(0, 0), to = room(400, 140);
+  const path = slidePath(from, to, screen, 0.1);
+  assert.deepEqual(path.at(0), from);
+  assert.deepEqual(path.at(1), to);
+  for (const t of [0.25, 0.5, 0.75]) {
+    const centre = toPlan(path.at(t), { x: 400, y: 225 });
+    close(centre.x, 200 + 400 * t, `straight at ${t}`);
+    close(centre.y, 112.5 + 140 * t, `straight at ${t}`);
+  }
+  close(path.at(0.5).scale, from.scale / 1.1, 'pulls back by the given fraction mid-way');
+  assert.ok(path.length < glidePath(from, to, screen).length, 'quicker than flying over');
 });

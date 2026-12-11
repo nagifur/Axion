@@ -16,6 +16,7 @@ import { checkShafts, linkRooms, orderRooms, roomJsonPath, type DeclaredExit, ty
 import { SIM_ASSETS_DIR, checkDoorAssets, imageSize, listPropTypes, propImage } from './roomAssets.ts';
 import { isRoomType, ROOM_TYPES } from './roomTypes.ts';
 import { isPropLayer } from './prop.ts';
+import { measureShape, type RoomShape } from './roomShape.ts';
 
 export { checkShafts, linkRooms, orderRooms, type LoadedRoom } from './facilityLayout.ts';
 export { SIM_ASSETS_DIR, itemPreview, listPropTypes, propPreview } from './roomAssets.ts';
@@ -174,6 +175,12 @@ function readDoors(raw: unknown, id: string, nav: RoomData['nav']): Record<strin
 }
 
 /** "elevators": { "shaft": "main", "big": true }. */
+/** The outline of a room's painted art; see roomShape.ts. */
+async function readShape(file: string): Promise<RoomShape | undefined> {
+  const { data, info } = await sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  return measureShape(data, info.width, info.height);
+}
+
 function readElevator(raw: unknown, id: string, nav: RoomData['nav']): RoomData['elevator'] {
   if (raw === undefined) return undefined;
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -250,6 +257,7 @@ async function readRoom(id: string, assetsDir: string, layout?: RoomLayoutJson):
   }
 
   const room = await imageSize(path.join(folder, 'room.png'));
+  const shape = await readShape(path.join(folder, 'room.png'));
   const foregrounds = (await readdir(folder, { withFileTypes: true }))
     .filter((entry) => entry.isFile() && /^fg_.+\.png$/.test(entry.name))
     .map((entry) => entry.name).sort();
@@ -366,6 +374,7 @@ async function readRoom(id: string, assetsDir: string, layout?: RoomLayoutJson):
   return {
     data: {
       id, name: json.name, level: json.level, camera, width: room.width, height: room.height,
+      ...(shape ? { shape } : {}),
       nav, props, items, links: {}, doors: readDoors(json.doors, id, nav), elevator: readElevator(json.elevators, id, nav),
       ...(foregrounds.length ? { foregrounds } : {}),
       ...(Object.keys(foregroundDepths).length ? { foregroundDepths } : {}),
