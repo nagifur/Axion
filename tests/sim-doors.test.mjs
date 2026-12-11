@@ -177,6 +177,24 @@ test('every configured passage has matching floor-level door artwork', async () 
   const rooms = facility.map((data) => new Room(data));
   const world = new World({ rooms, roster: [] });
   let count = 0;
+  const panelSheets = new Map();
+  /** Opaque part of a panel frame, relative to the frame (mirrored like the drawn sprite). */
+  const visiblePanel = async (asset, frame, flip) => {
+    if (!panelSheets.has(asset)) {
+      panelSheets.set(asset, await sharp(path.join('src/sim_assets/props', `${asset}.png`)).ensureAlpha().raw().toBuffer({ resolveWithObject: true }));
+    }
+    const { data, info } = panelSheets.get(asset);
+    let minX = Infinity, minY = Infinity, maxX = -1, maxY = -1;
+    for (let y = 0; y < frame.h; y++) {
+      for (let x = 0; x < frame.w; x++) {
+        if (!data[((frame.y + y) * info.width + frame.x + x) * 4 + 3]) continue;
+        const drawnX = flip ? frame.w - 1 - x : x;
+        minX = Math.min(minX, drawnX); maxX = Math.max(maxX, drawnX);
+        minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+      }
+    }
+    return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
+  };
   for (const [index, room] of rooms.entries()) {
     for (const door of room.doors) {
       if (!facility[index].doors?.[door.id]) {
@@ -199,8 +217,11 @@ test('every configured passage has matching floor-level door artwork', async () 
         ? 'door_public_restroom' : door.appearance.style === 'heavy_containment'
           ? 'door_panel_small' : `door_panel${angled ? '_angle' : ''}`);
       const { panel } = passagePartBounds(door.side, door.appearance);
-      assert.ok(panel.x >= 0 && panel.y >= 0 && panel.x + panel.w <= room.width && panel.y + panel.h <= room.height,
-        `${room.id}/${door.id} panel fits in the camera`);
+      const panelFrame = passagePanelFrame(artSide, false, 0, false, undefined, door.appearance.style);
+      const art = await visiblePanel(door.appearance.panelAsset, panelFrame, door.appearance.panelFlip);
+      const left = panel.x - (panelFrame.w - panel.w) + art.x;
+      assert.ok(left >= 0 && panel.y + art.y >= 0 && left + art.w <= room.width && panel.y + art.y + art.h <= room.height,
+        `${room.id}/${door.id} panel art fits in the camera`);
       assert.ok(world.passageDoorFor(door));
       if (door.to) {
         const other = world.room(door.to.room).doors.find((candidate) => candidate.id === door.to.door);

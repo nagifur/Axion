@@ -6,11 +6,11 @@
   "props": [],
   "items": [],
   "instances": [
-    { "id": "level-1-personal-room-06", "name": "Room 06", "exits": { "north": { "room": "level-1-dorms", "door": "west-1" } } },
-    { "id": "level-1-personal-room-07", "name": "Room 07", "exits": { "north": { "room": "level-1-dorms", "door": "west-2" } } },
-    { "id": "level-1-personal-room-08", "name": "Room 08", "exits": { "north": { "room": "level-1-dorms", "door": "west-3" } } },
-    { "id": "level-1-personal-room-09", "name": "Room 09", "exits": { "north": { "room": "level-1-dorms", "door": "west-4" } } },
-    { "id": "level-1-personal-room-10", "name": "Room 10", "exits": { "north": { "room": "level-1-dorms", "door": "west-5" } } }
+    { "id": "level-1-personal-room-06", "name": "Room 06", "exits": { "east": { "room": "level-1-dorms", "door": "west-1" } } },
+    { "id": "level-1-personal-room-07", "name": "Room 07", "exits": { "east": { "room": "level-1-dorms", "door": "west-2" } } },
+    { "id": "level-1-personal-room-08", "name": "Room 08", "exits": { "east": { "room": "level-1-dorms", "door": "west-3" } } },
+    { "id": "level-1-personal-room-09", "name": "Room 09", "exits": { "east": { "room": "level-1-dorms", "door": "west-4" } } },
+    { "id": "level-1-personal-room-10", "name": "Room 10", "exits": { "east": { "room": "level-1-dorms", "door": "west-5" } } }
 
     
   ]
