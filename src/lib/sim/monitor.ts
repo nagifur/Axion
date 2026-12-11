@@ -358,6 +358,7 @@ function bootMonitor(
           const frame = viewport.frame;
           return frame && { x: frame.left, y: frame.top, w: frame.width, h: frame.height };
         },
+        overlays: vitalsNode ? [vitalsNode] : [],
         allowed: () => !input.held && !editorPanel.active,
         opening: () => {
           input.cancelPan();

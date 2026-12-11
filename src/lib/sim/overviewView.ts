@@ -34,10 +34,11 @@ export const screenRect = (view: View, rect: Rect): Rect => ({
   x: rect.x * view.scale + view.x, y: rect.y * view.scale + view.y, w: rect.w * view.scale, h: rect.h * view.scale,
 });
 
-/** Shows the whole plan, centred, as large as fits. */
-export function fitView(plan: Size, screen: Size, margin = OVERVIEW_ZOOM.margin): View {
-  const scale = Math.min((screen.width - margin * 2) / plan.width, (screen.height - margin * 2) / plan.height);
-  return { scale, x: (screen.width - plan.width * scale) / 2, y: (screen.height - plan.height * scale) / 2 };
+/** Shows the whole plan, centred, as large as fits. `top` keeps a band at the top of the screen clear. */
+export function fitView(plan: Size, screen: Size, margin = OVERVIEW_ZOOM.margin, top = 0): View {
+  const height = screen.height - top;
+  const scale = Math.min((screen.width - margin * 2) / plan.width, (height - margin * 2) / plan.height);
+  return { scale, x: (screen.width - plan.width * scale) / 2, y: top + (height - plan.height * scale) / 2 };
 }
 
 /** The view that puts plan rect `from` exactly on screen rect `to` (same aspect assumed; width wins). */

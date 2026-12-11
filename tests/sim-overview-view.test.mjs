@@ -13,6 +13,13 @@ test('fitting centres the whole plan inside the margin', () => {
   close(view.y, 100, 'centred vertically');
 });
 
+test('fitting can keep a band at the top of the screen clear', () => {
+  const view = fitView({ width: 400, height: 400 }, { width: 600, height: 300 }, 10, 100);
+  close(view.scale, 0.45, 'height below the band limits');
+  close(view.y, 110, 'starts below the band');
+  close(view.x, 210, 'centred horizontally');
+});
+
 test('framing maps a plan rect exactly onto a screen rect', () => {
   const view = frameView({ x: 200, y: 100, w: 400, h: 200 }, { x: 10, y: 20, w: 800, h: 400 });
   assert.deepEqual(toScreen(view, { x: 200, y: 100 }), { x: 10, y: 20 });

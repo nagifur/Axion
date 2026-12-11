@@ -120,7 +120,12 @@ plan, and the heading reads `Level N · Floor overview · K cameras`.
   opens the focused or hovered feed.
 - **Floor buttons** and PageUp/PageDown switch the overview to another level.
 - Each tile shows its camera code, title, head count and chips (Lift, power, breach). Labels
-  drop detail as tiles shrink (`OVERVIEW_LABELS`). The HUD sums who is on camera on the level.
+  drop detail as tiles shrink (`OVERVIEW_LABELS`). The HUD (top right, with the door legend)
+  sums who is on camera on the level. The controls hint stays up until the first scroll, drag
+  or key press.
+- A fitted floor stays clear of its corner overlays: if the HUD or the vitals panel
+  (`OverviewOptions.overlays`) would cover a tile, the plan refits below them, and it animates
+  back when they go away.
 - Connectors are coloured by the live door state (`LINK_STATES` in
   [`overviewView.ts`](../../src/lib/sim/overviewView.ts): broken → unpowered → open → closed,
   first match wins). Short pulses travel along a connector when someone walks between rooms.

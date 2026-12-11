@@ -65,6 +65,8 @@ export interface OverviewOptions {
   currentRoom(): Room;
   /** Where the live feed is on the screen right now (screen-local pixels). */
   feedFrame(): Rect | null;
+  /** Feed overlays (like the vitals HUD) that a fitted floor should not tuck feeds under. */
+  overlays?: HTMLElement[];
   /** The overview can't open while something else owns the feed (carrying someone, editing). */
   allowed(): boolean;
   /** About to open: drop drags, pans and hovers on the feed. */
@@ -148,6 +150,7 @@ export class FloorOverview implements FloorZoom {
   private readonly pinLayer: HTMLElement;
   private readonly heading: HTMLElement;
   private readonly stats: HTMLElement;
+  private readonly hud: HTMLElement;
   private readonly tip: HTMLElement;
   private readonly budget = new DrawBudget();
   private plan: FloorPlan | null = null;
@@ -188,7 +191,7 @@ export class FloorOverview implements FloorZoom {
     this.pinLayer = el('div', 'monitor-overview-pins', container);
     this.pinLayer.setAttribute('aria-hidden', 'true');
 
-    const hud = el('div', 'monitor-overview-hud', container);
+    const hud = this.hud = el('div', 'monitor-overview-hud', container);
     this.heading = el('strong', 'monitor-overview-heading', hud);
     this.stats = el('span', 'monitor-overview-stats', hud);
     const legend = el('ul', 'monitor-overview-legend', hud);
@@ -352,6 +355,11 @@ export class FloorOverview implements FloorZoom {
     this.updateConnectors();
     if (now - this.labelsAt >= OVERVIEW_MOTION.labelRefresh) {
       this.labelsAt = now;
+      // Overlays come and go (selecting someone shows vitals); a fitted floor moves out from under them.
+      if (this.fitted && !this.transition && !this.diving) {
+        const fit = this.fit();
+        if (!sameView(fit, this.view)) this.animate(fit, OVERVIEW_MOTION.button, this.planCentre());
+      }
       this.refreshLabels(viewed);
     }
     this.placeLabels();
@@ -473,7 +481,25 @@ export class FloorOverview implements FloorZoom {
   }
 
   private fit(): View {
-    return this.plan ? fitView(this.plan, this.size) : this.view;
+    if (!this.plan) return this.view;
+    const plain = fitView(this.plan, this.size);
+    const top = this.coveredTop(plain);
+    return top ? fitView(this.plan, this.size, OVERVIEW_ZOOM.margin, top) : plain;
+  }
+
+  /** How far down the corner overlays reach, if any of them would cover a feed in `view`; otherwise 0. */
+  private coveredTop(view: View): number {
+    const origin = this.options.container.getBoundingClientRect();
+    let top = 0;
+    for (const overlay of [this.hud, ...(this.options.overlays ?? [])]) {
+      if (getComputedStyle(overlay).visibility === 'hidden') continue;
+      const box = overlay.getBoundingClientRect();
+      if (!box.width || !box.height) continue;
+      const area = { x: box.left - origin.left, y: box.top - origin.top, w: box.width, h: box.height };
+      const covers = [...this.tiles.values()].some((tile) => overlapsRect(area, screenRect(view, tile.rect)));
+      if (covers) top = Math.max(top, area.y + area.h);
+    }
+    return top;
   }
 
   private clamp(view: View): View {
@@ -787,6 +813,11 @@ export class FloorOverview implements FloorZoom {
     this.tip.style.transform = `translate(${Math.max(6, x)}px, ${Math.max(6, y)}px)`;
   }
 
+  /** The controls hint stays until the viewer has used them once, then stays gone for the visit. */
+  private learned() {
+    this.options.container.classList.add('is-hint-done');
+  }
+
   private onPointerDown(event: PointerEvent) {
     if (!this.active || this.diving || event.button !== 0) return;
     this.press = { id: event.pointerId, start: { x: event.clientX, y: event.clientY }, view: this.view, moved: false };
@@ -799,6 +830,7 @@ export class FloorOverview implements FloorZoom {
       const dx = event.clientX - press.start.x, dy = event.clientY - press.start.y;
       if (!press.moved && Math.hypot(dx, dy) >= OVERVIEW_MOTION.dragThreshold) {
         press.moved = true;
+        this.learned();
         this.transition = null;
         this.fitted = false;
         this.options.container.setPointerCapture?.(event.pointerId);
@@ -856,6 +888,7 @@ export class FloorOverview implements FloorZoom {
     if (!this.active) return;
     event.preventDefault();
     if (this.diving) return;
+    this.learned();
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? this.size.height : 1;
     const factor = Math.exp(-event.deltaY * unit * OVERVIEW_MOTION.wheel);
     const anchor = this.local(event);
@@ -890,6 +923,7 @@ export class FloorOverview implements FloorZoom {
     else if (event.key === 'Enter' && !onTile) this.dive(this.hovered?.tile.room ?? this.options.currentRoom());
     else handled = false;
     if (!handled) return;
+    this.learned();
     event.preventDefault();
     // The feed's own Escape handling (clear selection, stop following) must not also run.
     event.stopPropagation();
@@ -897,6 +931,7 @@ export class FloorOverview implements FloorZoom {
 }
 
 const centre = (rect: Rect): Point => ({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 });
+const overlapsRect = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const transformOf = (view: View) => `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
 
 function svg(tag: string, className: string, parent: Element) {
