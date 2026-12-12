@@ -74,9 +74,11 @@ This does not use a stall's hidden occupancy or change its disposal behavior.
 
 `work_desk` and `work_panel` provide one visible standing workstation each. During
 their own scheduled work hours, genuine staff prioritize a free, reachable workstation
-in their eligible work rooms over ordinary activities (including standing still).
-Existing work-room clearance, ownership, floor preferences, doors and elevator routing
-still apply. Local workstations are preferred; trips to other work rooms persist across
+on their work floor over ordinary activities (including standing still).
+A workstation makes its room a workplace, so stations in corridors or entrances count
+too: any non-cell room the agent may enter on the same floor as their work rooms
+qualifies (`workstationRooms` in `routing.ts`). Clearance, ownership, doors and elevator
+routing still apply. Local workstations are preferred; trips to other work rooms persist across
 room and floor transitions and reselect if the destination becomes unavailable.
 `planNext` decides in this order:
 

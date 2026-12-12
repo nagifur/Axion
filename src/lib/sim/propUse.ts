@@ -4,7 +4,7 @@ import type { PropActivity, StandingUse } from './propTypes.ts';
 import { range } from './random.ts';
 import type { Door, Point, Room } from './room.ts';
 import { assignRoom, ownedRoom, vacantRoom } from './roomAssignments.ts';
-import { stepTowardRoom } from './routing.ts';
+import { stepTowardRoom, workstationRooms } from './routing.ts';
 import { walkTo } from './tasks.ts';
 import { exitThroughDoor, rideElevatorOut } from './transport.ts';
 import type { VoreActor } from './vore.ts';
@@ -211,14 +211,14 @@ export function planPropTrip(
   return planTrip(agent, world, accepts, target);
 }
 
-/** Workstations share ordinary prop routing and reservations, but only in the agent's work rooms. */
+/** Workstations share ordinary prop routing and reservations, but only on the agent's work floors. */
 export function planWork(agent: Agent, world: World, target?: PropTarget): Task[] | undefined {
   agent.updateDarkness();
   if (!onWorkDuty(agent, world) || agent.statuses.avoidsRoom) {
     if (target) agent.propTrip = undefined;
     return undefined;
   }
-  const rooms = new Set(world.workRooms(agent.character));
+  const rooms = new Set(workstationRooms(world, agent.character));
   return planTrip(agent, world, (_use, prop, room) => isWorkstation(prop) && rooms.has(room), target);
 }
 

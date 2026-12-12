@@ -96,6 +96,28 @@ test('workstations outrank a pending leisure prop trip, which survives a failed 
   assert.equal(agent.propTrip, leisure, 'an unrelated leisure trip is kept for later');
 });
 
+test('workstations in non-work rooms on the work floor are used, like the Lab corridor panels', async (t) => {
+  t.mock.method(Math, 'random', () => 0.5);
+  const lab = makeRoom('lab', 1, [workstation()], 'work');
+  const corridor = makeRoom('corridor', 1, [workstation('work_panel')], 'corridor');
+  connect(lab, corridor);
+  const world = new World({ rooms: [lab, corridor], roster: [], now: () => at(9) });
+  const first = world.spawn(character('3', 'first'), lab, { x: 65, y: 65 });
+  const second = world.spawn(character('3', 'second'), lab, { x: 65, y: 65 });
+  first.setPlan(world, planNext(first, world));
+  first.update(world, 0.1);
+  assert.equal(first.activity, 'Working at a desk');
+  assert.equal(planNext(second, world)[0].activity, 'Heading to the work panel',
+    'a busy desk sends the next worker to the corridor panel instead of idle "Working"');
+
+  const rooms = (await loadFacility()).map((data) => new Room(data));
+  const facility = new World({ rooms, roster: [], now: () => at(9) });
+  const hall = facility.room('level-3-lab-corridor');
+  const panel = hall.props.find((prop) => prop.type === 'work_panel');
+  const scientist = facility.spawn(character('3', 'scientist'), hall, panel.standPoint(hall));
+  assert.equal(planWork(scientist, facility)?.[0].activity, 'Working at a panel');
+});
+
 test('scheduled prop use is capability-driven and supports multiple mirrored interaction slots', (t) => {
   PROP_TYPES.test_workstation = {
     asset: 'test_workstation', interactionSide: 'right',
@@ -258,6 +280,8 @@ test('staff reach and use authored work desks in the real lab layout', async (t)
   const world = new World({ rooms, roster: [], now: () => at(9) });
   world.arrive = () => undefined;
   const corridor = world.room('level-3-lab-corridor');
+  // The corridor's own panels are nearer; switch them off so the trip into the lab is exercised.
+  for (const panel of corridor.props.filter((prop) => prop.type === 'work_panel')) panel.setOn(false);
   const agent = world.spawn(character(), corridor, corridor.doors.find((door) => door.to?.room === 'level-3-lab-01').inside);
   for (let i = 0; i < 1000 && agent.needsExertion !== 'working'; i++) world.update(0.1);
   assert.equal(agent.room.id, 'level-3-lab-01');
@@ -566,8 +590,12 @@ test('staff spend most of a simulated work period on their work floors in the re
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 2 ** 32;
   });
-  const occupancy = (hour) => {
-    seed = 12345;
+  const workstationActivities = new Set(Object.values(PROP_TYPES)
+    .filter((kind) => kind.standingUse?.purpose === 'work').map((kind) => kind.standingUse.activity));
+  // Averaged over seeds so one random door accident that strands staff cannot decide the result.
+  const occupancy = (hour) => [12345, 1, 2].reduce((sum, start) => sum + occupancyFrom(hour, start), 0) / 3;
+  const occupancyFrom = (hour, start) => {
+    seed = start;
     const roster = Array.from({ length: 18 }, (_, i) => ({
       ...character(String(i % 6), `staff-${i}`),
       behavior: { speed: 1, napChance: 0.08, clumsy: false, social: 0.4, ghost: false },
@@ -582,7 +610,8 @@ test('staff spend most of a simulated work period on their work floors in the re
       for (const agent of world.agents) {
         if (agent.leaving || agent.security) continue;
         samples++;
-        if (world.workRooms(agent.character).includes(agent.room)) onWorkFloor++;
+        // Workstations also make corridors and entrances on the work floor a place of work.
+        if (world.workRooms(agent.character).includes(agent.room) || workstationActivities.has(agent.activity)) onWorkFloor++;
       }
     }
     assert.ok(samples > 10000, 'measure actual room occupancy after five minutes of warm-up');

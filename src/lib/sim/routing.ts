@@ -63,15 +63,26 @@ export function elevatorStops(world: World, room: Room): Room[] {
   return world.rooms.filter((other) => other !== room && other.elevator?.shaft === shaft).sort((a, b) => a.level - b.level);
 }
 
+const enterable = (world: World, character: SimCharacter) => world.rooms.filter((room) =>
+  !room.cell && room.allowsEntry(character.id) && canVisitLevel(character, room.level));
+
 /** Prefer authored work rooms, then the legacy work-floor policy when none are available. */
 export function workRooms(world: World, character: SimCharacter): Room[] {
-  const allowed = world.rooms.filter((room) =>
-    !room.cell && room.allowsEntry(character.id) && canVisitLevel(character, room.level));
+  const allowed = enterable(world, character);
   const authored = allowed.filter((room) => roomTypeDefinition(room).work);
   const candidates = authored.length ? authored : allowed;
   if (!candidates.length || /^admin$/i.test(character.accessLevel.trim())) return candidates;
   const level = Math.max(...candidates.map((room) => room.level));
   return candidates.filter((room) => room.level === level);
+}
+
+/**
+ * Rooms whose workstations count as the character's work: any enterable room on a work-room floor.
+ * A workstation makes its room a workplace, so corridors and entrances qualify regardless of room type.
+ */
+export function workstationRooms(world: World, character: SimCharacter): Room[] {
+  const floors = new Set(workRooms(world, character).map((room) => room.level));
+  return enterable(world, character).filter((room) => floors.has(room.level));
 }
 
 /** First door or elevator stop on a clearance-safe route to a work floor. */
