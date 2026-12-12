@@ -149,6 +149,15 @@ export const PROP_TYPES: Record<string, PropType> = {
       statuses: [{ id: 'wet', duration: 60 }],
     },
   },
+  big_bathtub_front: {
+    asset: 'big_bathtub_front',
+    interactionSide: 'bottom',
+    occupancy: {
+      activity: 'Taking a bath',
+      seconds: { min: 20, max: 40 },
+      statuses: [{ id: 'wet', duration: 60 }],
+    }
+  },
 };
 
 /**

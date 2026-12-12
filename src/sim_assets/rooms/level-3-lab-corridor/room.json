@@ -46,6 +46,16 @@
       "type": "light",
       "x": 745,
       "y": 127
+    },
+    {
+      "type": "work_panel",
+      "x": 413,
+      "y": 175
+    },
+    {
+      "type": "work_panel",
+      "x": 280,
+      "y": 175
     }
   ],
   "items": []

@@ -31,7 +31,8 @@ export const PROP_SHEET_OPTIONS: Record<string, { big?: boolean }> = {
   big_fake_window: { big: true },
   big_lunch_deposit: { big: true },
   big_lunch_table: { big: true },
-  big_sink_f: { big: true }
+  big_sink_f: { big: true },
+  big_bathtub_front: { big: true }
 };
 
 export const propCellSize = (asset: string): number => PROP_SHEET_OPTIONS[asset]?.big ? 192 : 96;

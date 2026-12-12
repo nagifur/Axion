@@ -55,6 +55,11 @@
       "type": "light",
       "x": 144,
       "y": 19
+    },
+    {
+      "type": "work_desk",
+      "x": 171,
+      "y": 25
     }
   ],
   "items": []
