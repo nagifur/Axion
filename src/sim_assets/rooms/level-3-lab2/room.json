@@ -1,0 +1,20 @@
+{
+  "name": "Lab Room",
+  "roomType": "entrance",
+  "level": 3,
+  "cameraGroup": "Level 3 Labs",
+  
+"instances": [
+    {
+      "id": "level-3-lab-05",
+      "name": "Lab 05",
+      "exits": {
+        "west": {
+          "room": "level-3-lab-corridor",
+          "door": "east"
+        }
+      }
+    }
+  ]
+  
+}

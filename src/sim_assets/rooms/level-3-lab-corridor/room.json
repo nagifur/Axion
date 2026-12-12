@@ -1,0 +1,52 @@
+{
+  "name": "Lab corridor",
+  "roomType": "corridor",
+  "level": 3,
+  "exits": {
+    "north-1": {
+      "room": "level-3-main-entrance",
+      "door": "south"
+    }
+  },
+  "doors": {
+    "north-1": {
+      "clearance": 3
+    },
+    "north-2": {
+      "clearance": 3
+    },
+    "north-3": {
+      "clearance": 3
+    },
+    "north-4": {
+      "clearance": 3
+    },
+    "north-5": {
+      "clearance": 3
+    },
+    "west": {
+      "clearance": 3
+    },
+    "east": {
+      "clearance": 3
+    }
+  },
+  "props": [
+    {
+      "type": "light",
+      "x": 624,
+      "y": 79
+    },
+    {
+      "type": "light",
+      "x": 499,
+      "y": 126
+    },
+    {
+      "type": "light",
+      "x": 745,
+      "y": 127
+    }
+  ],
+  "items": []
+}
