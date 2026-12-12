@@ -27,6 +27,8 @@ export interface PropActivity {
 export interface StandingUse extends PropActivity {
   /** Fractions along the interaction side; each is one reservable slot. */
   positions: readonly number[];
+  /** Work uses are scheduled duties, not leisure interactions. */
+  purpose?: 'work';
 }
 
 export interface PropType {
@@ -133,6 +135,26 @@ export const PROP_TYPES: Record<string, PropType> = {
       positions: [0.5],
       roomType: 'dorm',
       confirmSeconds: 3,
+    },
+  },
+  work_desk: {
+    asset: 'work_desk',
+    electric: true,
+    standingUse: {
+      purpose: 'work',
+      activity: 'Working at a desk',
+      seconds: { min: 30, max: 60 },
+      positions: [0.5],
+    },
+  },
+  work_panel: {
+    asset: 'work_panel',
+    electric: true,
+    standingUse: {
+      purpose: 'work',
+      activity: 'Working at a panel',
+      seconds: { min: 30, max: 60 },
+      positions: [0.5],
     },
   },
   // Breakable through the broken row of their sheets.

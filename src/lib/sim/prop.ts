@@ -141,6 +141,7 @@ export class Prop implements PlacedProp {
   private flickerPhaseLeft = 0;
   private flickerDark = false;
   private confirmationLeft = 0;
+  private readonly standingUsers = new Set<VoreActor>();
 
   constructor(data: PlacedProp) {
     this.type = data.type;
@@ -186,6 +187,12 @@ export class Prop implements PlacedProp {
   leave(actor: VoreActor) {
     if (this.occupant === actor) this.occupant = undefined;
     if (actor.insideProp === this) actor.insideProp = undefined;
+  }
+
+  /** Active standing users drive in-use artwork without hiding actors or claiming hidden occupancy. */
+  setStandingUser(actor: VoreActor, active: boolean) {
+    if (active) this.standingUsers.add(actor);
+    else this.standingUsers.delete(actor);
   }
 
   get switchable() {
@@ -413,7 +420,7 @@ export class Prop implements PlacedProp {
   /** Which state to draw, including states whose artwork has not been made yet. */
   get look(): PropLook | undefined {
     if (this.broken) return 'broken';
-    if (this.occupant || this.confirming) return 'occupied';
+    if (this.occupant || this.confirming || (this.standingUsers.size > 0 && this.operating)) return 'occupied';
     if (!this.powered || (this.switchable && !this.lit) || this.flickerOff) return 'off';
     return undefined;
   }

@@ -15,7 +15,7 @@ import { planDisposalResponse, planSecurity } from './security.ts';
 import { planEscortedStaff, planStaffEscort } from './trespass.ts';
 import { DEFAULT_BEHAVIOR } from './roster.ts';
 import { planRemainsDisposal } from './remainsDisposal.ts';
-import { checkInRefusal, freeStandingSlots, planPropTrip } from './propUse.ts';
+import { checkInRefusal, freeStandingSlots, isWorkstation, planPropTrip, planWork } from './propUse.ts';
 import { ROOM_TYPES, roomPreference, roomTypeDefinition, type RoomType } from './roomTypes.ts';
 import { ownedRoom } from './roomAssignments.ts';
 import { planNeeds } from './needsPlanning.ts';
@@ -121,14 +121,19 @@ export function planNext(agent: Agent, world: World): Task[] {
     agent.propTrip = undefined;
     return planSecurity(agent, world, agent.security);
   }
+  // Remains disposal is bodily upkeep and repairs are maintenance's own duty; both also preempt via planInterrupt.
   const voluntary = planVoluntaryTask(agent, world);
   if (voluntary) {
     agent.propTrip = undefined;
     return voluntary;
   }
+  // During work hours, workstations outrank every leisure choice, including a half-finished leisure prop trip.
+  const trip = agent.propTrip;
+  const work = planWork(agent, world, trip && isWorkstation(trip.prop) ? trip : undefined);
+  if (work) return work;
   if (agent.propTrip) {
-    const trip = planPropTrip(agent, world, agent.propTrip);
-    if (trip) return trip;
+    const leisure = planPropTrip(agent, world, agent.propTrip);
+    if (leisure) return leisure;
   }
 
   const context = planningContext(agent, world);
@@ -182,7 +187,7 @@ function planningContext(agent: Agent, world: World) {
   const storedItems = agent.item || agent.impostor ? [] : agent.inventory
     .filter((item) => accessCardLevel(item) === undefined);
   const occupiableProps = world.rooms.some((candidate) => (candidate === room || !candidate.cell) &&
-    candidate.props.some((prop) => !prop.broken && !prop.kind.checkIn &&
+    candidate.props.some((prop) => !prop.broken && !prop.kind.checkIn && !isWorkstation(prop) &&
       ((prop.kind.occupancy && !prop.occupant) || freeStandingSlots(prop, candidate).length > 0)));
 
   return {

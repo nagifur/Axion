@@ -10,6 +10,7 @@ import { exitThroughDoor, rideElevatorOut } from './transport.ts';
 import type { VoreActor } from './vore.ts';
 import type { World } from './world.ts';
 import { roomTypeDefinition, type RoomType } from './roomTypes.ts';
+import { scheduleFor } from './schedule.ts';
 
 const standingUsers = new WeakMap<Prop, Map<Agent, number>>();
 
@@ -20,8 +21,15 @@ function refreshStatuses(agent: Agent, use: PropActivity) {
 /** How someone uses the prop on foot: an ordinary standing use or a check-in. */
 export const standingUseOf = (prop: Prop): StandingUse | undefined => prop.kind.standingUse ?? prop.kind.checkIn;
 
-/** Check-in desks only work while powered and switched on; other standing props just need to be intact. */
-const standingUsable = (prop: Prop): boolean => prop.kind.checkIn ? prop.operating : !prop.broken;
+/** Workstations are props whose standing use is a scheduled duty (`purpose: 'work'`). */
+export const isWorkstation = (prop: Prop): boolean => prop.kind.standingUse?.purpose === 'work';
+
+/** Powered interactions need operating equipment; other standing props just need to be intact. */
+const standingUsable = (prop: Prop): boolean =>
+  prop.kind.checkIn || isWorkstation(prop) ? prop.operating : !prop.broken;
+
+const onWorkDuty = (agent: Agent, world: World): boolean =>
+  !agent.impostor && !agent.security && scheduleFor(agent.character, world.now()) === 'work';
 
 /** Why the agent cannot check in at this prop right now, or undefined if they can. */
 export function checkInRefusal(agent: Agent, world: World, prop: Prop): string | undefined {
@@ -67,7 +75,7 @@ export type PropDestination<Step> = ({ occupancy: PropActivity } & PropTarget) &
 
 /** Find an unoccupied prop whose entrance is reachable, including from the destination room's entrance. */
 export function findPropDestination<Step extends Door | Room>(
-  actor: VoreActor, world: World, accepts: (use: PropActivity, prop: Prop) => boolean,
+  actor: VoreActor, world: World, accepts: (use: PropActivity, prop: Prop, room: Room) => boolean,
   routeTo: (room: Room, point: Point) => Step | undefined, target?: PropTarget,
 ): PropDestination<Step> | undefined {
   const rooms = target ? [target.room] : [...world.rooms].sort((a, b) =>
@@ -77,7 +85,7 @@ export function findPropDestination<Step extends Door | Room>(
     if (room !== actor.room && room.cell) continue;
     for (const prop of target ? [target.prop] : room.props) {
       const occupancy = prop.kind.occupancy ?? standingUseOf(prop);
-      if (!room.props.includes(prop) || !occupancy || !accepts(occupancy, prop) || prop.broken || prop.occupant) continue;
+      if (!room.props.includes(prop) || !occupancy || !accepts(occupancy, prop, room) || prop.broken || prop.occupant) continue;
       if (!prop.kind.occupancy && !(actor instanceof Agent)) continue;
       const points = prop.kind.occupancy ? [prop.standPoint(room)] : freeStandingSlots(prop, room).map(({ point }) => point);
       for (const point of points) {
@@ -102,18 +110,20 @@ export function useStandingProp(prop: Prop): Task {
   if (!use) throw new Error(`${prop.type} has no standing-use definition.`);
   let room: Room;
   let walk: Task;
-  let washing = false;
+  let using = false;
   let remaining = 0;
   const release = (agent: Agent, world: World) => {
-    if (!washing) walk?.end?.(agent, world);
+    if (!using) walk?.end?.(agent, world);
     standingUsers.get(prop)?.delete(agent);
+    prop.setStandingUser(agent, false);
   };
   return {
     activity: use.activity,
     interruptible: true,
+    get exertion() { return using && use.purpose === 'work' ? 'working' : undefined; },
     start(agent, world) {
       if (standingUsers.get(prop)?.has(agent)) {
-        if (!washing) walk.start?.(agent, world);
+        if (!using) walk.start?.(agent, world);
         return;
       }
       room = agent.room;
@@ -130,15 +140,17 @@ export function useStandingProp(prop: Prop): Task {
       walk.start?.(agent, world);
     },
     update(agent, world, dt) {
-      if (agent.room !== room || !standingUsable(prop) || !room.props.includes(prop)) {
+      if (agent.room !== room || !standingUsable(prop) || !room.props.includes(prop) ||
+        (use.purpose === 'work' && !onWorkDuty(agent, world))) {
         agent.setPlan(world, []);
         return false;
       }
-      if (!washing) {
+      if (!using) {
         if (!walk.update(agent, world, dt)) return false;
-        washing = true;
+        using = true;
         agent.moving = false;
         agent.facing = prop.interactionFacing;
+        if (use.purpose === 'work') prop.setStandingUser(agent, true);
         refreshStatuses(agent, use);
         return false;
       }
@@ -193,14 +205,32 @@ export function useProp(prop: Prop, seconds: number, activity: string, complete?
 export function planPropTrip(
   agent: Agent, world: World, target?: PropTarget, checkInFor: RoomType | undefined = target?.prop.kind.checkIn?.roomType,
 ): Task[] | undefined {
-  const routeTo = (room: Room, point: Point) => stepTowardRoom(world, agent, room, point);
   const accepts = (_use: PropActivity, prop: Prop) => checkInFor
     ? prop.kind.checkIn?.roomType === checkInFor && !checkInRefusal(agent, world, prop)
-    : !prop.kind.checkIn;
+    : !prop.kind.checkIn && !isWorkstation(prop);
+  return planTrip(agent, world, accepts, target);
+}
+
+/** Workstations share ordinary prop routing and reservations, but only in the agent's work rooms. */
+export function planWork(agent: Agent, world: World, target?: PropTarget): Task[] | undefined {
+  agent.updateDarkness();
+  if (!onWorkDuty(agent, world) || agent.statuses.avoidsRoom) {
+    if (target) agent.propTrip = undefined;
+    return undefined;
+  }
+  const rooms = new Set(world.workRooms(agent.character));
+  return planTrip(agent, world, (_use, prop, room) => isWorkstation(prop) && rooms.has(room), target);
+}
+
+function planTrip(
+  agent: Agent, world: World, accepts: (use: PropActivity, prop: Prop, room: Room) => boolean, target?: PropTarget,
+): Task[] | undefined {
+  const routeTo = (room: Room, point: Point) => stepTowardRoom(world, agent, room, point);
   const destination = (target && findPropDestination(agent, world, accepts, routeTo, target)) ??
     findPropDestination(agent, world, accepts, routeTo);
   if (!destination) {
-    agent.propTrip = undefined;
+    // Only abandon the trip this search was continuing; a failed workstation search keeps a leisure trip.
+    if (target) agent.propTrip = undefined;
     return undefined;
   }
   const { prop, room, occupancy } = destination;

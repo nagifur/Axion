@@ -17,7 +17,7 @@ from its `PROP_TYPES` entry, or automatically detected power-off and broken artw
 | `impactArea` | Optional frame-relative rectangle used to measure distance from a tripping agent; defaults to the visible artwork's bounding box and is mirrored for flipped props. |
 | `dispenses` | Item type agents can get from the prop while it works and, if switchable, is on (see [Dispensers](assets.md#dispensers-vending-machines)). |
 | `occupancy` | Allows one actor inside, hiding them until they leave; defines an activity, duration range, optional `flushRemains`, and optional `statuses` to refresh during use. Stalls and bathtubs opt in. |
-| `standingUse` | Visible staff use: an activity, duration range, normalized `positions` along the interaction side, and optional `statuses` to refresh during use. Each position is one reserved slot. |
+| `standingUse` | Visible staff use: an activity, duration range, normalized `positions` along the interaction side, and optional `statuses` to refresh during use. Each position is one reserved slot. Set `purpose: 'work'` for scheduled workstation use rather than leisure. |
 | `breakParticles` | One or more particle sets and optional artwork-relative emission area to use when the prop breaks (see [Breakage Particles](assets.md#breakage-particles)). |
 
 `room.json` can set how a prop starts. Only props whose type allows it may use these:
@@ -69,6 +69,53 @@ the configured interaction side and walkable floor; inaccessible slots are exclu
 `big_sink_f` provides three bottom-side slots. Washing hands takes 3–5 simulation
 seconds and refreshes `wet` while washing, leaving it active briefly afterward.
 This does not use a stall's hidden occupancy or change its disposal behavior.
+
+### Workstations
+
+`work_desk` and `work_panel` provide one visible standing workstation each. During
+their own scheduled work hours, genuine staff prioritize a free, reachable workstation
+in their eligible work rooms over ordinary activities (including standing still).
+Existing work-room clearance, ownership, floor preferences, doors and elevator routing
+still apply. Local workstations are preferred; trips to other work rooms persist across
+room and floor transitions and reselect if the destination becomes unavailable.
+`planNext` decides in this order:
+
+1. Staff escorts, needs, personal lighting and security duties.
+2. Remains disposal (bodily upkeep) and maintenance repairs (that job's own work;
+   repairs also preempt workstation use through `planInterrupt`).
+3. **Workstations**, including continuing a multi-room workstation trip.
+4. A pending leisure prop trip, then weighted ordinary activities.
+
+A workstation search that finds nothing leaves a pending leisure trip intact. If every
+eligible station is busy, inaccessible or unavailable, ordinary planning remains the fallback.
+
+Work uses reserve their slot throughout the approach, face the interaction side on
+arrival, and last 30–60 simulation seconds before the next decision. Only actual use
+counts as working exertion; the approach uses normal walking exertion. Both types
+are electric and require power, an intact prop and, if switchable, an on switch.
+They release their slot when a break/lunch/free period begins, equipment loses
+power or is switched off, or ordinary standing-use cleanup applies. They are never
+chosen by leisure prop trips or impostors. Security staff keep their assigned duties.
+Workstation artwork uses the fourth sheet row while actively used, not during the
+approach. Supply that row for new workstation sheets; missing state artwork follows
+the renderer's existing placeholder behavior. Other standing uses keep their existing
+artwork behavior.
+
+To add another workstation, define its capabilities in `PROP_TYPES`, then place
+it normally in `room.json`; no planner changes or prop-name checks are needed:
+
+```ts
+standingUse: {
+  purpose: 'work',
+  activity: 'Operating lab equipment',
+  seconds: { min: 30, max: 60 },
+  positions: [0.5],
+}
+```
+
+Add more normalized `positions` for independent users, configure `interactionSide`
+for differently oriented equipment, and set `electric: true` when power is required.
+Placed props retain the editor's interaction-side and mirroring support.
 
 Staff with the `Maintenance` job title (case-insensitive, at any clearance level)
 prioritize the nearest reachable broken prop, passage door, or door panel in their

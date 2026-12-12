@@ -244,6 +244,7 @@ test('three staff visibly use distinct bottom-side sink slots; a fourth cannot c
     assert.equal(user.insideProp, undefined);
     assert.equal(renderer.isVisible(user, world), true);
   }
+  assert.equal(prop.look, undefined, 'ordinary standing uses keep their existing artwork');
   for (const user of users) user.setPlan(world, [wait(100, 'Finished')]);
   assert.equal(freeStandingSlots(prop, washroom).length, 3);
   world.update(WET_SECONDS - 0.01);
