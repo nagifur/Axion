@@ -106,16 +106,19 @@ artwork behavior.
 #### Rotating between stations
 
 Workers keep returning to the same station session after session until they have
-worked there for its `stint` (2–5 simulation minutes for both current types), then
+worked there for its `stint` (1–3 simulation minutes for both current types), then
 look for a different free station. They first skip both their current and previous
 station, so three or more stations are visited in turn instead of alternating
-between two, then accept the previous one, and stay put if nothing else is free (they
-check again after every session). The current stint lives on `Agent.workStint` and
-restarts after a break, lunch or the end of the work day. Omit `stint` to keep
-workers at one station indefinitely.
+between two, then accept the previous one. Stations are usually scarcer than
+workers, so if every other station is taken the worker steps away for a short stretch
+(`STEP_AWAY` in `propUse.ts`, 10–25 s), freeing their station for a waiting colleague,
+and then takes whichever station is free, preferring any but the one they left.
+The current stint lives on `Agent.workStint` (its `prop` is empty while stepped away)
+and restarts after a break, lunch or the end of the work day; trips for food or drink
+do not reset it. Omit `stint` to keep workers at one station indefinitely.
 
 To add another workstation, use the shared `workstation(activity)` helper in
-`PROP_TYPES` (30–60 s sessions, 2–5 min stints, one slot), or spell out the capabilities,
+`PROP_TYPES` (30–60 s sessions, 1–3 min stints, one slot), or spell out the capabilities,
 then place it normally in `room.json`; no planner changes or prop-name checks are needed:
 
 ```ts
@@ -125,7 +128,7 @@ standingUse: {
   purpose: 'work',
   activity: 'Operating lab equipment',
   seconds: { min: 30, max: 60 },
-  stint: { min: 120, max: 300 },
+  stint: { min: 60, max: 180 },
   positions: [0.5],
 }
 ```

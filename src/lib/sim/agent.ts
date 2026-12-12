@@ -100,8 +100,11 @@ export class Agent {
   /** Currently hidden inside a prop, or travelling voluntarily to one. */
   insideProp?: Prop;
   propTrip?: { room: Room; prop: Prop };
-  /** Time worked at the current workstation, its stint limit, and the station worked before it. */
-  workStint?: { prop: Prop; worked: number; limit: number; previous?: Prop };
+  /**
+   * Time worked at the current workstation, its stint limit, and the station worked before it.
+   * `prop` is undefined while the worker has stepped away to free their station for someone else.
+   */
+  workStint?: { prop?: Prop; worked: number; limit: number; previous?: Prop };
   spot?: Spot;
   /** Loose item this agent is on their way to pick up, so others leave it to them. */
   curiousAbout?: Item;

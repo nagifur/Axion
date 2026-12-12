@@ -1,11 +1,11 @@
 import { Agent, type Task } from './agent.ts';
 import type { Prop } from './prop.ts';
 import type { PropActivity, StandingUse } from './propTypes.ts';
-import { range } from './random.ts';
+import { random, range } from './random.ts';
 import type { Door, Point, Room } from './room.ts';
 import { assignRoom, ownedRoom, vacantRoom } from './roomAssignments.ts';
 import { stepTowardRoom, workstationRooms } from './routing.ts';
-import { walkTo } from './tasks.ts';
+import { wait, walkTo } from './tasks.ts';
 import { exitThroughDoor, rideElevatorOut } from './transport.ts';
 import type { VoreActor } from './vore.ts';
 import type { World } from './world.ts';
@@ -217,22 +217,31 @@ function logWork(agent: Agent, prop: Prop, use: StandingUse, dt: number) {
   const current = agent.workStint;
   if (current?.prop !== prop) {
     const limit = use.stint ? range(use.stint.min, use.stint.max) : Infinity;
-    agent.workStint = { prop, worked: 0, limit, previous: current?.prop };
+    agent.workStint = { prop, worked: 0, limit, previous: current?.prop ?? current?.previous };
   }
   agent.workStint!.worked += dt;
 }
 
+type StationPreference = (prop: Prop) => boolean;
+
+/** A short in-place break that frees a station for a colleague when every other one is taken. */
+const STEP_AWAY = { activity: 'Stretching', seconds: { min: 10, max: 25 } };
+
 /**
- * Station choices, most to least preferred. Mid-stint a worker sticks to their station. Once the
- * stint is over they first avoid both their current and previous station (so three stations rotate
- * instead of ping-ponging), then just the current one, and finally stay put rather than stop working.
+ * Station choices, most to least preferred. Mid-stint a worker sticks to their
+ * station. Once the stint is over they look for one that is neither their current nor previous
+ * station (so three stations rotate instead of ping-ponging), then any other one. With every
+ * other station taken they step away for a short stretch (`STEP_AWAY`), freeing theirs for a
+ * colleague, and afterwards take whichever is free, preferring anything but the one they just left.
  */
-function stationPreferences(agent: Agent): ((prop: Prop) => boolean)[] {
+function stationPreferences(agent: Agent): StationPreference[] {
   const stint = agent.workStint;
   const any = () => true;
   if (!stint) return [any];
-  if (stint.worked < stint.limit) return [(prop) => prop === stint.prop, any];
-  return [(prop) => prop !== stint.prop && prop !== stint.previous, (prop) => prop !== stint.prop, any];
+  const { prop: current, previous } = stint;
+  if (!current) return [(prop) => prop !== previous, any];
+  if (stint.worked < stint.limit) return [(prop) => prop === current, any];
+  return [(prop) => prop !== current && prop !== previous, (prop) => prop !== current];
 }
 
 /** Workstations share ordinary prop routing and reservations, but only on the agent's work floors. */
@@ -244,12 +253,19 @@ export function planWork(agent: Agent, world: World, target?: PropTarget): Task[
     return undefined;
   }
   const rooms = new Set(workstationRooms(world, agent.character));
-  for (const preferred of stationPreferences(agent)) {
+  const preferences = stationPreferences(agent);
+  for (const preferred of preferences) {
     const plan = planTrip(agent, world, (_use, prop, room) =>
       isWorkstation(prop) && rooms.has(room) && preferred(prop), target);
     if (plan) return plan;
   }
-  return undefined;
+  const stint = agent.workStint;
+  if (!stint?.prop || stint.worked < stint.limit) return undefined;
+  agent.workStint = { ...stint, prop: undefined, previous: stint.prop };
+  return [
+    walkTo(agent.room.randomFloorPoint(random, agent), 'Stepping away'),
+    wait(range(STEP_AWAY.seconds.min, STEP_AWAY.seconds.max), STEP_AWAY.activity, 'front'),
+  ];
 }
 
 function planTrip(

@@ -85,12 +85,12 @@ const glassPane = (area: Rect): Pick<PropType, 'impactArea' | 'breakParticles'> 
 });
 
 /** Prop types that rooms can place in their room.json. */
-/** Shared pacing for workstations: 30–60 s sessions, moving on after 2–5 minutes at one station. */
+/** Shared pacing for workstations: 30–60 s sessions, moving on after 1–3 minutes at one station. */
 const workstation = (activity: string): StandingUse => ({
   purpose: 'work',
   activity,
   seconds: { min: 30, max: 60 },
-  stint: { min: 120, max: 300 },
+  stint: { min: 60, max: 180 },
   positions: [0.5],
 });
 

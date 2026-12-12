@@ -133,7 +133,7 @@ test('after a stint, workers rotate through other free stations instead of ping-
   const { world, room, agent } = workplace(t,
     [workstation('work_desk', 20), workstation('work_panel', 50), workstation('work_panel', 80)]);
   const [a, b, c] = room.props.slice(1);
-  // Math.random is 0.5: 45 s sessions and a 210 s stint, so a move comes after five sessions.
+  // Math.random is 0.5: 45 s sessions and a 120 s stint, so a move comes after three sessions.
   const order = stationsWorked(world, agent, 1000);
   assert.ok(order.length >= 4, `moved between stations: ${order.map((prop) => prop.x)}`);
   const cycle = order.slice(0, 3);
@@ -142,7 +142,7 @@ test('after a stint, workers rotate through other free stations instead of ping-
   assert.equal(order[3], order[0], 'then the rotation starts over');
 });
 
-test('a worker whose stint is over keeps working when no other station is free', (t) => {
+test('a worker whose stint is over steps away when every other station is taken, freeing theirs', (t) => {
   const { world, room, agent, prop } = workplace(t, [workstation(), workstation('work_panel', 85)]);
   const other = room.props[2];
   const colleague = world.spawn(character('3', 'colleague'), room, other.standPoint(room));
@@ -151,13 +151,17 @@ test('a worker whose stint is over keeps working when no other station is free',
   assert.equal(colleague.activity, 'Working at a panel');
   colleague.update = () => {};
 
-  agent.workStint = { prop, worked: Infinity, limit: 0 };
-  agent.setPlan(world, planNext(agent, world));
-  agent.update(world, 0.1);
-  assert.equal(agent.activity, 'Working at a desk', 'the only free station is the current one');
+  agent.workStint = { prop, worked: 999, limit: 120 };
+  assert.deepEqual(planWork(agent, world).map((task) => task.activity), ['Stepping away', 'Stretching'],
+    'no other station is free, so the worker steps away');
+  assert.deepEqual(agent.workStint, { prop: undefined, worked: 999, limit: 120, previous: prop });
+  const waiting = world.spawn(character('3', 'waiting'), room, { x: 65, y: 65 });
+  assert.equal(planWork(waiting, world)?.[0].activity, 'Working at a desk', 'the freed desk goes to a colleague');
 
+  assert.equal(planWork(agent, world)?.[0].activity, 'Working at a desk',
+    'after stepping away the worker may return when their old station is the only free one');
   colleague.setPlan(world, []);
-  assert.equal(planWork(agent, world)[0].activity, 'Working at a panel', 'moves once another frees up');
+  assert.equal(planWork(agent, world)?.[0].activity, 'Working at a panel', 'but prefers any other free station');
 });
 
 test('stints restart after time away from work', (t) => {
