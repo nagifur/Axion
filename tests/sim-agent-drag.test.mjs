@@ -23,9 +23,9 @@ const character = (id) => ({
   behavior: { speed: 1, napChance: 0, clumsy: false, social: 0, ghost: false },
 });
 
-async function setup(destinationId) {
+async function setup(destinationRoom) {
   const room = new Room(await loadRoom('level-1-offices'));
-  const destination = destinationId ? new Room(await loadRoom(destinationId)) : undefined;
+  const destination = typeof destinationRoom === 'string' ? new Room(await loadRoom(destinationRoom)) : destinationRoom;
   const world = new World({ roster: [], rooms: destination ? [room, destination] : [room], now: () => new Date(2026, 0, 1, 9) });
   world.arrive = () => undefined;
   const logs = [];
@@ -259,9 +259,8 @@ test('green floor with insufficient walking clearance still rejects a direct dro
 });
 
 test('cross-room air drops release reservations and conversations before falling in the destination', async (t) => {
-  const { world, room, agent } = await setup();
   const destination = fallingSetup().room;
-  world.rooms.push(destination);
+  const { world, room, agent } = await setup(destination);
   const partner = world.spawn(character('partner'), room, { x: 240, y: 180 });
   startConversation(agent, partner, world, true);
   agent.spot = room.spots[0];

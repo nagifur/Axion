@@ -123,7 +123,7 @@ test('Reef chooses vore 10% of the time and otherwise escorts; larger targets ar
 test('trespass policies work for configured staff without a special character ID', (t) => {
   const { world, hall, reef, target } = setup({ witness: true });
   reef.removed = true;
-  world.agents = world.agents.filter((agent) => agent !== reef);
+  world.removeFromCamera(reef);
   SIM_OVERRIDES['custom-enforcer'] = { trespassResponse: { swallowChance: 1, sizeRatio: 2 } };
   t.after(() => { delete SIM_OVERRIDES['custom-enforcer']; });
   const enforcer = standing(world, hall,

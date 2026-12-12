@@ -391,7 +391,9 @@ or pasted into `room.json`. **Revert to saved layout** restores the last success
 saved layout. Edits made while a save is in flight remain marked as unsaved, even if
 you switch cameras. For a room instance, saving updates its shared template's
 `room.json`; other instances pick up the change on reload, not in the running simulation.
-Runtime item drops and pickups are not written into the authored layout.
+Save and Copy use the same authored layout data; the clipboard formatting does
+not affect the save request. Runtime item drops and pickups are not written
+into the authored layout.
 
 ## Drawing Prop Collision
 

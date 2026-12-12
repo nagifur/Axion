@@ -68,7 +68,7 @@ export class RemainsLifecycle {
       actor.alpha = 1;
       actor.enteredRoomAt = this.world.time;
       for (const item of remains.items.splice(0)) actor.receiveStoredItem(item);
-      this.world.agents.push(actor);
+      this.world.addToCamera(actor);
     } else {
       actor.consumed = false;
       actor.reposition(room, point);
@@ -83,7 +83,7 @@ export class RemainsLifecycle {
     if (actor instanceof Agent) {
       actor.finishDeath(world);
       if (actor.security && world.elevatorFor(actor.security.post)) world.staffSecurityPost(actor.security.post);
-      world.agents = world.agents.filter((other) => other !== actor);
+      world.removeFromCamera(actor);
     }
     const items = actor instanceof Agent ? actor.takeAllItems() : [];
     const remains = new Remains({ actor, type: null, form, disposal: outcomeFor(null, form).disposal, items, wait: 0 });

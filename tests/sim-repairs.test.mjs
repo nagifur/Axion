@@ -212,17 +212,19 @@ test('only reachable damage in the current room is considered, preferring the ne
   }]);
   assert.equal(planRepair(agent, world)[0].repairTarget.prop, prop);
   const away = makeRoom('away', 1, [prop.toData()]);
-  world.rooms.push(away);
   room.setProps([]);
-  assert.equal(planRepair(agent, world), undefined, 'does not travel for remote non-critical damage');
+  const remoteWorld = new World({ rooms: [room, away], roster: [] });
+  const worker = remoteWorld.spawn(staff('worker'), room, agent);
+  assert.equal(planRepair(worker, remoteWorld), undefined, 'does not travel for remote non-critical damage');
 
   const divided = new Room({
     id: 'divided', name: 'divided', level: 1, camera: '', width: 220, height: 140,
     nav: { floor: Array.from({ length: 140 }, () => [0, 85, 135, 220]), exits: [] },
     props: [{ ...prop.toData(), x: 160, w: 30 }], links: {},
   });
-  const stranded = world.spawn(staff('stranded'), divided, { x: 30, y: 100 });
-  assert.equal(planRepair(stranded, world), undefined, 'does not walk across disconnected floor');
+  const dividedWorld = new World({ rooms: [divided], roster: [] });
+  const stranded = dividedWorld.spawn(staff('stranded'), divided, { x: 30, y: 100 });
+  assert.equal(planRepair(stranded, dividedWorld), undefined, 'does not walk across disconnected floor');
   stranded.character.behavior.ghost = true;
   assert.ok(planRepair(stranded, world), 'ghosts keep their existing ability to cross obstacles');
 });

@@ -30,8 +30,12 @@ export class WorldPopulation {
   }
 
   pickArrival(world: World): SimCharacter | undefined {
+    const present = new Set<string>();
+    for (const agent of world.everyone()) {
+      if (!agent.impostor) present.add(agent.character.id);
+    }
     const candidates = world.roster.filter((character) =>
-      !world.isPresent(character.id) && !world.vore.consumed.has(character.id) && (this.returnAt.get(character.id) ?? 0) <= world.time);
+      !present.has(character.id) && !world.vore.consumed.has(character.id) && (this.returnAt.get(character.id) ?? 0) <= world.time);
     return weightedPick(candidates);
   }
 

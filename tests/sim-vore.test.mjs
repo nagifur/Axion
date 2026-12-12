@@ -106,7 +106,7 @@ function holdRemains(predator, prey, type = 'oral', waitSeconds = 0) {
   return remains;
 }
 
-function connectedDisposalRooms({ restroom = true, physical = false } = {}) {
+function connectedDisposalRooms({ restroom = true, physical = false, extraRooms = [] } = {}) {
   setRandomSource(() => 0.99);
   const data = (id, side, to, isRestroom = false) => ({
     id, name: id, camera: id, level: 3, width: 240, height: 160, restroom: isRestroom,
@@ -124,7 +124,7 @@ function connectedDisposalRooms({ restroom = true, physical = false } = {}) {
   });
   const hall = new Room(data('hall', 'east', 'washroom'));
   const washroom = new Room(data('washroom', 'west', 'hall', restroom));
-  const world = new World({ rooms: [hall, washroom], roster: [], creatureRoster: [] });
+  const world = new World({ rooms: [hall, washroom, ...extraRooms], roster: [], creatureRoster: [] });
   world.arrive = () => undefined;
   return { world, hall, washroom };
 }
@@ -891,7 +891,7 @@ for (const kind of ['staff', 'creature']) {
     const witness = standing(world, hall, person('witness', ['None']), { x: 110, y: 100 });
     step(world, 0.2);
     assert.ok(predator.vore.remains.includes(remains), 'a witness interrupts disposal');
-    world.agents = world.agents.filter((actor) => actor !== witness);
+    world.removeFromCamera(witness);
     step(world, 6);
     assert.ok(predator.vore.remains.includes(remains), 'interrupted disposal must start over');
     for (let i = 0; i < 300 && !hall.remains.includes(remains); i++) world.update(0.1);
@@ -932,7 +932,7 @@ for (const [kind, facing] of [['staff', 'right'], ['creature', 'left']]) {
       for (const outcome of outcomes) {
         const { world, hall } = setup();
         const prey = standing(world, hall, person('meal', ['Prey']), { x: 104, y: 100 });
-        world.agents = world.agents.filter((actor) => actor !== prey);
+        world.removeFromCamera(prey);
         const predator = kind === 'staff'
           ? standing(world, hall, person('pred', ['Predator'], '6 m'), { x: 100, y: 100 })
           : addCreature(world, hall, beast('pred', ['Predator']), { x: 100, y: 100 });
@@ -982,7 +982,7 @@ test('releasing an absorbing predator keeps its already selected urine outcome',
 test('each remains type uses the selected outcome activity and duration', () => {
   for (const type of Object.keys(VORE_TYPES)) {
     const { world, hall, pred, meal } = duel();
-    world.agents = world.agents.filter((actor) => actor !== meal);
+    world.removeFromCamera(meal);
     const { disposal } = VORE_TYPES[type].outcomes.at(-1);
     disposal.seconds = 3;
     const remains = holdRemains(pred, meal, type);
@@ -999,7 +999,7 @@ test('staff and creatures seek an accessible empty restroom before a private cur
   for (const kind of ['staff', 'creature']) {
     const { world, hall, washroom } = connectedDisposalRooms();
     const prey = standing(world, hall, person('meal', ['Prey']), { x: 40, y: 100 });
-    world.agents = world.agents.filter((actor) => actor !== prey);
+    world.removeFromCamera(prey);
     const predator = kind === 'staff'
       ? standing(world, hall, person('pred', ['Predator'], '6 m'), { x: 40, y: 100 })
       : addCreature(world, hall, beast('pred', ['Predator']), { x: 40, y: 100 });
@@ -1036,7 +1036,7 @@ test('disposal relief shakes staff and creatures only during the stationary acti
   for (const kind of ['staff', 'creature']) {
     const { world, hall } = setup();
     const prey = standing(world, hall, person('meal', ['Prey']), { x: 100, y: 100 });
-    world.agents = world.agents.filter((actor) => actor !== prey);
+    world.removeFromCamera(prey);
     const predator = kind === 'staff'
       ? standing(world, hall, person('pred', ['Predator'], '6 m'), { x: 100, y: 100 })
       : addCreature(world, hall, beast('pred', ['Predator']), { x: 100, y: 100 });
@@ -1060,7 +1060,7 @@ test('disposal relief shakes staff and creatures only during the stationary acti
     const witness = standing(world, hall, person('witness', ['None']), { x: 110, y: 100 });
     world.update(0.1);
     assert.equal(predator.disposalActivityTime, undefined, `${kind}: interruption stops the effect`);
-    world.agents = world.agents.filter((actor) => actor !== witness);
+    world.removeFromCamera(witness);
     step(world, 20);
     assert.equal(predator.disposalActivityTime, undefined, `${kind}: completion stops the effect`);
   }
@@ -1069,7 +1069,7 @@ test('disposal relief shakes staff and creatures only during the stationary acti
 test('an occupied restroom falls back to a private room, then a corner', () => {
   const { world, hall, washroom } = connectedDisposalRooms();
   const prey = standing(world, hall, person('meal', ['Prey']), { x: 40, y: 100 });
-  world.agents = world.agents.filter((actor) => actor !== prey);
+  world.removeFromCamera(prey);
   const pred = standing(world, hall, person('pred', ['Predator'], '6 m'), { x: 40, y: 100 });
   const witness = standing(world, washroom, person('witness', ['None']), { x: 70, y: 100 });
   const first = holdRemains(pred, prey);
@@ -1099,7 +1099,7 @@ test('an occupied restroom falls back to a private room, then a corner', () => {
 
 test('urgent actions, fear and new witnesses interrupt disposal without releasing the remains', () => {
   const { world, hall, pred, meal } = duel();
-  world.agents = world.agents.filter((actor) => actor !== meal);
+  world.removeFromCamera(meal);
   const remains = holdRemains(pred, meal, 'cock');
   pred.setPlan(world, [{ ...wait(20, 'Running away'), urgent: true }]);
   step(world, 3);
@@ -1117,7 +1117,7 @@ test('urgent actions, fear and new witnesses interrupt disposal without releasin
   const witness = standing(world, hall, person('witness', ['None']), { x: 110, y: 100 });
   step(world, 0.2);
   assert.ok(pred.vore.remains.includes(remains), 'a witness interrupts private disposal');
-  world.agents = world.agents.filter((actor) => actor !== witness);
+  world.removeFromCamera(witness);
   step(world, 10);
   assert.ok(pred.vore.remains.includes(remains), 'interrupted progress was not completed');
   for (let i = 0; i < (remains.disposal.seconds + 10) * 10 && !hall.remains.includes(remains); i++) {
@@ -1128,14 +1128,13 @@ test('urgent actions, fear and new witnesses interrupt disposal without releasin
 
 test('without an accessible restroom, staff and creatures find an empty reachable room', () => {
   for (const kind of ['staff', 'creature']) {
-    const { world, hall, washroom } = connectedDisposalRooms({ restroom: false });
     const unreachable = new Room({
       id: 'unreachable', name: 'unreachable', camera: 'unreachable', level: 3, width: 240, height: 160,
       restroom: true, nav: { floor: Array.from({ length: 160 }, () => [0, 240]), exits: [] }, props: [], links: {},
     });
-    world.rooms.push(unreachable);
+    const { world, hall, washroom } = connectedDisposalRooms({ restroom: false, extraRooms: [unreachable] });
     const prey = standing(world, hall, person('meal', ['Prey']), { x: 40, y: 100 });
-    world.agents = world.agents.filter((actor) => actor !== prey);
+    world.removeFromCamera(prey);
     standing(world, hall, person('witness', ['None']), { x: 100, y: 100 });
     const predator = kind === 'staff'
       ? standing(world, hall, person('pred', ['Predator'], '6 m'), { x: 40, y: 100 })
@@ -1158,7 +1157,7 @@ test('creatures choose disposal routes using their configured door opening, not 
     CREATURE_TUNING.squeezeOpening = required;
 
     const prey = standing(world, hall, person('meal', ['Prey']), { x: 40, y: 100 });
-    world.agents = world.agents.filter((actor) => actor !== prey);
+    world.removeFromCamera(prey);
     const predator = addCreature(world, hall, beast('pred', ['Predator']), { x: 40, y: 100 });
     const remains = holdRemains(predator, prey);
     step(world, 30);
@@ -1185,7 +1184,7 @@ test('staff can reach an accessible restroom on another floor by elevator', () =
   const world = new World({ rooms: [hall, restroom], roster: [] });
   world.arrive = () => undefined;
   const prey = standing(world, hall, person('meal', ['Prey']), { x: 60, y: 100 });
-  world.agents = world.agents.filter((actor) => actor !== prey);
+  world.removeFromCamera(prey);
   const predator = standing(world, hall, person('pred', ['Predator'], '6 m'), { x: 60, y: 100 });
   const remains = holdRemains(predator, prey);
   step(world, 60);
@@ -1208,7 +1207,7 @@ test('a creature does not interrupt a hunt to dispose of remains', () => {
 test('a creature walks to a reachable corner before showing the disposal effect', () => {
   const { world, hall } = setup();
   const prey = standing(world, hall, person('meal', ['Prey']), { x: 120, y: 80 });
-  world.agents = world.agents.filter((actor) => actor !== prey);
+  world.removeFromCamera(prey);
   standing(world, hall, person('witness', ['None']), { x: 100, y: 100 });
   const predator = addCreature(world, hall, beast('pred', ['Predator']), { x: 120, y: 80 });
   const remains = holdRemains(predator, prey, 'anal');
@@ -1227,7 +1226,7 @@ test('a creature walks to a reachable corner before showing the disposal effect'
 test('a new security call interrupts disposal before dispatching to another room', () => {
   const { world, hall, washroom } = connectedDisposalRooms({ restroom: false });
   const prey = standing(world, hall, person('meal', ['Prey']), { x: 40, y: 100 });
-  world.agents = world.agents.filter((actor) => actor !== prey);
+  world.removeFromCamera(prey);
   const guard = standing(world, hall, person('guard', ['Predator'], '6 m'), { x: 40, y: 100 });
   guard.security = { post: hall, relieved: false };
   const remains = holdRemains(guard, prey);
@@ -1693,9 +1692,8 @@ test('applying a remains status turns someone on the floor into that pile, belon
 });
 
 test('a creature given a remains status leaves that pile in its cell', () => {
-  const { world } = setup();
   const cell = flatRoom('cell', true);
-  world.rooms.push(cell);
+  const { world } = setup(cell);
   const creature = addCreature(world, cell, beast('thing', ['None']), { x: 60, y: 90 });
   assert.equal(creature.statuses.apply('scat'), true);
   world.update(0.1);

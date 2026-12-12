@@ -36,7 +36,7 @@ const CHAT_RANGE = 260;
 export interface WorldOptions {
   roster: SimCharacter[];
   creatureRoster?: SimCreature[];
-  rooms: Room[];
+  rooms: readonly Room[];
   now?: () => Date;
   levels?: LevelDefinitions;
   events?: Readonly<Record<string, EventDefinition<World>>>;
@@ -59,11 +59,10 @@ interface Ride {
 
 export class World {
   time = 0;
-  /** People in a room on camera. */
-  agents: Agent[] = [];
+  private cameraAgents: Agent[] = [];
   readonly creatures: readonly Creature[];
   readonly roster: SimCharacter[];
-  readonly rooms: Room[];
+  readonly rooms: readonly Room[];
   readonly now: () => Date;
   hooks: WorldHooks = {};
   readonly particles = new ParticleSystem();
@@ -81,7 +80,7 @@ export class World {
 
   constructor(options: WorldOptions) {
     this.roster = options.roster;
-    this.rooms = options.rooms;
+    this.rooms = Object.freeze([...options.rooms]);
     this.creatures = assignCellOccupants(options.creatureRoster ?? [], this.rooms);
     this.now = options.now ?? (() => new Date());
     this.events = new EventState(this, this, 'Facility', { ...FACILITY_EVENTS, ...options.events });
@@ -108,6 +107,20 @@ export class World {
 
   achieve(id: string, room?: Room) {
     this.hooks.achieve?.(id, room);
+  }
+
+  /** People in a room on camera, in insertion order. */
+  get agents(): readonly Agent[] {
+    return this.cameraAgents;
+  }
+
+  /** Changes camera membership only; callers own the actor's lifecycle transition. */
+  addToCamera(agent: Agent) {
+    if (!this.cameraAgents.includes(agent)) this.cameraAgents.push(agent);
+  }
+
+  removeFromCamera(agent: Agent) {
+    this.cameraAgents = this.cameraAgents.filter((other) => other !== agent);
   }
 
   room(id: string): Room | undefined {
@@ -284,7 +297,7 @@ export class World {
     const agent = new Agent(character, room, at, impostor);
     agent.arrivedAt = this.time;
     agent.enteredRoomAt = this.time;
-    this.agents.push(agent);
+    this.addToCamera(agent);
     if (impostor) {
       const resident = this.creatures.find((creature) => creature.character.id === impostor.id);
       if (resident?.contained) resident.away = true;
@@ -373,7 +386,7 @@ export class World {
       return;
     }
     const from = agent.room;
-    this.agents = this.agents.filter((other) => other !== agent);
+    this.removeFromCamera(agent);
     agent.setPlan(this, [], !agent.leaving);
     agent.spot = undefined;
     agent.room = destination;
@@ -396,7 +409,7 @@ export class World {
     agent.facing = 'front';
     agent.alpha = 1;
     agent.enteredRoomAt = this.time;
-    this.agents.push(agent);
+    this.addToCamera(agent);
     if (agent.dead) {
       agent.layer = 'room';
       return;
@@ -412,7 +425,7 @@ export class World {
     agent.releaseStaffEscort(this);
     agent.removed = true;
     agent.setPlan(this, []);
-    this.agents = this.agents.filter((other) => other !== agent);
+    this.removeFromCamera(agent);
     const name = agent.character.name;
     const { room } = agent;
 

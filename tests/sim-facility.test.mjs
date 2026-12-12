@@ -329,10 +329,11 @@ test('voluntary door and elevator plans respect clearance, but impostors do not'
   const rooms = await facility();
   const activities = [...AGENT_ACTIVITIES];
   t.after(() => AGENT_ACTIVITIES.splice(0, AGENT_ACTIVITIES.length, ...activities));
+  const offices = rooms.find((room) => room.id === 'level-1-offices');
+  const gallery = rooms.find((room) => room.id === 'level-4-gallery');
+  const { side, inside, outside } = offices.linkedDoors[0];
+  offices.doors.push({ side, inside, outside, id: 'restricted', to: { room: gallery.id, door: 'north' } });
   const world = new World({ roster: [], rooms, now: noon });
-  const offices = world.room('level-1-offices');
-  const gallery = world.room('level-4-gallery');
-  offices.doors.push({ ...offices.linkedDoors[0], id: 'restricted', to: { room: gallery.id, door: 'north' } });
   const agent = world.spawn({ ...character('limited'), accessLevel: '3' }, offices, offices.elevator.front);
   world.time = agent.arrivedAt = 30;
   t.mock.method(offices, 'route', () => []);
@@ -424,6 +425,8 @@ test('riding the elevator down to level 2', async () => {
   world.hooks.log = (text) => log.push(text);
 
   const agent = world.spawn(roster[0], offices, offices.randomFloorPoint());
+  const removed = [];
+  world.hooks.removed = (actor) => removed.push(actor);
   agent.setPlan(world, [rideElevatorOut(lobby)]);
   const lights = { offices: new Set(), lobby: new Set() };
   let rode = false;
@@ -441,6 +444,8 @@ test('riding the elevator down to level 2', async () => {
   assert.ok(rode, 'the agent spent time inside the moving car');
   assert.equal(agent.room, lobby);
   assert.equal(agent.layer, 'room');
+  assert.deepEqual(world.agentsIn(lobby), [agent]);
+  assert.deepEqual(removed, [], 'changing camera membership is not a departure from the facility');
   assert.ok(lights.offices.has('down') && !lights.offices.has('up'), 'level 2 is down from level 1');
   assert.ok(lights.lobby.has('down'), 'the car arrives at level 2 going down');
   assert.ok(log.some((line) => line.includes('from Level 1 to Level 2')));

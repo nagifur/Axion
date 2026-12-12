@@ -34,7 +34,7 @@ function attackSetup(t, containmentClass = 'M', roll = 0) {
     title: 'Target', position: 'Researcher', species: 'Human', accessLevel: 3, employeeID: 1,
     positiveTraits: [], negativeTraits: [],
   } }), home, { x: 50, y: 80 });
-  world.agents.push(agent);
+  world.addToCamera(agent);
   creature.x = 40;
   creature.y = 80;
   const logs = [];

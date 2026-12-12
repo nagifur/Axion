@@ -372,9 +372,11 @@ test('saved layout snapshots track authored items and reset to the saved state e
   editor.selected = prop;
   editor.nudge(5, 0);
   const snapshot = editor.snapshot();
-  assert.deepEqual(JSON.parse(`{${snapshot.snippet}}`).items, [{ type: 'can', x: 302, y: 53 }],
+  assert.deepEqual(snapshot.layout, JSON.parse(`{${editor.snippet()}}`), 'copy and save use the same authored data');
+  assert.deepEqual(snapshot.layout.items, [{ type: 'can', x: 302, y: 53 }],
     'pickups remain authored; runtime drops are not saved');
   editor.nudge(7, 0);
+  assert.equal(snapshot.layout.props[0].x, 5, 'later edits cannot change the request payload');
   const other = groupRoom().room;
   editor.setRoom(other);
   editor.markSaved(snapshot);

@@ -27,7 +27,10 @@ export interface EditorLayoutSnapshot {
   room: Room;
   props: Prop[];
   items: Map<Item, Item>;
-  snippet: string;
+  layout: {
+    props: ReturnType<typeof authoredProp>[];
+    items: ReturnType<typeof authoredItem>[];
+  };
 }
 
 /** What the pointer is doing between pointerDown and pointerUp. */
@@ -81,21 +84,34 @@ const COLLISION_MODE_PROP_KEYS = new Set(['f', 'b', 'o']);
 /** Fresh copies in their starting state. */
 const clone = (props: PlacedProp[]) => props.map((prop) => new Prop(prop));
 
-/** Same layout as the existing room.json files: one prop per line. */
+function authoredItem({ type, x, y, flip }: PlacedItem) {
+  return { type, x, y, ...(flip ? { flip: true } : {}) };
+}
+
+function authoredProp(prop: PlacedProp) {
+  return {
+    ...authoredItem(prop),
+    ...(prop.layer === 'foreground' ? { layer: prop.layer } : {}),
+    ...(prop.interactionSide ? { interactionSide: prop.interactionSide } : {}),
+    ...(prop.start?.on === false ? { on: false } : {}),
+    ...(prop.start?.broken ? { broken: true } : {}),
+  };
+}
+
+/** One layout entry per line, for copying into room.json. */
+function layoutSnippet(key: 'props' | 'items', entries: readonly object[]): string {
+  if (!entries.length) return `"${key}": []`;
+  const lines = entries.map((entry) => `  { ${Object.entries(entry)
+    .map(([name, value]) => `${JSON.stringify(name)}: ${JSON.stringify(value)}`).join(', ')} }`);
+  return `"${key}": [\n${lines.join(',\n')}\n]`;
+}
+
 export function propsSnippet(props: PlacedProp[]): string {
-  if (!props.length) return '"props": []';
-  const lines = props.map((prop) =>
-    `  { "type": ${JSON.stringify(prop.type)}, "x": ${prop.x}, "y": ${prop.y}${prop.flip ? ', "flip": true' : ''}` +
-    `${prop.layer === 'foreground' ? ', "layer": "foreground"' : ''}` +
-    `${prop.interactionSide ? `, "interactionSide": ${JSON.stringify(prop.interactionSide)}` : ''}` +
-    `${prop.start?.on === false ? ', "on": false' : ''}${prop.start?.broken ? ', "broken": true' : ''} }`);
-  return `"props": [\n${lines.join(',\n')}\n]`;
+  return layoutSnippet('props', props.map(authoredProp));
 }
 
 export function itemsSnippet(items: PlacedItem[]): string {
-  if (!items.length) return '"items": []';
-  return `"items": [\n${items.map((item) =>
-    `  { "type": ${JSON.stringify(item.type)}, "x": ${item.x}, "y": ${item.y}${item.flip ? ', "flip": true' : ''} }`).join(',\n')}\n]`;
+  return layoutSnippet('items', items.map(authoredItem));
 }
 
 export class PropEditor {
@@ -192,8 +208,9 @@ export class PropEditor {
     const original = this.original.get(room);
     const items = this.originalItems.get(room);
     const authoredItems = this.authoredItems.get(room);
-    return !!original && (propsSnippet(original) !== propsSnippet(room.props) ||
-      itemsSnippet([...(items?.values() ?? [])]) !== itemsSnippet([...(authoredItems?.values() ?? [])]));
+    return !!original && (JSON.stringify(original.map(authoredProp)) !== JSON.stringify(room.props.map(authoredProp)) ||
+      JSON.stringify([...(items?.values() ?? [])].map(authoredItem)) !==
+        JSON.stringify([...(authoredItems?.values() ?? [])].map(authoredItem)));
   }
 
   snippet() {
@@ -203,11 +220,13 @@ export class PropEditor {
 
   /** Capture the authored layout, not runtime pickups or drops, before an asynchronous save. */
   snapshot(): EditorLayoutSnapshot {
+    const props = clone(this.room.props);
+    const items = new Map([...(this.authoredItems.get(this.room) ?? [])].map(([item, data]) => [item, new Item(data)]));
     return {
       room: this.room,
-      props: clone(this.room.props),
-      items: new Map([...(this.authoredItems.get(this.room) ?? [])].map(([item, data]) => [item, new Item(data)])),
-      snippet: this.snippet(),
+      props,
+      items,
+      layout: { props: props.map(authoredProp), items: [...items.values()].map(authoredItem) },
     };
   }
 

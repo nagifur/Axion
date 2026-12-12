@@ -10,7 +10,7 @@ import { postPoint } from '../src/lib/sim/security.ts';
 import { DEFAULT_SCHEDULE, SCHEDULE_OVERRIDES, scheduleAt, scheduleFor } from '../src/lib/sim/schedule.ts';
 import { World } from '../src/lib/sim/world.ts';
 import { seededRandom } from '../src/lib/sim/random.ts';
-import { stepTowardRoom, wanderFloors } from '../src/lib/sim/routing.ts';
+import { stepsTowardRooms, stepTowardRoom, wanderFloors } from '../src/lib/sim/routing.ts';
 
 const at = (hour, minute = 0) => new Date(2026, 0, 1, hour, minute);
 const character = (accessLevel = '3', id = 'staff') => ({
@@ -36,6 +36,38 @@ const connect = (from, to) => {
   });
   return door;
 };
+
+test('a world keeps its initial room membership when the caller changes its room list', () => {
+  const office = makeRoom('office', 1);
+  const rooms = [office];
+  const world = new World({ rooms, roster: [] });
+  const annex = makeRoom('annex', 2);
+  rooms.splice(0, 1, annex);
+  assert.equal(world.room(office.id), office);
+  assert.equal(world.room(annex.id), undefined);
+  assert.ok(world.level(office.level));
+  assert.equal(world.level(annex.level), undefined);
+});
+
+test('arrival draws exclude riders and recent departures, but not genuine staff represented only by a disguise', (t) => {
+  const from = makeRoom('from', 1);
+  const to = makeRoom('to', 2);
+  const roster = ['rider', 'leaver', 'disguised', 'available'].map((id) => character('3', id));
+  const [rider, leaver, disguised, available] = roster;
+  const world = new World({ rooms: [from, to], roster });
+  const at = { x: 60, y: 40 };
+  world.elevatorDeparted(world.spawn(rider, from, at), to);
+  world.remove(world.spawn(leaver, from, at), 'door');
+  world.spawn(disguised, from, at, { id: 'impostor' });
+
+  const random = t.mock.method(Math, 'random', () => 0);
+  assert.equal(world.pickArrival(), disguised);
+  random.mock.mockImplementation(() => 0.99);
+  assert.equal(world.pickArrival(), available);
+  assert.equal(random.mock.callCount(), 2);
+  world.spawn(disguised, from, at);
+  assert.equal(world.pickArrival(), available, 'the next draw sees the new genuine arrival');
+});
 
 test('activity definitions can replace ordinary planning without overriding security priority', async (t) => {
   const original = [...AGENT_ACTIVITIES];
@@ -292,9 +324,9 @@ test('initial population and arrivals favor work floors but remain varied in fre
   world.populate();
   assert.ok(world.agents.length > 1);
   assert.ok(world.agents.every((agent) => agent.room.level === 3));
-  world.agents = [];
+  for (const agent of world.agents) world.removeFromCamera(agent);
   assert.equal(world.arrive(roster[0]).room.level, 3);
-  world.agents = [];
+  for (const agent of world.agents) world.removeFromCamera(agent);
   world.now = () => at(18);
   assert.equal(world.arrive(roster[0]).room.level, 1);
 });
@@ -361,6 +393,25 @@ test('authored workplaces take precedence over neutral higher floors and still r
   assert.equal(world.stepTowardWork(character(), corridor), first);
   assert.deepEqual(world.workRooms(character('Admin')), [office, restricted]);
   assert.deepEqual(world.workRooms(character('5')), [restricted]);
+});
+
+test('batched routine routes preserve first-hop ties and exclude unreachable rooms', () => {
+  const start = makeRoom('start', 1);
+  const east = makeRoom('east', 1);
+  const west = makeRoom('west', 1);
+  const destination = makeRoom('destination', 1);
+  const restricted = makeRoom('restricted', 5);
+  const first = connect(start, east);
+  const second = connect(start, west);
+  connect(east, destination);
+  connect(west, destination);
+  connect(start, restricted);
+  const world = new World({ rooms: [start, east, west, destination, restricted], roster: [] });
+  const agent = world.spawn(character(), start, { x: 60, y: 40 });
+  const targets = [destination, west, restricted];
+  const routes = stepsTowardRooms(world, agent, targets);
+  assert.deepEqual(targets.map((room) => routes.get(room)), [first, second, undefined]);
+  assert.deepEqual(targets.map((room) => routes.get(room)), targets.map((room) => stepTowardRoom(world, agent, room)));
 });
 
 test('staff actually move between work, recreation, and dorms as their schedule changes', (t) => {
@@ -476,7 +527,7 @@ test('arrivals mostly use authored entrances, while blocked entrances fall back 
   for (let i = 0; i < 1000; i++) {
     const agent = world.arrive(character());
     if (agent.room === entrance) entered++;
-    world.agents = [];
+    world.removeFromCamera(agent);
   }
   assert.ok(entered > 850, `${entered}/1000 arrivals must mostly use the entrance, not the office`);
   const original = world.canUsePassage.bind(world);

@@ -26,9 +26,9 @@ function room(props = [], spans = () => [0, 200], id = 'test') {
   });
 }
 
-function setup(props = [], point = { x: 100, y: 100 }, spans) {
+function setup(props = [], point = { x: 100, y: 100 }, spans, extraRooms = []) {
   const current = room(props, spans);
-  const world = new World({ roster: [], rooms: [current], now: () => new Date(2026, 0, 1, 12) });
+  const world = new World({ roster: [], rooms: [current, ...extraRooms], now: () => new Date(2026, 0, 1, 12) });
   world.arrive = () => undefined;
   const logs = [];
   world.hooks.log = (text, tone) => logs.push({ text, tone });
@@ -65,9 +65,10 @@ test('trip damage chooses only the nearest intact breakable prop in the current 
   const farther = prop('table', 109, 100);
   const nearest = prop('table', 104, 100);
   const distant = prop('table', 150, 100);
-  const { room: current, world, agent, logs } = setup([decoration, alreadyBroken, farther, nearest, distant]);
   const elsewhere = prop('table', 100, 100);
-  world.rooms.push(room([elsewhere], undefined, 'elsewhere'));
+  const { room: current, world, agent, logs } = setup(
+    [decoration, alreadyBroken, farther, nearest, distant], undefined, undefined, [room([elsewhere], undefined, 'elsewhere')],
+  );
   const random = t.mock.method(Math, 'random', () => 0);
   const achievements = [];
   world.hooks.achieve = (id, inRoom) => achievements.push([id, inRoom]);
@@ -224,10 +225,9 @@ test('trip damage disables lights and dispensers and emits their usual debris', 
 
 test('falling only rolls on landing, damages the destination prop, and emits particles', (t) => {
   const sourceProp = prop('table', 100, 100);
-  const { room: source, world, agent, logs } = setup([sourceProp], { x: 100, y: 150 });
   const pane = prop('glass_half', 76, 34, 96, 96, { brokenLook: true });
   const destination = room([pane], (y) => y >= 100 ? [20, 180] : [], 'destination');
-  world.rooms.push(destination);
+  const { room: source, world, agent, logs } = setup([sourceProp], { x: 100, y: 150 }, undefined, [destination]);
   agent.setPlan(world, [wait(60, 'Original task')]);
   updateNeeds(agent, 1);
   const random = t.mock.method(Math, 'random', () => 0);

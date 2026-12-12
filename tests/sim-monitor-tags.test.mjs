@@ -141,7 +141,7 @@ test('prop occupants and swallowed passengers keep selectable tags until they le
   assert.equal(predatorTag.classes.has('is-occupant'), false);
   assert.equal(predatorTag.classes.has('is-quiet'), true);
   assert.equal(preyTag.classes.has('is-quiet'), true);
-  world.agents = [];
+  world.removeFromCamera(predator);
   sync();
   assert.equal(predatorTag.removed, true);
   assert.equal(preyTag.removed, true);

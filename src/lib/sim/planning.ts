@@ -1,5 +1,5 @@
 import type { Agent, Task } from './agent.ts';
-import type { Facing, Point, Room } from './room.ts';
+import type { Door, Facing, Point, Room } from './room.ts';
 import type { World } from './world.ts';
 import type { Item } from './item.ts';
 import { accessCardLevel, itemActions } from './item.ts';
@@ -9,7 +9,7 @@ import { rest, wait, walkTo } from './tasks.ts';
 import { getFromDispenser, itemPickupPoint, pickUp, retrieveItem, setDownItem, storeItem, useItem } from './itemTasks.ts';
 import { startConversation } from './conversation.ts';
 import { headToNextRoom, leaveFacility, rideElevatorOut } from './transport.ts';
-import { canSlipOut, isStranded, stepTowardRoom, wanderDoors, wanderFloors } from './routing.ts';
+import { canSlipOut, isStranded, stepsTowardRooms, wanderDoors, wanderFloors } from './routing.ts';
 import { planRepair } from './repairs.ts';
 import { planDisposalResponse, planSecurity } from './security.ts';
 import { planEscortedStaff, planStaffEscort } from './trespass.ts';
@@ -39,9 +39,8 @@ export type AgentActivity = {
 
 export type PlanningContext = ReturnType<typeof planningContext>;
 
-type RouteStep = NonNullable<ReturnType<typeof stepTowardRoom>>;
 /** A preferred room the agent can head for, or a personal room type they must check in for first. */
-type RoomTrip = { weight: number; step: RouteStep } | { weight: number; checkIn: RoomType };
+type RoomTrip = { weight: number; step: Door | Room } | { weight: number; checkIn: RoomType };
 
 const PERSONAL_ROOM_TYPES = (Object.keys(ROOM_TYPES) as RoomType[])
   .filter((roomType) => roomTypeDefinition({ roomType }).personal);
@@ -55,6 +54,20 @@ function checkInTrips(agent: Agent, world: World, period: SchedulePeriod, appeal
       prop.kind.checkIn?.roomType === roomType && !checkInRefusal(agent, world, prop)));
     return desk ? [{ weight, checkIn: roomType }] : [];
   });
+}
+
+function routineTrips(agent: Agent, world: World, period: SchedulePeriod, appeal: number): RoomTrip[] {
+  const candidates = world.rooms.flatMap((room) => {
+    if (room === agent.room || room.cell) return [];
+    const weight = roomPreference(room, period, world.isNight()) - appeal;
+    return weight > 0 ? [{ room, weight }] : [];
+  });
+  const routes = stepsTowardRooms(world, agent, candidates.map(({ room }) => room));
+  const trips = candidates.flatMap(({ room, weight }): RoomTrip[] => {
+    const step = routes.get(room);
+    return step ? [{ weight, step }] : [];
+  });
+  return trips.concat(checkInTrips(agent, world, period, appeal));
 }
 
 function meow(agent: Agent, world: World) {
@@ -143,13 +156,7 @@ function planningContext(agent: Agent, world: World) {
   const wandering = working ? 0.15 : period === 'free' ? 2 : 1;
   const appeal = roomPreference(room, period, world.isNight());
   const followsRoutine = !working && !agent.impostor && !darkness;
-  const roomTrips: RoomTrip[] = !followsRoutine ? [] : world.rooms.flatMap((candidate): RoomTrip[] => {
-    if (candidate === room || candidate.cell) return [];
-    const weight = roomPreference(candidate, period, world.isNight()) - appeal;
-    if (weight <= 0) return [];
-    const step = stepTowardRoom(world, agent, candidate);
-    return step ? [{ weight, step }] : [];
-  }).concat(checkInTrips(agent, world, period, appeal));
+  const roomTrips = followsRoutine ? routineTrips(agent, world, period, appeal) : [];
 
   const benchSpot = world.freeSpot(room, 'bench', agent);
   const chairSpot = world.freeSpot(room, 'chair', agent);

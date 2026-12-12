@@ -185,6 +185,14 @@ node scripts/pixel-png-to-svg.mjs public/Level_0.png public/facility/level-0.svg
 
 ## Monitoring Simulation
 
+Assemble rooms, door links, and elevator openings before creating a `World`, including
+in test fixtures. The world builds its level, elevator, and physical passage indexes
+at construction. Props, items, and live door state remain editable.
+
+Routine trips share one route search per planning decision. Keep the authored
+room order for weighted choices; use point-specific routes for tasks that need
+to reach a particular spot inside a room.
+
 The simulation reference is split by topic:
 
 - [Monitoring and simulation behavior](simulation/monitoring.md)

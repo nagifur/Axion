@@ -39,9 +39,9 @@ function room(id, props = []) {
   });
 }
 
-function setup(location) {
+function setup(location, ...extraRooms) {
   setRandomSource(() => 0.99);
-  const world = new World({ rooms: [location], roster: [], creatureRoster: [] });
+  const world = new World({ rooms: [location, ...extraRooms], roster: [], creatureRoster: [] });
   world.arrive = () => undefined;
   return world;
 }
@@ -443,8 +443,7 @@ test('unreachable or occupied stalls fall back to ordinary disposal', () => {
           threshold: { x: 215, y: 100 }, base: { x: 235, y: 100 } },
       ] }, props: [], links: { east: { room: 'washroom', door: 'west' } },
     });
-    const world = setup(withDoor);
-    world.rooms.push(inaccessible);
+    const world = setup(withDoor, inaccessible);
     const actor = kind === 'staff'
       ? world.spawn(person('pred'), withDoor, { x: 80, y: 100 })
       : new Creature(beast('pred'), withDoor);
@@ -454,7 +453,7 @@ test('unreachable or occupied stalls fall back to ordinary disposal', () => {
       world.creatures.push(actor);
     }
     const prey = world.spawn(person('prey'), withDoor, { x: 80, y: 100 });
-    world.agents = world.agents.filter((agent) => agent !== prey);
+    world.removeFromCamera(prey);
     const outcome = VORE_TYPES.oral.outcomes.at(-1);
     const remains = new Remains({ actor: prey, type: 'oral', form: outcome.remains, disposal: outcome.disposal, items: [], wait: 0 });
     actor.vore.remains.push(remains);
@@ -493,7 +492,7 @@ for (const kind of ['staff', 'creature']) {
       world.creatures.push(predator);
     }
     const prey = world.spawn(person('prey'), washroom, { x: 120, y: 100 });
-    world.agents = world.agents.filter((agent) => agent !== prey);
+    world.removeFromCamera(prey);
     const outcome = VORE_TYPES.oral.outcomes.at(-1);
     const remains = new Remains({ actor: prey, type: 'oral', form: outcome.remains, disposal: outcome.disposal, items: [], wait: 0 });
     predator.vore.remains.push(remains);

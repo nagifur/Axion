@@ -133,14 +133,16 @@ test('darkness encourages elevator travel and leaving through outer doors', (t) 
   assert.equal(planNext(agent, world)[0].activity, 'Heading to the elevator');
   assert.equal(agent.leaving, false, 'moving floors need not leave the facility');
 
-  room.elevator = undefined;
-  room.doors.push({ id: 'west', side: 'west', inside: { x: 20, y: 40 }, outside: { x: 0, y: 40 } });
+  const exitRoom = makeRoom(1, [light({ on: false })]);
+  exitRoom.doors.push({ id: 'west', side: 'west', inside: { x: 20, y: 40 }, outside: { x: 0, y: 40 } });
+  const exitWorld = new World({ rooms: [exitRoom], roster: [character()], now: () => new Date(2026, 0, 1, 12) });
+  const departing = exitWorld.spawn(character(), exitRoom, { x: 20, y: 40 });
   t.mock.method(Math, 'random', () => 0.99);
-  assert.equal(planNext(agent, world)[0].activity, 'Heading out');
-  assert.equal(agent.leaving, true);
+  assert.equal(planNext(departing, exitWorld)[0].activity, 'Heading out');
+  assert.equal(departing.leaving, true);
 
-  const impostor = new Agent(character(), room, agent, {});
-  assert.notEqual(planNext(impostor, world)[0].activity, 'Heading out', 'impostors still wait for the event director');
+  const impostor = new Agent(character(), exitRoom, departing, {});
+  assert.notEqual(planNext(impostor, exitWorld)[0].activity, 'Heading out', 'impostors still wait for the event director');
 });
 
 test('darkness is a visible debuff, removed by working or emergency lights but not visual flicker', () => {

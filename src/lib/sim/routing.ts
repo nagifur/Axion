@@ -15,27 +15,33 @@ interface Location {
   point?: Point;
 }
 
-/** Breadth-first search over rooms and the floor areas where travellers arrive. */
+/** First hops in breadth-first order, keeping separate arrivals on different floor areas. */
+function* firstSteps<S>(
+  start: Location,
+  steps: (location: Location) => { next: Location; step: S }[],
+) {
+  const key = ({ room, point }: Location) => `${room.id}:${point ? room.floorArea(point) : 'all'}`;
+  const queue: { location: Location; first?: S }[] = [{ location: start }];
+  const seen = new Set([key(start)]);
+  for (let i = 0; i < queue.length; i++) {
+    const current = queue[i];
+    for (const { next, step } of steps(current.location)) {
+      const nextKey = key(next);
+      if (seen.has(nextKey)) continue;
+      seen.add(nextKey);
+      const first = current.first ?? step;
+      yield { next, first };
+      queue.push({ location: next, first });
+    }
+  }
+}
+
 function firstStepToward<S>(
   start: Location,
   steps: (location: Location) => { next: Location; step: S }[],
   isGoal: (location: Location) => boolean,
 ): S | undefined {
-  const key = ({ room, point }: Location) => `${room.id}:${point ? room.floorArea(point) : 'all'}`;
-  const firstStep = new Map<string, S>();
-  const queue = [start];
-  const seen = new Set([key(start)]);
-  while (queue.length) {
-    const current = queue.shift()!;
-    for (const { next, step } of steps(current)) {
-      if (seen.has(key(next))) continue;
-      seen.add(key(next));
-      const first = firstStep.get(key(current)) ?? step;
-      if (isGoal(next)) return first;
-      firstStep.set(key(next), first);
-      queue.push(next);
-    }
-  }
+  for (const { next, first } of firstSteps(start, steps)) if (isGoal(next)) return first;
   return undefined;
 }
 
@@ -91,6 +97,20 @@ export function stepTowardRoom(world: World, agent: Agent, destination: Room, po
     (next) => next.room === destination && (!point || reachable(next, point, agent)), options);
 }
 
+/** First hop to each reachable destination room, for trips without a specific standing point. */
+export function stepsTowardRooms(world: World, agent: Agent, destinations: readonly Room[]): Map<Room, Door | Room> {
+  const pending = new Set(destinations);
+  const routes = new Map<Room, Door | Room>();
+  if (!pending.size) return routes;
+  const start = { room: agent.room, point: agent.ghost ? undefined : agent };
+  for (const { next, first } of firstSteps(start, travelEdges(world, agent.character, agent.room, agent))) {
+    if (!pending.delete(next.room)) continue;
+    routes.set(next.room, first);
+    if (!pending.size) break;
+  }
+  return routes;
+}
+
 /** Creatures can leave through exterior doors but cannot enter cells. */
 export function creatureMayUseDoor(door: Door, destination: Room | undefined): boolean {
   return !door.cell && (!door.to || (!!destination && !destination.cell));
@@ -107,12 +127,17 @@ export function stepTowardCreatureRoom(world: World, creature: Creature, destina
 }
 
 function travelStep(world: World, character: SimCharacter, room: Room, agent: Agent | undefined,
-  goal: (location: Location) => boolean, { sameLevelOnly = false, forcing = false, repaired, clearance = -1 }: RouteOptions = {}): Door | Room | undefined {
+  goal: (location: Location) => boolean, options: RouteOptions = {}): Door | Room | undefined {
+  return firstStepToward({ room, point: agent?.ghost ? undefined : agent }, travelEdges(world, character, room, agent, options), goal);
+}
+
+function travelEdges(world: World, character: SimCharacter, room: Room, agent: Agent | undefined,
+  { sameLevelOnly = false, forcing = false, repaired, clearance = -1 }: RouteOptions = {}) {
   const usable = (agent: Agent, door: Door) => world.canAgentUsePassage(agent, door, clearance) ||
     (forcing && world.canAgentForcePassage(agent, door, clearance)) ||
     (!!repaired && world.passageDoorFor(door) === repaired.state &&
       world.canAgentUseRepairedPassage(agent, door, repaired.part, clearance));
-  return firstStepToward<Door | Room>({ room, point: agent?.ghost ? undefined : agent }, (location) => {
+  return (location: Location) => {
     const current = location.room;
     const steps: { next: Location; step: Door | Room }[] = [];
     for (const door of current.linkedDoors) {
@@ -130,7 +155,7 @@ function travelStep(world: World, character: SimCharacter, room: Room, agent: Ag
     }
     return steps.filter(({ next }) => (!sameLevelOnly || next.room.level === room.level) &&
       (canVisitLevel(character, next.room.level) || Math.max(agent?.dutyClearance ?? -1, clearance) >= next.room.level));
-  }, goal);
+  };
 }
 
 /**

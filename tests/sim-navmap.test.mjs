@@ -9,7 +9,7 @@ import { Room } from '../src/lib/sim/room.ts';
 import { PROP_COLLISIONS } from '../src/lib/sim/propCollisions.ts';
 import { SIM_ASSETS_DIR, loadFacility, loadRoom } from '../src/lib/sim/roomLoader.ts';
 import { World } from '../src/lib/sim/world.ts';
-import { doorTowardExit, stepTowardWork, wanderDoors, wanderFloors } from '../src/lib/sim/routing.ts';
+import { doorTowardExit, stepsTowardRooms, stepTowardWork, wanderDoors, wanderFloors } from '../src/lib/sim/routing.ts';
 import { exitThroughDoor, rideElevatorOut } from '../src/lib/sim/transport.ts';
 import { wait, walkTo } from '../src/lib/sim/tasks.ts';
 import { conversationPoint } from '../src/lib/sim/conversation.ts';
@@ -324,12 +324,14 @@ test('routing may revisit a room through a door serving a different floor area',
     east: { room: 'b', door: 'west' }, north: { room: 'b', door: 'north' },
   });
   const b = areaRoom('b', true, [['west', 30], ['north', 110], ['east', 130]], {
-    west: { room: 'a', door: 'east' }, north: { room: 'a', door: 'north' },
+    west: { room: 'a', door: 'east' }, north: { room: 'a', door: 'north' }, east: { room: 'c', door: 'west' },
   });
-  const world = new World({ rooms: [a, b], roster: [], now: () => new Date(2026, 0, 1, 12) });
+  const c = areaRoom('c', false, [['west', 30], ['east', 130]], { west: { room: 'b', door: 'east' } });
+  const world = new World({ rooms: [a, b, c], roster: [], now: () => new Date(2026, 0, 1, 12) });
   const agent = world.spawn(areaStaff, b, { x: 40, y: 40 });
   assert.equal(doorTowardExit(world, b, true, agent), b.doors[0]);
   assert.deepEqual(wanderDoors(world, agent), [b.doors[0]]);
+  assert.equal(stepsTowardRooms(world, agent, [a, c]).get(c), b.doors[0]);
 });
 
 test('unreachable walking and transport cancel explicitly instead of crossing the gap', () => {

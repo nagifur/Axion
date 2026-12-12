@@ -74,7 +74,7 @@ test('following held remains waits for elevator arrival and stays with the pile 
   const carrier = world.spawn(staff('carrier'), from, from.randomFloorPoint());
   const prey = world.spawn(staff('prey'), from, from.randomFloorPoint());
   prey.removed = true;
-  world.agents = world.agents.filter((agent) => agent !== prey);
+  world.removeFromCamera(prey);
   const pile = new Remains({
     actor: prey, type: 'oral', form: 'bones', disposal: VORE_TYPES.oral.outcomes[0].disposal, items: [], wait: 600,
   });

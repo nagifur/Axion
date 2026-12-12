@@ -622,7 +622,7 @@ test('elevator travel retains the carried item and leaving takes it off camera',
   const stored = Item.create('can');
   agent.receiveStoredItem(stored);
   source.items.push(item);
-  world.agents.push(agent);
+  world.addToCamera(agent);
   agent.pickUpItem(item);
   world.elevatorDeparted(agent, destination);
   assert.equal(world.agents.includes(agent), false);

@@ -181,7 +181,7 @@ export class EditorPanel {
       const response = await fetch(ROOM_LAYOUT_SAVE_PATH, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ room: folder, layout: JSON.parse(`{${snapshot.snippet}}`) }),
+        body: JSON.stringify({ room: folder, layout: snapshot.layout }),
       });
       if (!response.ok) throw new Error((await response.text()) || `HTTP ${response.status}`);
       editor.markSaved(snapshot);

@@ -571,6 +571,8 @@ whose `remains` list contains their pile.
   camera, and `world.vore.active` lists every ingestion. `exposed` (agents and creatures)
   and `Creature.contained`/`onCamera` are false for swallowed prey, so the usual "can be
   targeted" checks already skip them.
+- `World` owns the on-camera agent list. Transitions use `addToCamera` and
+  `removeFromCamera`; neither method runs facility-departure hooks.
 - Vore runs from `World.update` (`vore.update(dt)` right after statuses tick, and
   `vore.sync()` once everyone has moved), not from `Agent.update`, which many tests drive
   against stub worlds. Randomness goes through [`random.ts`](../../src/lib/sim/random.ts).

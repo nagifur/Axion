@@ -24,10 +24,10 @@ const flat = (props = [], split = false) => new Room({
 const dispenser = (type = 'big_lunch_deposit', x = 40) => ({
   type, asset: type, x, y: 20, w: 48, h: 48, flip: false,
 });
-function setup(t, room = flat()) {
+function setup(t, room = flat(), ...extraRooms) {
   t.mock.method(Math, 'random', () => 0.5);
   t.mock.method(Prop.prototype, 'breakOnUse', () => false);
-  const world = new World({ rooms: [room], roster: [], creatureRoster: [] });
+  const world = new World({ rooms: [room, ...extraRooms], roster: [], creatureRoster: [] });
   world.arrive = () => undefined;
   const agent = world.spawn(person('Staff'), room, { x: 64, y: 100 });
   agent.setPlan(world, [wait(600, 'Working')]);
@@ -204,7 +204,7 @@ test('starvation hunts ignore roles/privacy but still enforce size, safety, capa
 });
 
 test('survival routing reaches a remote cafeteria and cannot use a clearance-blocked passage', (t) => {
-  const { world, room, agent } = setup(t);
+  const room = flat();
   const cafeteria = flat([dispenser()]);
   cafeteria.id = 'cafeteria';
   cafeteria.name = 'Cafeteria';
@@ -216,7 +216,7 @@ test('survival routing reaches a remote cafeteria and cannot use a clearance-blo
     id: 'west', side: 'west', inside: { x: 20, y: 100 }, outside: { x: 0, y: 100 },
     to: { room: room.id, door: 'east' },
   });
-  world.rooms.push(cafeteria);
+  const { world, agent } = setup(t, room, cafeteria);
   agent.stats.hunger.current = 20;
   t.mock.method(world, 'canAgentUsePassage', () => false);
   assert.equal(findNeedSource(agent, world, 'hunger'), undefined);
@@ -276,7 +276,7 @@ test('once out provisioning, staff top up other moderately low needs before retu
   assert.equal(planNeeds(agent, world), undefined, 'a new trip only starts below the seek threshold');
 });
 
-const doorRoom = (id, props = [], clearance = 1) => new Room({
+const doorRoom = (id, props = [], clearance = 1, { outside = false, cell = false } = {}) => new Room({
   id, name: id, camera: id, level: 1, width: 220, height: 140,
   nav: {
     floor: Array.from({ length: 140 }, () => [0, 220]),
@@ -285,15 +285,16 @@ const doorRoom = (id, props = [], clearance = 1) => new Room({
       threshold: { x: 173, y: 85 }, base: { x: 173, y: 69 },
     }],
   },
-  props, doors: { north: { clearance } }, links: { north: { room: id === 'hall' ? 'cafeteria' : 'hall', door: 'north' } },
+  props, doors: { north: { clearance, cell } },
+  links: outside ? {} : { north: { room: id === 'hall' ? 'cafeteria' : 'hall', door: 'north' } },
 });
 
-function jammedSetup(t, clearance = 1) {
+function jammedSetup(t, clearance = 1, options = {}) {
   t.mock.method(Math, 'random', () => 0.5);
   t.mock.method(Prop.prototype, 'breakOnUse', () => false);
-  const hall = doorRoom('hall', [], clearance);
+  const hall = doorRoom('hall', [], clearance, options);
   const cafeteria = doorRoom('cafeteria', [dispenser()], clearance);
-  const world = new World({ rooms: [hall, cafeteria], roster: [], creatureRoster: [] });
+  const world = new World({ rooms: options.outside ? [hall] : [hall, cafeteria], roster: [], creatureRoster: [] });
   world.arrive = () => undefined;
   const agent = world.spawn(person('Staff'), hall, { x: 40, y: 110 });
   const state = world.passageDoorFor(hall.doors[0]);
@@ -333,13 +334,13 @@ test('prying never bypasses clearance or a broken door leaf', (t) => {
 });
 
 test('depleted staff with no route at all pry any jammed exit, but never a cell door', (t) => {
-  const { world, hall, agent, state } = jammedSetup(t);
-  world.rooms.splice(1, 1);
+  const { world, agent, state } = jammedSetup(t, 1, { outside: true });
   agent.stats.thirst.current = 0;
   assert.match(planNeeds(agent, world)[0].activity, /Prying open the north door/);
-  hall.doors[0].cell = true;
-  assert.equal(planNeeds(agent, world), undefined);
-  hall.doors[0].cell = false;
   state.pry(1);
   assert.equal(planNeeds(agent, world), undefined, 'an already pried door needs no more prying');
+  t.mock.restoreAll();
+  const cell = jammedSetup(t, 1, { outside: true, cell: true });
+  cell.agent.stats.thirst.current = 0;
+  assert.equal(planNeeds(cell.agent, cell.world), undefined);
 });

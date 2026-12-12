@@ -99,7 +99,7 @@ export class VoreSystem {
     const ingestion: Ingestion = { predator, prey, type: selectedType, phase: { kind: 'digesting', action: startInsideAction() } };
     if (prey instanceof Agent) {
       prey.releaseStaffEscort(world);
-      world.agents = world.agents.filter((other) => other !== prey);
+      world.removeFromCamera(prey);
       prey.setPlan(world, []);
       prey.moving = false;
       prey.bubble = null;
@@ -338,7 +338,7 @@ export class VoreSystem {
       prey.layer = 'room';
       prey.alpha = 1;
       prey.enteredRoomAt = world.time;
-      world.agents.push(prey);
+      world.addToCamera(prey);
       if (!prey.dead) {
         const activity = `Recovering from ${predator.character.name}`;
         prey.statuses.apply('scared');

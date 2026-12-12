@@ -150,7 +150,7 @@ export class Room {
   /** Piles that predators left on the floor; see remains.ts. */
   remains: Remains[] = [];
   readonly spots: Spot[] = [];
-  readonly doors: Door[] = [];
+  readonly doors: readonly Door[];
   readonly elevator?: ElevatorOpening;
   private readonly floor: number[][];
   private readonly floorAreas?: number[][][];
@@ -182,12 +182,13 @@ export class Room {
     this.items = (data.items ?? []).map((item) => new Item(item));
     this.items.forEach((item) => this.authoredItems.add(item));
 
+    const doors: Door[] = [];
     for (const exit of data.nav.exits) {
       if (exit.kind === 'door') {
         const side = exit.side ?? 'west';
         const inside = this.nearestWalkable(exit.threshold);
         const config = data.doors?.[exit.id];
-        this.doors.push({
+        doors.push({
           id: exit.id, side, inside, outside: doorwayPoint(side, inside, exit.base), to: data.links?.[exit.id],
           ...(config?.cell ? { cell: true } : {}),
           ...(config ? { appearance: doorAppearance(side, exit.bounds, config) } : {}),
@@ -205,6 +206,7 @@ export class Room {
         front: this.nearestWalkable({ x: centerX, y: y + h + 12 }, exit.threshold),
       };
     }
+    this.doors = doors;
   }
 
   get label() {
