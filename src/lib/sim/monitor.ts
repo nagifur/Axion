@@ -374,10 +374,8 @@ function bootMonitor(
           viewport.fit();
           switchCamera(room, true);
         },
-        changeLevel: (step) => {
-          const levels = [...new Set(rooms.map((room) => room.level))].sort((a, b) => a - b);
-          const next = levels[levels.indexOf(viewed.level) + step];
-          const target = next === undefined ? undefined : cameras.cameraOnLevel(next);
+        changeLevel: (level) => {
+          const target = cameras.cameraOnLevel(level);
           if (!target) return;
           selection.stopFollowing();
           switchCamera(target);

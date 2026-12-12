@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { loadFacility } from '../src/lib/sim/roomLoader.ts';
-import { FLOOR_PLAN_STYLE, dockOffset, exitSide, overlaps, planFacility, planFloor, resolvePlacement } from '../src/lib/sim/floorPlan.ts';
+import { FLOOR_PLAN_STYLE, dockOffset, exitSide, overlaps, planFacility, planFloor, resolvePlacement, stackFloors } from '../src/lib/sim/floorPlan.ts';
 import { measureShape, outline, spanAt } from '../src/lib/sim/roomShape.ts';
 
 const facility = loadFacility();
@@ -154,4 +154,27 @@ test('a room\'s shape is its art without the dark void around it', () => {
   assert.equal(spanAt(room, 'rows', 9), null);
   assert.deepEqual(outline(room).slice(0, 3), [{ x: 5, y: 1 }, { x: 5, y: 2 }, { x: 6, y: 2 }], 'follows the notch');
   assert.equal(measureShape(Array(4 * 4).fill(200), 2, 2), undefined, 'art painted to the edges keeps its rectangle');
+});
+
+test('floors stack in level order with their lift shafts lined up', () => {
+  const floors = [
+    { level: 2, bounds: { x: 0, y: 50, w: 300, h: 100 }, shaft: 40 },
+    { level: 0, bounds: { x: 0, y: 0, w: 500, h: 200 }, shaft: 250 },
+    { level: 1, bounds: { x: 0, y: 0, w: 0, h: 0 }, shaft: 0 },
+  ];
+  const offsets = stackFloors(floors, 1, 100);
+  assert.deepEqual(offsets.get(1), { x: 0, y: 0 });
+  // Above home: its bottom edge a gap above home's top.
+  assert.deepEqual(offsets.get(0), { x: -250, y: -300 });
+  // Below home: its visible top a gap below home's bottom.
+  assert.deepEqual(offsets.get(2), { x: -40, y: 50 });
+});
+
+test('skipped levels leave a gap for each level between floors', () => {
+  const floors = [
+    { level: 0, bounds: { x: 0, y: 0, w: 10, h: 10 }, shaft: 5 },
+    { level: 3, bounds: { x: 0, y: 0, w: 10, h: 10 }, shaft: 5 },
+  ];
+  assert.deepEqual(stackFloors(floors, 0, 100).get(3), { x: 0, y: 310 });
+  assert.equal(stackFloors(floors, 7, 100).size, 0);
 });

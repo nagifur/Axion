@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   DrawBudget, clampView, fitView, frameView, glideDuration, glidePath, interpolateView, linkState, pointAlong, scheduleTiles,
-  slidePath, toPlan, toScreen, zoomAbout, CAMERA_GLIDE,
+  slidePath, toPlan, toScreen, zoomAbout, CAMERA_GLIDE, LIFT_RIDE, levelAt, liftDuration,
 } from '../src/lib/sim/overviewView.ts';
 
 const close = (a, b, message) => assert.ok(Math.abs(a - b) < 1e-6, `${message}: ${a} vs ${b}`);
@@ -151,4 +151,25 @@ test('a slide through a door runs straight and level, with only a slight pull ba
   }
   close(path.at(0.5).scale, from.scale / 1.1, 'pulls back by the given fraction mid-way');
   assert.ok(path.length < glidePath(from, to, screen).length, 'quicker than flying over');
+});
+
+test('fitting leaves room for a panel down the right edge', () => {
+  const view = fitView({ width: 400, height: 100 }, { width: 520, height: 300 }, 10, 0, 100);
+  close(view.scale, 1, 'width left of the panel limits');
+  close(view.x, 10, 'centred in what is left');
+});
+
+test('the lift indicator reads the level between floors as the camera passes', () => {
+  const floors = [{ level: 2, y: 900 }, { level: 0, y: 100 }, { level: 1, y: 500 }];
+  assert.equal(levelAt(floors, 0), 0);
+  close(levelAt(floors, 300), 0.5, 'halfway down to L1');
+  close(levelAt(floors, 800), 1.75, 'most of the way to L2');
+  assert.equal(levelAt(floors, 2000), 2);
+  assert.equal(levelAt([], 50), 0);
+});
+
+test('longer lift rides take longer, up to a cap, whichever way they go', () => {
+  assert.ok(liftDuration(2) > liftDuration(1));
+  assert.equal(liftDuration(-1), liftDuration(1));
+  assert.equal(liftDuration(50), LIFT_RIDE.max);
 });

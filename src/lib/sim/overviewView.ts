@@ -34,11 +34,15 @@ export const screenRect = (view: View, rect: Rect): Rect => ({
   x: rect.x * view.scale + view.x, y: rect.y * view.scale + view.y, w: rect.w * view.scale, h: rect.h * view.scale,
 });
 
-/** Shows the whole plan, centred, as large as fits. `top` keeps a band at the top of the screen clear. */
-export function fitView(plan: Size, screen: Size, margin = OVERVIEW_ZOOM.margin, top = 0): View {
+/**
+ * Shows the whole plan, centred, as large as fits. `top` keeps a band at the top of the screen clear,
+ * and `right` one down the right-hand side.
+ */
+export function fitView(plan: Size, screen: Size, margin = OVERVIEW_ZOOM.margin, top = 0, right = 0): View {
+  const width = screen.width - right;
   const height = screen.height - top;
-  const scale = Math.min((screen.width - margin * 2) / plan.width, (height - margin * 2) / plan.height);
-  return { scale, x: (screen.width - plan.width * scale) / 2, y: top + (height - plan.height * scale) / 2 };
+  const scale = Math.min((width - margin * 2) / plan.width, (height - margin * 2) / plan.height);
+  return { scale, x: (width - plan.width * scale) / 2, y: top + (height - plan.height * scale) / 2 };
 }
 
 /** The view that puts plan rect `from` exactly on screen rect `to` (same aspect assumed; width wins). */
@@ -167,6 +171,44 @@ export function slidePath(from: View, to: View, screen: Size, pullBack = CAMERA_
     return { scale, x: middle.x - (c0.x + (c1.x - c0.x) * t) * scale, y: middle.y - (c0.y + (c1.y - c0.y) * t) * scale };
   };
   return { at, length: Math.hypot(c1.x - c0.x, c1.y - c0.y) / Math.sqrt(w0 * w1) + Math.abs(zoom) };
+}
+
+/**
+ * Feel of riding the lift between floors. Floors are stacked along the shaft (see stackFloors in
+ * floorPlan.ts) and the camera dollies straight along it, past every floor in between.
+ */
+export const LIFT_RIDE = {
+  /** Plan pixels of open shaft between two stacked floors, per level apart. */
+  gap: 260,
+  /** How far the camera eases back mid-ride, so the shaft and the floors going past come into view. */
+  pullBack: 0.32,
+  /** Milliseconds: a base, plus a stretch per level travelled, capped. */
+  base: 650,
+  perLevel: 320,
+  max: 2000,
+  /** Width of the shaft drawn beside a room that has no lift of its own (plan pixels). */
+  shaftWidth: 120,
+};
+
+/** The camera's path along the shaft: a straight dolly with a deeper pull-back than a door slide. */
+export const liftPath = (from: View, to: View, screen: Size) => slidePath(from, to, screen, LIFT_RIDE.pullBack);
+
+/** How long a ride across `levels` floors takes. */
+export const liftDuration = (levels: number) => Math.min(LIFT_RIDE.max, LIFT_RIDE.base + LIFT_RIDE.perLevel * Math.abs(levels));
+
+/**
+ * Which floor the camera is at, as a fraction between floors: `floors` gives where each floor sits on
+ * the axis of travel (any order), and `y` is the camera's position on that axis.
+ */
+export function levelAt(floors: readonly { level: number; y: number }[], y: number): number {
+  const sorted = [...floors].sort((a, b) => a.y - b.y);
+  if (!sorted.length) return 0;
+  if (y <= sorted[0].y) return sorted[0].level;
+  for (let i = 1; i < sorted.length; i++) {
+    const a = sorted[i - 1], b = sorted[i];
+    if (y <= b.y) return a.level + (b.level - a.level) * ((y - a.y) / (b.y - a.y || 1));
+  }
+  return sorted[sorted.length - 1].level;
 }
 
 export const sameView = (a: View, b: View) =>

@@ -118,7 +118,9 @@ plan, and the heading reads `Level N · Floor overview · K cameras`.
 - **Click someone** to select them (file, vitals and a pin on the plan); **double-click** to
   follow them and dive into their camera. **Esc** dives back into the watched camera; Enter
   opens the focused or hovered feed.
-- **Floor buttons** and PageUp/PageDown switch the overview to another level.
+- The **floor rail** (right edge), the camera's floor buttons and PageUp/PageDown ride the lift to
+  another level (see [Riding the lift](#riding-the-lift)). PageUp moves to the next level
+  number and PageDown to the previous one, as before.
 - Each tile shows its camera code, title, head count and chips (Lift, power, breach). Labels
   drop detail as tiles shrink (`OVERVIEW_LABELS`). The HUD (top right, with the door legend)
   sums who is on camera on the level. The controls hint stays up until the first scroll, drag
@@ -209,12 +211,50 @@ as the diagonal Dorms:
 
 `glideTo` returns `false`, and the old static cut is used, in these cases:
 
-- the move changes floors
 - the overview is open
 - motion is reduced
 - the overview is unavailable (prop editing, dragging)
 
 Hold-to-switch while dragging also always cuts.
+
+#### Riding the lift
+
+Floors dock at their lift shafts the way rooms dock at doors. Moving to a camera on another
+level (a lift exit arrow, a floor button, following someone who took the lift) rides the
+elevator instead of cutting:
+
+- **Stacking.** `stackFloors(floors, home, gap)` in `floorPlan.ts` places each floor's plan
+  above or below the home floor so the chosen lift shaft lines up vertically, `LIFT_RIDE.gap`
+  apart, deeper levels lower. It is pure and tested. `shaftBetween` picks the shaft: the lift in
+  the rooms being left and entered first, then any shaft that stops on both floors.
+- **Decks.** `FloorOverview` holds one *deck* per floor on screen: its plan, tiles, labels and
+  offset on the shared plane. Normally there is one; a ride adds the floors it passes and
+  removes them when it lands (`stackLift` / `landLift` / `dropLift`). Tile lookups go through
+  `tileOf` and `placed`, which include the deck offset.
+- **Room rides** (`rideTo`, from `glideTo`): only the lift rooms of the floors in between are
+  shown, joined by a lit shaft. The camera pulls back from the feed, travels down or up the
+  shaft and settles into the destination feed.
+- **Whole-floor rides** (`changeFloor`, in the open overview): every floor in between is shown
+  and the camera travels from one fitted floor to the next fitted floor.
+- **Timing.** `liftPath` and `liftDuration` in `overviewView.ts` shape the ride. `levelAt`
+  turns the camera's height into the level it is passing, which drives the floor numbers beside
+  the shaft, the lift's LED panel (▲/▼ and the level) and the rail's car. All tuning is in
+  `LIFT_RIDE`: `gap`, `pullBack`, `base`/`perLevel`/`max` for timing and `shaftWidth`.
+- **Input.** Labels, pins, HUD and hint hide during a ride (`is-riding`), and pointer input
+  waits for it to land (`busy`). A floor asked for mid-ride is ridden to after landing. Esc
+  lands at once and dives. With reduced motion the floor is swapped instantly.
+
+The overview's **floor rail** (`monitorOverviewRail.ts`, `FloorRail`) lists every level with
+its head count (`peopleOnLevel`) and status dots. A car marker slides to the current floor, and
+▲/▼ step one floor. Dots are data-driven: each `FLOOR_FLAGS` entry has an `id`, a `label` and a
+`test(world, level)`, and is styled by `.is-<id>`. To add a flag, add an entry and a colour.
+Fitted floors leave room for the rail (the `right` inset of `fitView`). Picking a floor calls
+`OverviewOptions.changeLevel(level)`. The monitor switches to that level's camera, and the
+overview rides there when it sees the level change. The rail is hidden on single-level
+facilities.
+
+Following someone through a lift rides when they step out on the new floor: while they are in
+the car they have no camera, so the move starts when they reach one.
 
 ## Selected-Actor Vitals HUD
 

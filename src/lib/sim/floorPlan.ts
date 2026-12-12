@@ -597,3 +597,40 @@ export function planFacility(rooms: RoomData[], style: FloorPlanStyle = FLOOR_PL
   const levels = [...new Set(rooms.map((room) => room.level))].sort((a, b) => a - b);
   return new Map(levels.map((level) => [level, planFloor(rooms, level, style)]));
 }
+
+/** One floor of a lift ride: the part of its plan on show (may be empty), and where the shaft runs through it. */
+export interface StackFloor {
+  level: number;
+  bounds: Rect;
+  /** Plan x of the lift shaft on this floor. */
+  shaft: number;
+}
+
+/**
+ * Stacks floors into one building for a lift ride, the way docks join rooms at a door: every floor's
+ * shaft lines up with `home`'s, and floors sit in level order (deeper levels, with higher numbers,
+ * below), `gap` apart for each level between them. Returns where each floor's plan origin sits
+ * relative to `home`'s.
+ */
+export function stackFloors(floors: readonly StackFloor[], home: number, gap: number): Map<number, Point> {
+  const sorted = [...floors].sort((a, b) => a.level - b.level);
+  const start = sorted.findIndex((floor) => floor.level === home);
+  const offsets = new Map<number, Point>();
+  if (start < 0) return offsets;
+  const shaft = sorted[start].shaft;
+  offsets.set(home, { x: 0, y: 0 });
+  for (const step of [-1, 1]) {
+    let previous = sorted[start];
+    for (let i = start + step; i >= 0 && i < sorted.length; i += step) {
+      const floor = sorted[i];
+      const above = previous.bounds.y + offsets.get(previous.level)!.y;
+      const space = gap * Math.abs(floor.level - previous.level);
+      const y = step < 0
+        ? above - space - (floor.bounds.y + floor.bounds.h)
+        : above + previous.bounds.h + space - floor.bounds.y;
+      offsets.set(floor.level, { x: shaft - floor.shaft, y });
+      previous = floor;
+    }
+  }
+  return offsets;
+}
