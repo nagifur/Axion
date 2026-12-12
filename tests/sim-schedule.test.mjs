@@ -118,6 +118,56 @@ test('workstations in non-work rooms on the work floor are used, like the Lab co
   assert.equal(planWork(scientist, facility)?.[0].activity, 'Working at a panel');
 });
 
+/** Runs one agent for `seconds` and returns the stations it worked at, in order, without repeats. */
+function stationsWorked(world, agent, seconds) {
+  const visited = [];
+  for (let elapsed = 0; elapsed < seconds; elapsed += 0.5) {
+    agent.update(world, 0.5);
+    const prop = agent.needsExertion === 'working' ? agent.workStint?.prop : undefined;
+    if (prop && visited.at(-1) !== prop) visited.push(prop);
+  }
+  return visited;
+}
+
+test('after a stint, workers rotate through other free stations instead of ping-ponging', (t) => {
+  const { world, room, agent } = workplace(t,
+    [workstation('work_desk', 20), workstation('work_panel', 50), workstation('work_panel', 80)]);
+  const [a, b, c] = room.props.slice(1);
+  // Math.random is 0.5: 45 s sessions and a 210 s stint, so a move comes after five sessions.
+  const order = stationsWorked(world, agent, 1000);
+  assert.ok(order.length >= 4, `moved between stations: ${order.map((prop) => prop.x)}`);
+  const cycle = order.slice(0, 3);
+  assert.equal(new Set(cycle).size, 3, 'each of three stations is used before returning to one');
+  assert.deepEqual(new Set(cycle), new Set([a, b, c]));
+  assert.equal(order[3], order[0], 'then the rotation starts over');
+});
+
+test('a worker whose stint is over keeps working when no other station is free', (t) => {
+  const { world, room, agent, prop } = workplace(t, [workstation(), workstation('work_panel', 85)]);
+  const other = room.props[2];
+  const colleague = world.spawn(character('3', 'colleague'), room, other.standPoint(room));
+  colleague.setPlan(world, planWork(colleague, world, { room, prop: other }));
+  colleague.update(world, 0.1);
+  assert.equal(colleague.activity, 'Working at a panel');
+  colleague.update = () => {};
+
+  agent.workStint = { prop, worked: Infinity, limit: 0 };
+  agent.setPlan(world, planNext(agent, world));
+  agent.update(world, 0.1);
+  assert.equal(agent.activity, 'Working at a desk', 'the only free station is the current one');
+
+  colleague.setPlan(world, []);
+  assert.equal(planWork(agent, world)[0].activity, 'Working at a panel', 'moves once another frees up');
+});
+
+test('stints restart after time away from work', (t) => {
+  const { world, agent, prop, setTime } = workplace(t);
+  agent.workStint = { prop, worked: 500, limit: 200 };
+  setTime(at(12));
+  assert.equal(planWork(agent, world), undefined);
+  assert.equal(agent.workStint, undefined, 'lunch clears the stint');
+});
+
 test('scheduled prop use is capability-driven and supports multiple mirrored interaction slots', (t) => {
   PROP_TYPES.test_workstation = {
     asset: 'test_workstation', interactionSide: 'right',

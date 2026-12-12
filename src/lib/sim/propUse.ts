@@ -154,6 +154,7 @@ export function useStandingProp(prop: Prop): Task {
         refreshStatuses(agent, use);
         return false;
       }
+      if (use.purpose === 'work') logWork(agent, prop, use, dt);
       refreshStatuses(agent, use);
       remaining -= dt;
       if (remaining > 0) return false;
@@ -211,15 +212,44 @@ export function planPropTrip(
   return planTrip(agent, world, accepts, target);
 }
 
+/** Moving to a different station starts a fresh stint; the station left behind is remembered. */
+function logWork(agent: Agent, prop: Prop, use: StandingUse, dt: number) {
+  const current = agent.workStint;
+  if (current?.prop !== prop) {
+    const limit = use.stint ? range(use.stint.min, use.stint.max) : Infinity;
+    agent.workStint = { prop, worked: 0, limit, previous: current?.prop };
+  }
+  agent.workStint!.worked += dt;
+}
+
+/**
+ * Station choices, most to least preferred. Mid-stint a worker sticks to their station. Once the
+ * stint is over they first avoid both their current and previous station (so three stations rotate
+ * instead of ping-ponging), then just the current one, and finally stay put rather than stop working.
+ */
+function stationPreferences(agent: Agent): ((prop: Prop) => boolean)[] {
+  const stint = agent.workStint;
+  const any = () => true;
+  if (!stint) return [any];
+  if (stint.worked < stint.limit) return [(prop) => prop === stint.prop, any];
+  return [(prop) => prop !== stint.prop && prop !== stint.previous, (prop) => prop !== stint.prop, any];
+}
+
 /** Workstations share ordinary prop routing and reservations, but only on the agent's work floors. */
 export function planWork(agent: Agent, world: World, target?: PropTarget): Task[] | undefined {
   agent.updateDarkness();
   if (!onWorkDuty(agent, world) || agent.statuses.avoidsRoom) {
     if (target) agent.propTrip = undefined;
+    agent.workStint = undefined;
     return undefined;
   }
   const rooms = new Set(workstationRooms(world, agent.character));
-  return planTrip(agent, world, (_use, prop, room) => isWorkstation(prop) && rooms.has(room), target);
+  for (const preferred of stationPreferences(agent)) {
+    const plan = planTrip(agent, world, (_use, prop, room) =>
+      isWorkstation(prop) && rooms.has(room) && preferred(prop), target);
+    if (plan) return plan;
+  }
+  return undefined;
 }
 
 function planTrip(

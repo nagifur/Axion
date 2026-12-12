@@ -103,14 +103,29 @@ approach. Supply that row for new workstation sheets; missing state artwork foll
 the renderer's existing placeholder behavior. Other standing uses keep their existing
 artwork behavior.
 
-To add another workstation, define its capabilities in `PROP_TYPES`, then place
-it normally in `room.json`; no planner changes or prop-name checks are needed:
+#### Rotating between stations
+
+Workers keep returning to the same station session after session until they have
+worked there for its `stint` (2–5 simulation minutes for both current types), then
+look for a different free station. They first skip both their current and previous
+station, so three or more stations are visited in turn instead of alternating
+between two, then accept the previous one, and stay put if nothing else is free (they
+check again after every session). The current stint lives on `Agent.workStint` and
+restarts after a break, lunch or the end of the work day. Omit `stint` to keep
+workers at one station indefinitely.
+
+To add another workstation, use the shared `workstation(activity)` helper in
+`PROP_TYPES` (30–60 s sessions, 2–5 min stints, one slot), or spell out the capabilities,
+then place it normally in `room.json`; no planner changes or prop-name checks are needed:
 
 ```ts
+lab_scanner: { asset: 'lab_scanner', electric: true, standingUse: workstation('Running a scan') },
+// or, with custom pacing:
 standingUse: {
   purpose: 'work',
   activity: 'Operating lab equipment',
   seconds: { min: 30, max: 60 },
+  stint: { min: 120, max: 300 },
   positions: [0.5],
 }
 ```

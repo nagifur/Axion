@@ -29,6 +29,11 @@ export interface StandingUse extends PropActivity {
   positions: readonly number[];
   /** Work uses are scheduled duties, not leisure interactions. */
   purpose?: 'work';
+  /**
+   * Work only: seconds spent at one station before the worker looks for a different one.
+   * Without it, workers stay at the station for as long as it remains available.
+   */
+  stint?: { min: number; max: number };
 }
 
 export interface PropType {
@@ -80,6 +85,15 @@ const glassPane = (area: Rect): Pick<PropType, 'impactArea' | 'breakParticles'> 
 });
 
 /** Prop types that rooms can place in their room.json. */
+/** Shared pacing for workstations: 30–60 s sessions, moving on after 2–5 minutes at one station. */
+const workstation = (activity: string): StandingUse => ({
+  purpose: 'work',
+  activity,
+  seconds: { min: 30, max: 60 },
+  stint: { min: 120, max: 300 },
+  positions: [0.5],
+});
+
 export const PROP_TYPES: Record<string, PropType> = {
   light: { asset: 'light', electric: true, switchable: true, automaticPowerOff: true, breakable: true },
   bench: {
@@ -137,26 +151,8 @@ export const PROP_TYPES: Record<string, PropType> = {
       confirmSeconds: 3,
     },
   },
-  work_desk: {
-    asset: 'work_desk',
-    electric: true,
-    standingUse: {
-      purpose: 'work',
-      activity: 'Working at a desk',
-      seconds: { min: 30, max: 60 },
-      positions: [0.5],
-    },
-  },
-  work_panel: {
-    asset: 'work_panel',
-    electric: true,
-    standingUse: {
-      purpose: 'work',
-      activity: 'Working at a panel',
-      seconds: { min: 30, max: 60 },
-      positions: [0.5],
-    },
-  },
+  work_desk: { asset: 'work_desk', electric: true, standingUse: workstation('Working at a desk') },
+  work_panel: { asset: 'work_panel', electric: true, standingUse: workstation('Working at a panel') },
   // Breakable through the broken row of their sheets.
   glass: { asset: 'glass', ...glassPane({ x: 3, y: 30, w: 91, h: 37 }) },
   glass_half: { asset: 'glass_half', ...glassPane({ x: 25, y: 30, w: 46, h: 37 }) },
