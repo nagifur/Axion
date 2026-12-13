@@ -3,11 +3,11 @@ import test from 'node:test';
 import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { Room } from '../src/lib/sim/room.ts';
-import { loadFacility, loadRoom } from '../src/lib/sim/roomLoader.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
+import { loadFacility, loadRoom } from '../src/lib/sim/rooms/roomLoader.ts';
 import { World } from '../src/lib/sim/world.ts';
-import { Elevator } from '../src/lib/sim/elevator.ts';
-import { rideElevatorOut } from '../src/lib/sim/transport.ts';
+import { Elevator } from '../src/lib/sim/facility/elevator.ts';
+import { rideElevatorOut } from '../src/lib/sim/facility/transport.ts';
 
 const staff = (id) => ({
   id, name: id, href: '/', tint: '#fff', scale: 1, accessLevel: 'Admin',

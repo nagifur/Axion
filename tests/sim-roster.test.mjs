@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { generateNpc } from '../src/lib/sim/npc.ts';
+import { generateNpc } from '../src/lib/sim/actors/npc.ts';
 import { seededRandom, setRandomSource } from '../src/lib/sim/random.ts';
 import {
   behaviorFromTraits,
@@ -12,7 +12,7 @@ import {
   toSimCreature,
   toSimImpostor,
   SIM_OVERRIDES,
-} from '../src/lib/sim/roster.ts';
+} from '../src/lib/sim/actors/roster.ts';
 
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 0.01, `${actual} ≉ ${expected}`);
 

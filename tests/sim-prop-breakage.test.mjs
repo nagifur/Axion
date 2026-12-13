@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { rest, wait, walkTo } from '../src/lib/sim/tasks.ts';
-import { getFromDispenser } from '../src/lib/sim/itemTasks.ts';
-import { planNext } from '../src/lib/sim/planning.ts';
-import { dropTarget, placeAgent } from '../src/lib/sim/agentDrag.ts';
-import { Item } from '../src/lib/sim/item.ts';
-import { Prop, PROP_BREAK_CHANCE } from '../src/lib/sim/prop.ts';
-import { Room } from '../src/lib/sim/room.ts';
-import { loadRoom } from '../src/lib/sim/roomLoader.ts';
+import { rest, wait, walkTo } from '../src/lib/sim/actors/tasks.ts';
+import { getFromDispenser } from '../src/lib/sim/items/itemTasks.ts';
+import { planNext } from '../src/lib/sim/actors/planning.ts';
+import { dropTarget, placeAgent } from '../src/lib/sim/monitoring/agentDrag.ts';
+import { Item } from '../src/lib/sim/items/item.ts';
+import { Prop, PROP_BREAK_CHANCE } from '../src/lib/sim/props/prop.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
+import { loadRoom } from '../src/lib/sim/rooms/roomLoader.ts';
 import { World } from '../src/lib/sim/world.ts';
 
 const character = (id, napChance = 0) => ({

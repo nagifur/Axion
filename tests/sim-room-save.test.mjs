@@ -5,9 +5,9 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import test from 'node:test';
 import sharp from 'sharp';
-import { roomLayoutDevSave } from '../src/lib/sim/roomLayoutDevSave.ts';
-import { ROOM_LAYOUT_SAVE_PATH } from '../src/lib/sim/propEditor.ts';
-import { loadRoom } from '../src/lib/sim/roomLoader.ts';
+import { roomLayoutDevSave } from '../src/lib/sim/editor/server/roomLayoutDevSave.ts';
+import { ROOM_LAYOUT_SAVE_PATH } from '../src/lib/sim/editor/propEditor.ts';
+import { loadRoom } from '../src/lib/sim/rooms/roomLoader.ts';
 
 async function setup(t) {
   const root = await realpath(await mkdtemp(path.join(tmpdir(), 'axion-room-save-')));

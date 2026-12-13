@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Agent } from '../src/lib/sim/agent.ts';
-import { leaveFacility } from '../src/lib/sim/transport.ts';
-import { AGENT_ACTIVITIES, planNext } from '../src/lib/sim/planning.ts';
-import { wait } from '../src/lib/sim/tasks.ts';
-import { Room } from '../src/lib/sim/room.ts';
-import { loadFacility, loadRoom } from '../src/lib/sim/roomLoader.ts';
-import { postPoint } from '../src/lib/sim/security.ts';
-import { DEFAULT_SCHEDULE, SCHEDULE_OVERRIDES, scheduleAt, scheduleFor } from '../src/lib/sim/schedule.ts';
+import { Agent } from '../src/lib/sim/actors/agent.ts';
+import { leaveFacility } from '../src/lib/sim/facility/transport.ts';
+import { AGENT_ACTIVITIES, planNext } from '../src/lib/sim/actors/planning.ts';
+import { wait } from '../src/lib/sim/actors/tasks.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
+import { loadFacility, loadRoom } from '../src/lib/sim/rooms/roomLoader.ts';
+import { postPoint } from '../src/lib/sim/facility/security.ts';
+import { DEFAULT_SCHEDULE, SCHEDULE_OVERRIDES, scheduleAt, scheduleFor } from '../src/lib/sim/actors/schedule.ts';
 import { World } from '../src/lib/sim/world.ts';
 import { seededRandom } from '../src/lib/sim/random.ts';
-import { stepsTowardRooms, stepTowardRoom, wanderFloors } from '../src/lib/sim/routing.ts';
-import { freeStandingSlots, planPropTrip, planWork } from '../src/lib/sim/propUse.ts';
-import { PROP_TYPES } from '../src/lib/sim/propTypes.ts';
+import { stepsTowardRooms, stepTowardRoom, wanderFloors } from '../src/lib/sim/facility/routing.ts';
+import { freeStandingSlots, planPropTrip, planWork } from '../src/lib/sim/props/propUse.ts';
+import { PROP_TYPES } from '../src/lib/sim/props/propTypes.ts';
 
 const at = (hour, minute = 0) => new Date(2026, 0, 1, hour, minute);
 const character = (accessLevel = '3', id = 'staff') => ({

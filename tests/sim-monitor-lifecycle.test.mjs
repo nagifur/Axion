@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { EventListeners } from '../src/lib/sim/monitorDom.ts';
-import { bindDebugPanel } from '../src/lib/sim/monitorDebug.ts';
-import { Agent } from '../src/lib/sim/agent.ts';
-import { Creature } from '../src/lib/sim/creature.ts';
-import { Room } from '../src/lib/sim/room.ts';
-import { toSimCreature } from '../src/lib/sim/roster.ts';
+import { EventListeners } from '../src/lib/sim/monitoring/monitorDom.ts';
+import { bindDebugPanel } from '../src/lib/sim/monitoring/monitorDebug.ts';
+import { Agent } from '../src/lib/sim/actors/agent.ts';
+import { Creature } from '../src/lib/sim/actors/creature.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
+import { toSimCreature } from '../src/lib/sim/actors/roster.ts';
 
 test('disposing and remounting monitor listeners does not duplicate handlers', () => {
   const target = new EventTarget();

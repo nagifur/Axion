@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { LIGHT_FLICKER, Prop } from '../src/lib/sim/prop.ts';
-import { Room } from '../src/lib/sim/room.ts';
+import { LIGHT_FLICKER, Prop } from '../src/lib/sim/props/prop.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
 import { World } from '../src/lib/sim/world.ts';
 
 const light = (start) => ({ type: 'light', asset: 'light', x: 0, y: 0, w: 40, h: 17, flip: false, start });

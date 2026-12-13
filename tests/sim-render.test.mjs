@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { loadAssets, PropPicker, Renderer } from '../src/lib/sim/render.ts';
-import { Agent } from '../src/lib/sim/agent.ts';
-import { CHARACTER_FRAMES, PROP_TYPES } from '../src/lib/sim/sprites.ts';
-import { Prop, propDepthAt } from '../src/lib/sim/prop.ts';
-import { Room } from '../src/lib/sim/room.ts';
-import { Remains } from '../src/lib/sim/remains.ts';
-import { VORE_TYPES } from '../src/lib/sim/vore.ts';
+import { loadAssets, PropPicker, Renderer } from '../src/lib/sim/rendering/render.ts';
+import { Agent } from '../src/lib/sim/actors/agent.ts';
+import { CHARACTER_FRAMES, PROP_TYPES } from '../src/lib/sim/rendering/sprites.ts';
+import { Prop, propDepthAt } from '../src/lib/sim/props/prop.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
+import { Remains } from '../src/lib/sim/vore/remains.ts';
+import { VORE_TYPES } from '../src/lib/sim/vore/vore.ts';
 
 test('foreground images load as room artwork, not 96px prop sheets', async (t) => {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'Image');

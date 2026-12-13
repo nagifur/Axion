@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Agent } from '../src/lib/sim/agent.ts';
-import { Creature } from '../src/lib/sim/creature.ts';
-import { Room } from '../src/lib/sim/room.ts';
-import { EXHAUSTED_SECONDS } from '../src/lib/sim/statusEffects.ts';
-import { DEFAULT_STATS, STAMINA_DRAIN_PER_SECOND, STAMINA_RECOVERY_PER_SECOND, createLiveStats, recoverStamina, resolveStats, spendStamina } from '../src/lib/sim/stats.ts';
-import { toSimCharacter, toSimCreature, toSimImpostor } from '../src/lib/sim/roster.ts';
+import { Agent } from '../src/lib/sim/actors/agent.ts';
+import { Creature } from '../src/lib/sim/actors/creature.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
+import { EXHAUSTED_SECONDS } from '../src/lib/sim/actors/statusEffects.ts';
+import { DEFAULT_STATS, STAMINA_DRAIN_PER_SECOND, STAMINA_RECOVERY_PER_SECOND, createLiveStats, recoverStamina, resolveStats, spendStamina } from '../src/lib/sim/actors/stats.ts';
+import { toSimCharacter, toSimCreature, toSimImpostor } from '../src/lib/sim/actors/roster.ts';
 
 const personnel = (stats) => ({
   id: 'test.md',

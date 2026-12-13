@@ -49,7 +49,7 @@ follow staff room routines. Emergency departures keep the existing nearest-door
 escape policy instead of detouring to a preferred entrance.
 
 All type policies live in `ROOM_TYPES` in
-[`roomTypes.ts`](../../src/lib/sim/roomTypes.ts): schedule-period appeal, night-time
+[`roomTypes.ts`](../../src/lib/sim/rooms/roomTypes.ts): schedule-period appeal, night-time
 appeal, arrival/departure preference, workplace and restroom flags, activity
 multipliers keyed by `AGENT_ACTIVITIES` IDs, nap propensity, and fixture priority.
 Add or tune a role there, then reference it from room JSON; no room-name or
@@ -72,7 +72,7 @@ room.assignOwner(null);         // Return the room to its unassigned state.
 ```
 
 `assignOwner` rejects non-personal rooms and empty IDs. It sets ownership directly;
-use [`roomAssignments.ts`](../../src/lib/sim/roomAssignments.ts) for facility rules:
+use [`roomAssignments.ts`](../../src/lib/sim/rooms/roomAssignments.ts) for facility rules:
 `ownedRoom(world, id)`, `vacantRoom(world, roomType)`, and `assignRoom(world, id,
 roomType)`, which gives a character the first vacant room of a type in facility order
 and enforces **one personal room per character**. `room.allowsEntry(character.id)`
@@ -93,7 +93,7 @@ normal physical door configuration for animated locking and opening.
 ### Checking in
 
 Staff get a personal room by using a check-in desk. A prop type becomes a desk
-with a `checkIn` entry in `PROP_TYPES` ([`propTypes.ts`](../../src/lib/sim/propTypes.ts)):
+with a `checkIn` entry in `PROP_TYPES` ([`propTypes.ts`](../../src/lib/sim/props/propTypes.ts)):
 
 ```ts
 check_in: {
@@ -141,7 +141,7 @@ labels stop the build with an explanatory error. A standalone `loadRoom()` load
 numbers only that room, starting at 01, unless it has a custom label.
 
 A room's `name` from `room.json` is its fixed identity. The monitoring UI shows
-`roomTitle(world, room)` instead ([`roomTitles.ts`](../../src/lib/sim/roomTitles.ts)),
+`roomTitle(world, room)` instead ([`roomTitles.ts`](../../src/lib/sim/rooms/roomTitles.ts)),
 which follows whoever the room belongs to:
 
 - An owned personal room uses its room type's `ownedTitle` template from
@@ -191,7 +191,7 @@ a reserved chair or bench, including while napping there; the speaker in a conve
 uses the talking pose. Seated characters are drawn in front of their seat's prop.
 There is no sitting-back or talking-front/back artwork, so those facings use idle frames
 unless a standing character is holding an item.
-Frame coordinates and timing are defined in [`sprites.ts`](../../src/lib/sim/sprites.ts).
+Frame coordinates and timing are defined in [`sprites.ts`](../../src/lib/sim/rendering/sprites.ts).
 The renderer crops each frame before scaling it, so neighboring animation rows cannot
 bleed into characters or their highlight outlines at fractional sizes.
 Expected character cells that are transparent or outside the image use
@@ -200,7 +200,7 @@ Unused cells outside the listed animations are ignored.
 
 ## Floor Events and Variables
 
-Register floor-specific rules in `LEVEL_DEFINITIONS` in [`levelEvents.ts`](../../src/lib/sim/levelEvents.ts),
+Register floor-specific rules in `LEVEL_DEFINITIONS` in [`levelEvents.ts`](../../src/lib/sim/events/levelEvents.ts),
 keyed by the numeric `level` from `room.json`. Every room on that floor reads the same
 state through `world.level(room.level)`. Even floors without rules have their own
 state; floors with no loaded rooms return `undefined`. Variables are
@@ -208,9 +208,9 @@ booleans, numbers, strings, or `null`, and each world gets a fresh copy of the
 defaults. Floor state is not saved on reload.
 
 Facility-wide events are registered in `FACILITY_EVENTS` in
-[`facilityEvents.ts`](../../src/lib/sim/facilityEvents.ts) and run through `world.events`.
+[`facilityEvents.ts`](../../src/lib/sim/events/facilityEvents.ts) and run through `world.events`.
 They use the same lifecycle as floor events, extracted into
-[`eventState.ts`](../../src/lib/sim/eventState.ts), but receive `(world, world, dt)`
+[`eventState.ts`](../../src/lib/sim/events/eventState.ts), but receive `(world, world, dt)`
 rather than `(level, world, dt)` in their update hooks. Add an entry with a label,
 optional duration, and start/update/end hooks; no world-loop or debug UI edits are
 needed. `WorldOptions.events` can override or add definitions for a particular world.
@@ -268,7 +268,7 @@ automatic random trigger. `hasEvent`, `activeEvents`, and `availableEvents` work
 on `world.events` too. Pause freezes its duration, debris emission and display shake.
 
 All earthquake tuning lives in `EARTHQUAKE` in
-[`earthquake.ts`](../../src/lib/sim/earthquake.ts):
+[`earthquake.ts`](../../src/lib/sim/events/earthquake.ts):
 
 | Setting | Default |
 | --- | --- |
@@ -293,7 +293,7 @@ repaired. Earthquake holds have their own owner, so ending them never cancels an
 event's door override. Broken doors are not selected. Ending the quake releases
 its holds but leaves prop damage for repairs and existing particles to fade out.
 
-The `rock` set in [`particles.ts`](../../src/lib/sim/particles.ts) uses the three
+The `rock` set in [`particles.ts`](../../src/lib/sim/rooms/particles.ts) uses the three
 `rock_*.png` sprites with gravity, spin, bounce, and fading. Rocks fall onto the
 painted floor; bursts occur off-camera too and obey the global particle limit.
 Long frames emit at most one burst per room instead of replaying missed bursts.
@@ -364,7 +364,7 @@ incidents stay pinned at the top and drive the status banner; resolved ones keep
 their outcome and duration. Routine lines still go to the **Activity log**.
 Incidents live in memory only and reset on reload.
 
-Everything shown is data in [`incidents.ts`](../../src/lib/sim/incidents.ts):
+Everything shown is data in [`incidents.ts`](../../src/lib/sim/events/incidents.ts):
 
 - `INCIDENT_TYPES` — one entry per kind of incident: `title(context)`, the banner
   `status`, and an optional `collects(incident, context)` rule that lets an active
@@ -400,7 +400,7 @@ world.incidents.record('captured', { creature, other: guard, room });
 ```
 
 To add an incident kind, add a type, add its steps, and call `record` where they
-happen. Rendering lives in [`monitorIncidents.ts`](../../src/lib/sim/monitorIncidents.ts).
+happen. Rendering lives in [`monitorIncidents.ts`](../../src/lib/sim/monitoring/monitorIncidents.ts).
 
 ## Adding a Room
 
@@ -468,7 +468,7 @@ housed that session. Assignments are not written to JSON or saved across reloads
 A shapeshifter's cell stays reserved but empty while it is posing as staff,
 including during elevator rides. It returns to that cell when the event agent leaves.
 
-Residents [pace, watch, and rest](../../src/lib/sim/creature.ts) on their cell's
+Residents [pace, watch, and rest](../../src/lib/sim/actors/creature.ts) on their cell's
 walkable floor, even off camera. They count for lights and camera occupancy;
 select their sprites or name tags to see their activity and entity database link.
 Creature (and unmasked shapeshifter) name tags and file headings show the entity's
@@ -503,7 +503,7 @@ escapees are not dispatch targets. A loose or escorted shapeshifter is not
 chosen for impostor events.
 
 Creatures can randomly attack staff or security in the same room, including visitors
-to their cell. `ATTACK_CHANCE` in [`creature.ts`](../../src/lib/sim/creature.ts) gives
+to their cell. `ATTACK_CHANCE` in [`creature.ts`](../../src/lib/sim/actors/creature.ts) gives
 the chance to start an attack per simulation second: Safe (S) 0.5%, Containment (C,
 also the fallback for unknown classes) 2.5%, and Maximum Containment (M) 8%.
 Rolls scale with elapsed time, not frame count, and select one reachable, living
@@ -518,7 +518,7 @@ Target eligibility is shared between selection and pursuit; hunger and proximity
 triggers are not implemented yet.
 
 Staff react to a loose creature in their room
-([`creatureReactions.ts`](../../src/lib/sim/creatureReactions.ts)) once per sighting;
+([`creatureReactions.ts`](../../src/lib/sim/actors/creatureReactions.ts)) once per sighting;
 the sighting resets when either of them leaves the room. Impostors and agents that
 are leaving or held don't react; napping agents, those in transport, and those
 busy with a non-interruptible task react once they're free. `CREATURE_REACTIONS` weights the choice:
@@ -557,7 +557,7 @@ it as PNG. Keep it as a layer in the same art file as the room so it stays align
 | Red or transparent | `#FF0000` | Blocked. |
 
 Don't paint furniture on the nav map. Place props in `room.json` instead; each prop
-type brings its own seats ([`propTypes.ts`](../../src/lib/sim/propTypes.ts)) and blocked floor
+type brings its own seats ([`propTypes.ts`](../../src/lib/sim/props/propTypes.ts)) and blocked floor
 ([`collisions.json`](../../src/sim_assets/props/collisions.json), drawn in the editor; see
 [Drawing Prop Collision](assets.md#drawing-prop-collision)):
 
@@ -637,4 +637,4 @@ This only changes drawing: keep blocked counter collisions in `nav_map.png`.
 Images in [`src/sim_assets/props/`](../../src/sim_assets/props/) can be placed by file
 name (`plant.png` → `"type": "plant"`) as plain decoration, except for the reserved
 elevator and passage-door artwork. To give a prop seats or floor that people walk
-around, add it to `PROP_TYPES` in [`propTypes.ts`](../../src/lib/sim/propTypes.ts).
+around, add it to `PROP_TYPES` in [`propTypes.ts`](../../src/lib/sim/props/propTypes.ts).

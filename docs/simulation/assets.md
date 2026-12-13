@@ -6,12 +6,12 @@ Reference for simulation artwork, items, the in-browser editor, doors, and eleva
 
 Particle sprites live in [`src/sim_assets/particles/`](../../src/sim_assets/particles/).
 Each PNG is a whole particle image, not a sprite sheet. Add a reusable set to
-`PARTICLE_SETS` in [`particles.ts`](../../src/lib/sim/particles.ts): its sprite names omit
+`PARTICLE_SETS` in [`particles.ts`](../../src/lib/sim/rooms/particles.ts): its sprite names omit
 `.png`, and its settings control burst count, launch speeds, `spinSpeed` (radians per
 second, with a random direction), optional `forwardSpeed` (added toward a burst's
 `direction`), gravity, bounce, floor
 friction, lifetime, fade, and landing scatter. Link any number of prop types to that
-set in `PROP_TYPES` in [`propTypes.ts`](../../src/lib/sim/propTypes.ts):
+set in `PROP_TYPES` in [`propTypes.ts`](../../src/lib/sim/props/propTypes.ts):
 
 ```ts
 glass_cup: { asset: 'glass_cup', breakable: true, breakParticles: { set: 'glass' } },
@@ -65,7 +65,7 @@ number of live particles across the facility; oldest particles are removed first
 
 Prop sheets normally use **96 × 96 pixel cells**, with frames running left to right.
 For a sheet with **192 × 192 pixel cells**, mark its image name in
-`PROP_SHEET_OPTIONS` in [`propSprites.ts`](../../src/lib/sim/propSprites.ts):
+`PROP_SHEET_OPTIONS` in [`propSprites.ts`](../../src/lib/sim/props/propSprites.ts):
 
 ```ts
 big_bathtub: { big: true },
@@ -75,7 +75,7 @@ The option applies to every prop type using that image, including automatically
 discovered decorative props; it is not inferred from the filename. The sheet's
 frames, state rows, editor preview, and placement use that cell size at native
 resolution. Passage doors have their own separate `big` setting.
-`PROP_SPRITES` in [`propSprites.ts`](../../src/lib/sim/propSprites.ts) declares the artwork-sized
+`PROP_SPRITES` in [`propSprites.ts`](../../src/lib/sim/props/propSprites.ts) declares the artwork-sized
 source rectangles inside those cells. Keep every animation frame's crop the same
 size and alignment, including room for glow or other effects. This keeps placements,
 mirroring, seats, and blocked floor independent of transparent sheet padding.
@@ -147,7 +147,7 @@ uses the full frame for the placeholder.
 
 Standing interactions normally use the bottom of the visible bounds. To choose a
 different default for a prop, add it to `PROP_TYPES` in
-[`propTypes.ts`](../../src/lib/sim/propTypes.ts). For example:
+[`propTypes.ts`](../../src/lib/sim/props/propTypes.ts). For example:
 
 ```ts
 big_bathtub: {
@@ -198,12 +198,12 @@ Place loose items in a room's `room.json`:
 ```
 
 Coordinates are the artwork frame's top-left corner, like props. Items do not block
-walking or provide seats. `ITEM_SPRITES` in [`sprites.ts`](../../src/lib/sim/sprites.ts)
+walking or provide seats. `ITEM_SPRITES` in [`sprites.ts`](../../src/lib/sim/rendering/sprites.ts)
 defines crops (the can uses a 6x10 crop inside its 96x96 image); unlisted images use
 the whole image as a single still frame. Item assets use `item:<type>` keys, so an
 item and a prop may share a file name.
 
-Each [`Agent`](../../src/lib/sim/agent.ts) has a read-only `item` slot, initially `null`.
+Each [`Agent`](../../src/lib/sim/actors/agent.ts) has a read-only `item` slot, initially `null`.
 `agent.pickUpItem(item)` takes a loose item from the same room within 12 room pixels
 of its bottom-center, and throws if the slot is occupied or pickup is unavailable.
 `agent.dropItem()` returns that same item to the nearest walkable floor in the
@@ -232,7 +232,7 @@ Floor preferences remain profile-based. Departure routes require the same cards 
 other door crossings; impostor, stuck-open-panel, and broken-door rules still apply.
 
 For extra spawn items, set `startingItems: ['can']` in the character's
-`SIM_OVERRIDES` entry in [`roster.ts`](../../src/lib/sim/roster.ts), or on a
+`SIM_OVERRIDES` entry in [`roster.ts`](../../src/lib/sim/actors/roster.ts), or on a
 `SimCharacter` passed to `World.spawn`. The automatic card is always added first;
 each spawn creates fresh item instances, including repeated types.
 
@@ -258,7 +258,7 @@ to a random open floor point and call `setDownItem(item)`, which drops the same 
 instance there. Other agents may later get curious and pick it up.
 
 A carried item can unlock extra things to do. `ITEM_TYPES` in
-[`item.ts`](../../src/lib/sim/item.ts) holds each type's readable behavior definition.
+[`item.ts`](../../src/lib/sim/items/item.ts) holds each type's readable behavior definition.
 Its `actions` list supplies planner options while the item is held:
 
 ```ts
@@ -356,8 +356,8 @@ switchable) is on, otherwise `null`.
 
 ## Placing Props and Items With the Editor
 
-[`propEditor.ts`](../../src/lib/sim/propEditor.ts) owns layout edits, selection
-gestures and save snapshots. [`propEditorDraw.ts`](../../src/lib/sim/propEditorDraw.ts)
+[`propEditor.ts`](../../src/lib/sim/editor/propEditor.ts) owns layout edits, selection
+gestures and save snapshots. [`propEditorDraw.ts`](../../src/lib/sim/editor/propEditorDraw.ts)
 draws the overlay and placement preview; it reads live geometry without rebuilding
 navigation or changing authored layouts. Selection, clipboard and collision editing
 remain separate tools.

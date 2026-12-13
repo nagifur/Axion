@@ -1,21 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { seededRandom, setRandomSource } from '../src/lib/sim/random.ts';
-import { toSimCreature } from '../src/lib/sim/roster.ts';
-import { Room } from '../src/lib/sim/room.ts';
-import { loadFacility } from '../src/lib/sim/roomLoader.ts';
+import { toSimCreature } from '../src/lib/sim/actors/roster.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
+import { loadFacility } from '../src/lib/sim/rooms/roomLoader.ts';
 import { World } from '../src/lib/sim/world.ts';
-import { FacilityEventDirector } from '../src/lib/sim/facilityEvents.ts';
-import { ATTACK_CHANCE, ESCAPE_CHANCE, RESIST_CHANCE, escapeChance } from '../src/lib/sim/creature.ts';
-import { PassageDoor } from '../src/lib/sim/door.ts';
-import { dropTarget, placeActor } from '../src/lib/sim/agentDrag.ts';
-import { wait } from '../src/lib/sim/tasks.ts';
-import { exitThroughDoor } from '../src/lib/sim/transport.ts';
-import { planSecurity, postPoint } from '../src/lib/sim/security.ts';
-import { followCameraRoom } from '../src/lib/sim/monitorFollow.ts';
-import { isTrespassing } from '../src/lib/sim/trespass.ts';
-import { CREATURE_REACTIONS, LOOK_STARTLE_CHANCE, PET_CHANCE } from '../src/lib/sim/creatureReactions.ts';
-import { STATUS_EFFECTS } from '../src/lib/sim/statusEffects.ts';
+import { FacilityEventDirector } from '../src/lib/sim/events/facilityEvents.ts';
+import { ATTACK_CHANCE, ESCAPE_CHANCE, RESIST_CHANCE, escapeChance } from '../src/lib/sim/actors/creature.ts';
+import { PassageDoor } from '../src/lib/sim/facility/door.ts';
+import { dropTarget, placeActor } from '../src/lib/sim/monitoring/agentDrag.ts';
+import { wait } from '../src/lib/sim/actors/tasks.ts';
+import { exitThroughDoor } from '../src/lib/sim/facility/transport.ts';
+import { planSecurity, postPoint } from '../src/lib/sim/facility/security.ts';
+import { followCameraRoom } from '../src/lib/sim/monitoring/monitorFollow.ts';
+import { isTrespassing } from '../src/lib/sim/facility/trespass.ts';
+import { CREATURE_REACTIONS, LOOK_STARTLE_CHANCE, PET_CHANCE } from '../src/lib/sim/actors/creatureReactions.ts';
+import { STATUS_EFFECTS } from '../src/lib/sim/actors/statusEffects.ts';
 
 const staff = { id: 'guard', name: 'Guard', href: '', tint: '#fff', scale: 1, position: 'Test', species: 'Human',
   accessLevel: '3', employeeID: '1', traits: [], weight: 1,

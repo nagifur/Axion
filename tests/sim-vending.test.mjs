@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
 import test, { beforeEach } from 'node:test';
-import { dropTarget, placeAgent } from '../src/lib/sim/agentDrag.ts';
-import { wait, walkTo } from '../src/lib/sim/tasks.ts';
-import { getFromDispenser, useItem } from '../src/lib/sim/itemTasks.ts';
-import { planNext } from '../src/lib/sim/planning.ts';
-import { Item, ITEM_TYPES } from '../src/lib/sim/item.ts';
-import { Room } from '../src/lib/sim/room.ts';
-import { loadRoom } from '../src/lib/sim/roomLoader.ts';
+import { dropTarget, placeAgent } from '../src/lib/sim/monitoring/agentDrag.ts';
+import { wait, walkTo } from '../src/lib/sim/actors/tasks.ts';
+import { getFromDispenser, useItem } from '../src/lib/sim/items/itemTasks.ts';
+import { planNext } from '../src/lib/sim/actors/planning.ts';
+import { Item, ITEM_TYPES } from '../src/lib/sim/items/item.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
+import { loadRoom } from '../src/lib/sim/rooms/roomLoader.ts';
 import { World } from '../src/lib/sim/world.ts';
-import { Prop } from '../src/lib/sim/prop.ts';
-import { propImage } from '../src/lib/sim/roomAssets.ts';
-import { propFrame } from '../src/lib/sim/propSprites.ts';
-import { propSheetFeatures } from '../src/lib/sim/propTypes.ts';
+import { Prop } from '../src/lib/sim/props/prop.ts';
+import { propImage } from '../src/lib/sim/rooms/roomAssets.ts';
+import { propFrame } from '../src/lib/sim/props/propSprites.ts';
+import { propSheetFeatures } from '../src/lib/sim/props/propTypes.ts';
 
 beforeEach((t) => t.mock.method(Prop.prototype, 'breakOnUse', () => false));
 

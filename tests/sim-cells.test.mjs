@@ -3,8 +3,8 @@ import test from 'node:test';
 import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { loadFacility } from '../src/lib/sim/roomLoader.ts';
-import { Room } from '../src/lib/sim/room.ts';
+import { loadFacility } from '../src/lib/sim/rooms/roomLoader.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
 import { World } from '../src/lib/sim/world.ts';
 
 const staff = (id, accessLevel = '3') => ({

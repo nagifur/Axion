@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { loadFacility } from '../src/lib/sim/roomLoader.ts';
-import { FLOOR_PLAN_STYLE, dockOffset, exitSide, overlaps, planFacility, planFloor, resolvePlacement, stackFloors } from '../src/lib/sim/floorPlan.ts';
-import { measureShape, outline, spanAt } from '../src/lib/sim/roomShape.ts';
+import { loadFacility } from '../src/lib/sim/rooms/roomLoader.ts';
+import { FLOOR_PLAN_STYLE, dockOffset, exitSide, overlaps, planFacility, planFloor, resolvePlacement, stackFloors } from '../src/lib/sim/monitoring/overview/floorPlan.ts';
+import { measureShape, outline, spanAt } from '../src/lib/sim/rooms/roomShape.ts';
 
 const facility = loadFacility();
 const cellNumber = (id) => Number(id.match(/(\d+)$/)[1]);

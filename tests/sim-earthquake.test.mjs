@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { EARTHQUAKE } from '../src/lib/sim/earthquake.ts';
-import { MAX_PARTICLES } from '../src/lib/sim/particles.ts';
-import { Room } from '../src/lib/sim/room.ts';
-import { trip, wait } from '../src/lib/sim/tasks.ts';
+import { EARTHQUAKE } from '../src/lib/sim/events/earthquake.ts';
+import { MAX_PARTICLES } from '../src/lib/sim/rooms/particles.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
+import { trip, wait } from '../src/lib/sim/actors/tasks.ts';
 import { World } from '../src/lib/sim/world.ts';
 
 const character = (id) => ({

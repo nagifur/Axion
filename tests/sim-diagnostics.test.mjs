@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bindMonitorDiagnostics, MonitorDiagnostics, diagnosticError } from '../src/lib/sim/monitorDiagnostics.ts';
+import { bindMonitorDiagnostics, MonitorDiagnostics, diagnosticError } from '../src/lib/sim/monitoring/monitorDiagnostics.ts';
 
 function fixture() {
   let time = 0;

@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import sharp from 'sharp';
-import { dropTarget, placeActor } from '../src/lib/sim/agentDrag.ts';
-import { AGENT_ACTIVITIES } from '../src/lib/sim/planning.ts';
-import { checkInRefusal, planPropTrip, useStandingProp } from '../src/lib/sim/propUse.ts';
+import { dropTarget, placeActor } from '../src/lib/sim/monitoring/agentDrag.ts';
+import { AGENT_ACTIVITIES } from '../src/lib/sim/actors/planning.ts';
+import { checkInRefusal, planPropTrip, useStandingProp } from '../src/lib/sim/props/propUse.ts';
 import { seededRandom } from '../src/lib/sim/random.ts';
-import { Room } from '../src/lib/sim/room.ts';
-import { assignRoom, ownedRoom, vacantRoom } from '../src/lib/sim/roomAssignments.ts';
-import { roomTitle } from '../src/lib/sim/roomTitles.ts';
-import { toSimCreature } from '../src/lib/sim/roster.ts';
-import { propCellOccupancy, propFrame } from '../src/lib/sim/sprites.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
+import { assignRoom, ownedRoom, vacantRoom } from '../src/lib/sim/rooms/roomAssignments.ts';
+import { roomTitle } from '../src/lib/sim/rooms/roomTitles.ts';
+import { toSimCreature } from '../src/lib/sim/actors/roster.ts';
+import { propCellOccupancy, propFrame } from '../src/lib/sim/rendering/sprites.ts';
 import { World } from '../src/lib/sim/world.ts';
 
 const at = (hour) => new Date(2026, 0, 1, hour);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { IncidentTracker, INCIDENT_HISTORY } from '../src/lib/sim/incidents.ts';
+import { IncidentTracker, INCIDENT_HISTORY } from '../src/lib/sim/events/incidents.ts';
 
 const room = (id, level = 3) => ({ id, name: id, level, camera: id });
 const creature = (name, level = 3) => ({ character: { name }, home: { name: `${name} cell`, level } });

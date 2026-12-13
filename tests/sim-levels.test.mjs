@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Room } from '../src/lib/sim/room.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
 import { World } from '../src/lib/sim/world.ts';
 
 const room = (id, level) => new Room({

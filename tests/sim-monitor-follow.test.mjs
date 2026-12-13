@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { EventListeners } from '../src/lib/sim/monitorDom.ts';
-import { followCameraRoom, followCameraTarget } from '../src/lib/sim/monitorFollow.ts';
-import { bindSelection } from '../src/lib/sim/monitorSelection.ts';
-import { Remains } from '../src/lib/sim/remains.ts';
-import { Room } from '../src/lib/sim/room.ts';
-import { loadRoom } from '../src/lib/sim/roomLoader.ts';
+import { EventListeners } from '../src/lib/sim/monitoring/monitorDom.ts';
+import { followCameraRoom, followCameraTarget } from '../src/lib/sim/monitoring/monitorFollow.ts';
+import { bindSelection } from '../src/lib/sim/monitoring/monitorSelection.ts';
+import { Remains } from '../src/lib/sim/vore/remains.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
+import { loadRoom } from '../src/lib/sim/rooms/roomLoader.ts';
 import { World } from '../src/lib/sim/world.ts';
-import { toSimCharacter, toSimCreature } from '../src/lib/sim/roster.ts';
-import { VORE_TYPES } from '../src/lib/sim/vore.ts';
+import { toSimCharacter, toSimCreature } from '../src/lib/sim/actors/roster.ts';
+import { VORE_TYPES } from '../src/lib/sim/vore/vore.ts';
 
 const staff = (id) => ({
   id, name: id, href: '/', tint: '#fff', scale: 1, accessLevel: 'Admin',

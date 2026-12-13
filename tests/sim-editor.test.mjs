@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { PropEditor, propsSnippet } from '../src/lib/sim/propEditor.ts';
-import { Room } from '../src/lib/sim/room.ts';
-import { listPropTypes, loadRoom } from '../src/lib/sim/roomLoader.ts';
-import { placeablePropTypes, propTypeOf } from '../src/lib/sim/sprites.ts';
+import { PropEditor, propsSnippet } from '../src/lib/sim/editor/propEditor.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
+import { listPropTypes, loadRoom } from '../src/lib/sim/rooms/roomLoader.ts';
+import { placeablePropTypes, propTypeOf } from '../src/lib/sim/rendering/sprites.ts';
 import { World } from '../src/lib/sim/world.ts';
-import { wait } from '../src/lib/sim/tasks.ts';
-import { Prop } from '../src/lib/sim/prop.ts';
-import { Item } from '../src/lib/sim/item.ts';
-import { PROP_COLLISIONS } from '../src/lib/sim/propCollisions.ts';
-import { toSimCharacter, toSimCreature } from '../src/lib/sim/roster.ts';
+import { wait } from '../src/lib/sim/actors/tasks.ts';
+import { Prop } from '../src/lib/sim/props/prop.ts';
+import { Item } from '../src/lib/sim/items/item.ts';
+import { PROP_COLLISIONS } from '../src/lib/sim/props/propCollisions.ts';
+import { toSimCharacter, toSimCreature } from '../src/lib/sim/actors/roster.ts';
 import { setRandomSource } from '../src/lib/sim/random.ts';
 
 const prop = (type, x, y, flip = false) => ({ type, asset: type, x, y, w: 10, h: 10, flip });

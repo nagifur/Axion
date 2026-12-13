@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Agent } from '../src/lib/sim/agent.ts';
+import { Agent } from '../src/lib/sim/actors/agent.ts';
 import {
   readVitals, statusBadges, trailFraction, VitalsHud, TRAIL_HOLD_MS, TRAIL_CATCH_UP_PER_SECOND,
-} from '../src/lib/sim/monitorVitals.ts';
-import { STATUS_EFFECTS, STATUS_POLARITIES } from '../src/lib/sim/statusEffects.ts';
+} from '../src/lib/sim/monitoring/monitorVitals.ts';
+import { STATUS_EFFECTS, STATUS_POLARITIES } from '../src/lib/sim/actors/statusEffects.ts';
 
 const room = { id: 'room', camera: 'CAM 1', width: 400, height: 200 };
 const makeAgent = (name, stats) => new Agent({ name, tint: '#abc', scale: 1, behavior: { speed: 1 }, stats }, room, { x: 200, y: 120 });

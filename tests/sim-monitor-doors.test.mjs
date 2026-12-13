@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { doorAppearance } from '../src/lib/sim/door.ts';
-import { DoorNavigation, doorArrowStyle, doorCameraTargets, nearestDoorTarget } from '../src/lib/sim/monitorDoors.ts';
-import { EventListeners } from '../src/lib/sim/monitorDom.ts';
-import { Room } from '../src/lib/sim/room.ts';
+import { doorAppearance } from '../src/lib/sim/facility/door.ts';
+import { DoorNavigation, doorArrowStyle, doorCameraTargets, nearestDoorTarget } from '../src/lib/sim/monitoring/monitorDoors.ts';
+import { EventListeners } from '../src/lib/sim/monitoring/monitorDom.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
 
 const makeRoom = (id) => new Room({
   id, name: id, camera: id, level: 1, width: 400, height: 240,

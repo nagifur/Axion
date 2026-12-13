@@ -5,14 +5,14 @@ Reference for props, status effects, damage, vore, and remains in the simulation
 ## Prop State
 
 While the simulation runs, every placed prop is a `Prop` object
-([`prop.ts`](../../src/lib/sim/prop.ts)) with state that can change. What a prop can do comes
+([`prop.ts`](../../src/lib/sim/props/prop.ts)) with state that can change. What a prop can do comes
 from its `PROP_TYPES` entry, or automatically detected power-off and broken artwork:
 
 | Flag | Meaning |
 | --- | --- |
 | `switchable` | Can be switched on or off manually, including through the editor. |
 | `electric` | Electrical equipment: emits recurring sparks while broken, even when switched off. Defaults to false; lights and vending machines opt in. This does not enable switching or breakage by itself. |
-| `automaticPowerOff` | Opts a switchable prop into occupancy-controlled power: on when someone enters, off after the room has been empty for `LIGHTS_OFF_SECONDS` in [`room.ts`](../../src/lib/sim/room.ts). Defaults to false; only lights enable it currently. Set `automaticPowerOff: true` in the prop's `PROP_TYPES` entry to opt in another type. |
+| `automaticPowerOff` | Opts a switchable prop into occupancy-controlled power: on when someone enters, off after the room has been empty for `LIGHTS_OFF_SECONDS` in [`room.ts`](../../src/lib/sim/rooms/room.ts). Defaults to false; only lights enable it currently. Set `automaticPowerOff: true` in the prop's `PROP_TYPES` entry to opt in another type. |
 | `breakable` | Can break. Nobody picks a seat on a broken prop, and anyone sitting on it or walking to it gives up. |
 | `impactArea` | Optional frame-relative rectangle used to measure distance from a tripping agent; defaults to the visible artwork's bounding box and is mirrored for flipped props. |
 | `dispenses` | Item type agents can get from the prop while it works and, if switchable, is on (see [Dispensers](assets.md#dispensers-vending-machines)). |
@@ -30,12 +30,12 @@ from its `PROP_TYPES` entry, or automatically detected power-off and broken artw
 Code changes state with `prop.setOn()`, `prop.break()` and `prop.repair()`.
 
 Breakable props have a 1% chance to break per use (`PROP_BREAK_CHANCE` in
-[`prop.ts`](../../src/lib/sim/prop.ts)), shared by autonomous and drag-and-drop interactions.
+[`prop.ts`](../../src/lib/sim/props/prop.ts)), shared by autonomous and drag-and-drop interactions.
 The roll happens when seated use starts, when a valid dispenser attempt finishes,
 or when a manual switch/inspection starts, never on every simulation tick or preview.
 When an agent trips or lands after a fall, there is also a 10% chance to break the
 nearest intact breakable prop whose impact area is within 12 room pixels of their
-feet (`TRIP_PROP_BREAK_CHANCE` and `TRIP_PROP_REACH` in [`tasks.ts`](../../src/lib/sim/tasks.ts)).
+feet (`TRIP_PROP_BREAK_CHANCE` and `TRIP_PROP_REACH` in [`tasks.ts`](../../src/lib/sim/actors/tasks.ts)).
 Only one prop is considered per trip, and the roll happens once on impact, not
 while falling or on every recovery tick. Glass panes, chairs and vending machines
 use `impactArea` to exclude transparent padding.
@@ -53,7 +53,7 @@ and selectable at the prop, including in hover-only mode. The prop is claimed on
 arrival, not while travelling; others choose another if it becomes occupied. Its fourth sprite row
 shows while occupied. Interruptions, death, breakage, and live removal release it.
 Stall use lasts 8–18 seconds and does not roll for breakage on entry.
-[`propUse.ts`](../../src/lib/sim/propUse.ts) shares the entrance and occupation rules.
+[`propUse.ts`](../../src/lib/sim/props/propUse.ts) shares the entrance and occupation rules.
 
 `big_bathtub` uses the same hidden occupancy for a 20–40-second bath, entered from
 the artwork's right side (left when mirrored). Bathing refreshes `wet`, which lasts
@@ -142,7 +142,7 @@ prioritize the nearest reachable broken prop, passage door, or door panel in the
 current room, even outside work hours and in darkness. They can abandon interruptible
 activities, but not conversations, naps, transport, or recovery from a fall/trip.
 They walk to the equipment, then spend 12 simulation seconds repairing each component
-(`REPAIR_SECONDS` in [`repairs.ts`](../../src/lib/sim/repairs.ts)). Each component is
+(`REPAIR_SECONDS` in [`repairs.ts`](../../src/lib/sim/facility/repairs.ts)). Each component is
 reserved while approached or repaired, including across both camera views of a
 passage; cancellation or removal releases the claim. With nothing to fix locally,
 they also travel facility-wide (outside cells) to critical damage: passages
@@ -162,7 +162,7 @@ and exported starting state. Impostors do not repair equipment.
 ## Status Effects
 
 Agents, creatures, props and items each have a `statuses` collection from
-[`statusEffects.ts`](../../src/lib/sim/statusEffects.ts). Physical passage doors use
+[`statusEffects.ts`](../../src/lib/sim/actors/statusEffects.ts). Physical passage doors use
 `statuses` for the door and `panelStatuses` for its independently repairable panel.
 `broken` applies only to breakable props, doors and panels.
 The existing `broken`/`panelBroken` properties and break/repair methods read and
@@ -182,7 +182,7 @@ prop.statuses.remove('broken'); // Same repair state as prop.repair().
 const effects = prop.statuses.active; // Read-only snapshots: id, label, polarity, remaining, duration.
 ```
 
-Add a definition to `STATUS_EFFECTS` in [`statusDefinitions.ts`](../../src/lib/sim/statusDefinitions.ts) to introduce an effect. Each definition has a
+Add a definition to `STATUS_EFFECTS` in [`statusDefinitions.ts`](../../src/lib/sim/actors/statusDefinitions.ts) to introduce an effect. Each definition has a
 `label`, `targets` (`agent`, `creature`, `prop`, `item`, `door`, or `panel`), and a
 `polarity`: `positive`, `negative` or `neutral`, i.e. whether the effect helps, harms
 or merely describes its target. `STATUS_POLARITIES` gives each polarity a label and
@@ -224,7 +224,7 @@ gameplay are not enabled yet.
 
 For an overhead character popup, add `popup: { icon?, color, background? }` to the
 definition. Use an asset URL for `icon` (for example,
-`new URL('../../sim_assets/icons/shocked.svg', import.meta.url).href`); without one
+`new URL('../../../sim_assets/icons/shocked.svg', import.meta.url).href`); without one
 the popup is a plain box with a dot in `color`, until artwork exists.
 `color` sets the border color; optional `background` overrides the usual dark
 popup box. The SVG controls its own artwork colors. Popups sit above speech and
@@ -275,8 +275,8 @@ Runtime effects are not saved to placement exports or `room.json`; existing
 ### Napping
 
 `napping` is a neutral, wakeable, agent-only status effect (`NAP_SECONDS = 20` by
-default in [`statusDefinitions.ts`](../../src/lib/sim/statusDefinitions.ts), or 25–50 seconds
-when dozing off during seated `rest` in [`tasks.ts`](../../src/lib/sim/tasks.ts)).
+default in [`statusDefinitions.ts`](../../src/lib/sim/actors/statusDefinitions.ts), or 25–50 seconds
+when dozing off during seated `rest` in [`tasks.ts`](../../src/lib/sim/actors/tasks.ts)).
 It sets `blocksActions: true`, `wakeable: true`, and `activity: { label: 'Napping', priority: 20 }`,
 and displays a blue-bordered `zZ` popup using
 [`napping.svg`](../../src/sim_assets/icons/napping.svg) in name tags and the vitals HUD.
@@ -290,7 +290,7 @@ or being swallowed). `dead` and `acid` also clear `napping` directly.
 ### Electrical Shock
 
 `shocked` is an agent-only effect lasting two simulation seconds (`SHOCK_SECONDS`
-in [`statusDefinitions.ts`](../../src/lib/sim/statusDefinitions.ts)). It pauses movement,
+in [`statusDefinitions.ts`](../../src/lib/sim/actors/statusDefinitions.ts)). It pauses movement,
 planning, task progress and item actions, and makes the agent unavailable for
 dragging or new conversations. The personnel file shows **Shocked**, and existing
 idle artwork, shaking and a yellow-bordered popup using
@@ -304,7 +304,7 @@ potentially killing the actor through the normal death system. This rule lives i
 `shocked.interactions`; it also applies to scripted shocks and timed refreshes.
 Shock does not spread to other agents/items.
 
-[`electrical.ts`](../../src/lib/sim/electrical.ts) controls exposure:
+[`electrical.ts`](../../src/lib/sim/props/electrical.ts) controls exposure:
 
 - Walking within 10 room pixels of a broken electrical prop's `impactBounds`
   gives a 20% shock chance **once per approach**, not per frame. Leaving the radius
@@ -324,7 +324,7 @@ Shock does not spread to other agents/items.
   exposure currently applies to placed props only.
 
 The reach, chances and grace duration are exported constants in
-[`electrical.ts`](../../src/lib/sim/electrical.ts). Use
+[`electrical.ts`](../../src/lib/sim/props/electrical.ts). Use
 `agent.statuses.apply('shocked')` for scripted shocks; normal electrical exposure
 also logs a warning and applies the recovery grace.
 
@@ -356,9 +356,9 @@ block actions. Use `statuses.apply('exhausted')` to tire someone out from a scri
 
 ## The Vore System
 
-Predators swallow other characters whole. [`vore.ts`](../../src/lib/sim/vore.ts) holds the
+Predators swallow other characters whole. [`vore.ts`](../../src/lib/sim/vore/vore.ts) holds the
 rules (who may swallow whom, the ways of doing it, what prey do inside) and
-[`voreSystem.ts`](../../src/lib/sim/voreSystem.ts) runs everything that follows through one
+[`voreSystem.ts`](../../src/lib/sim/vore/voreSystem.ts) runs everything that follows through one
 `VoreSystem` per world, `world.vore`. It is driven by the `vorePreference` of personnel
 and entities, so staff, security guards, and creatures all take part. Each agent and
 creature owns a `VoreState` (`actor.vore`), shared by composition like `LiveStats`.
@@ -414,8 +414,8 @@ to other staff; a zero chance makes them always escort. Disguises never inherit 
 
 ### Hunger and thirst
 
-[`needs.ts`](../../src/lib/sim/needs.ts) owns reusable metabolism and replenishment;
-[`needsPlanning.ts`](../../src/lib/sim/needsPlanning.ts) owns staff survival decisions.
+[`needs.ts`](../../src/lib/sim/actors/needs.ts) owns reusable metabolism and replenishment;
+[`needsPlanning.ts`](../../src/lib/sim/actors/needsPlanning.ts) owns staff survival decisions.
 The world currently ticks staff, including disguises, even while held, swallowed,
 sleeping or off camera. Creatures have full pools but are not opted into drain yet.
 Dead/removed staff do not metabolize.
@@ -476,7 +476,7 @@ in an uninterruptible task; creatures not fleeing, attacking, escaping or escort
 cooldown adds up the chances against everyone eligible in its room and rolls once. Reef's
 trespass responses use their separate 10% choice rather than this ordinary hunt roll. On a
 hit it picks a target by weight, checks there is a route, logs "is stalking", and goes
-after it: agents run the `stalk` task ([`voreTasks.ts`](../../src/lib/sim/voreTasks.ts)),
+after it: agents run the `stalk` task ([`voreTasks.ts`](../../src/lib/sim/vore/voreTasks.ts)),
 creatures a `swallow` plan. Both chase faster than walking speed, re-route as the target
 moves, and give up after `huntTimeout` (12 s) or once the target is no longer eligible.
 Within `reach` (14 room pixels) they call `world.vore.swallow(predator, prey, type)`, which
@@ -546,7 +546,7 @@ union edit.
    outcome's remains status (for example `bones`), the `ABSORPTION_HOOKS` run once, and the
    prey becomes **remains**: an agent is `removed` (with everything it carried or stored
    taken from it) and a creature `consumed`, but the profile (`character`: id, name,
-   traits) lives on in a `Remains` ([`remains.ts`](../../src/lib/sim/remains.ts)) held by the
+   traits) lives on in a `Remains` ([`remains.ts`](../../src/lib/sim/vore/remains.ts)) held by the
    predator, along with the original agent or creature (`actor`). The id joins `world.vore.consumed`, so the character doesn't arrive again while
    in this form and containment failures stop counting it.
 5. **Disposed.** After 20–45 s (`disposalDelay`), the predator prioritizes a disposal
@@ -563,7 +563,7 @@ If no such prop is free and reachable, they seek an empty restroom, then an empt
 reachable room, and finally a reachable corner of their current room if no privacy is
 available. Living staff and creatures outside props count as witnesses. Mark a room
 as a restroom with `"restroom": true` in its `room.json`; room templates pass this setting
-to their instances. [`remainsDisposal.ts`](../../src/lib/sim/remainsDisposal.ts) owns the shared
+to their instances. [`remainsDisposal.ts`](../../src/lib/sim/vore/remainsDisposal.ts) owns the shared
 destination and interruption rules. Staff follow clearance-aware door and elevator
 routes; creatures can only use linked doors open far enough to squeeze through
 (`CREATURE_TUNING.squeezeOpening`) and do not enter cells for this purpose. Both
@@ -587,7 +587,7 @@ The stages are statuses (`acid` → `absorbing` → a remains form), and the sta
 A remains form is a permanent, negative `STATUS_EFFECTS` entry with a
 `remains: { look }` field: `bones`, `scat`, `urine` (artwork `pee`), `cum` and `milk`,
 made with the `remainsForm(...)` helper in
-[`statusDefinitions.ts`](../../src/lib/sim/statusDefinitions.ts). Applying one kills the target (it
+[`statusDefinitions.ts`](../../src/lib/sim/actors/statusDefinitions.ts). Applying one kills the target (it
 applies `dead`), replaces `acid`/`absorbing`, and on the next update `VoreSystem` makes the
 target *be* that pile:
 

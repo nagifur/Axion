@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Agent } from '../src/lib/sim/agent.ts';
-import { Creature } from '../src/lib/sim/creature.ts';
-import { PassageDoor } from '../src/lib/sim/door.ts';
-import { Item } from '../src/lib/sim/item.ts';
-import { Prop } from '../src/lib/sim/prop.ts';
-import { Room } from '../src/lib/sim/room.ts';
-import { bindDebugPanel } from '../src/lib/sim/monitorDebug.ts';
-import { NAP_SECONDS, STATUS_EFFECTS } from '../src/lib/sim/statusEffects.ts';
-import { rest, wait } from '../src/lib/sim/tasks.ts';
+import { Agent } from '../src/lib/sim/actors/agent.ts';
+import { Creature } from '../src/lib/sim/actors/creature.ts';
+import { PassageDoor } from '../src/lib/sim/facility/door.ts';
+import { Item } from '../src/lib/sim/items/item.ts';
+import { Prop } from '../src/lib/sim/props/prop.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
+import { bindDebugPanel } from '../src/lib/sim/monitoring/monitorDebug.ts';
+import { NAP_SECONDS, STATUS_EFFECTS } from '../src/lib/sim/actors/statusEffects.ts';
+import { rest, wait } from '../src/lib/sim/actors/tasks.ts';
 import { World } from '../src/lib/sim/world.ts';
 
 const placed = (type) => ({ type, asset: type, x: 40, y: 40, w: 10, h: 10, flip: false });

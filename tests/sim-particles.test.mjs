@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import sharp from 'sharp';
-import { Particle, ParticleSystem, PARTICLE_SETS, MAX_PARTICLES, particleAsset, particleSet } from '../src/lib/sim/particles.ts';
-import { Prop } from '../src/lib/sim/prop.ts';
-import { drawParticle, loadAssets, PropEmissionSampler, Renderer } from '../src/lib/sim/render.ts';
-import { Room } from '../src/lib/sim/room.ts';
-import { loadRoom } from '../src/lib/sim/roomLoader.ts';
-import { PROP_TYPES } from '../src/lib/sim/sprites.ts';
+import { Particle, ParticleSystem, PARTICLE_SETS, MAX_PARTICLES, particleAsset, particleSet } from '../src/lib/sim/rooms/particles.ts';
+import { Prop } from '../src/lib/sim/props/prop.ts';
+import { drawParticle, loadAssets, PropEmissionSampler, Renderer } from '../src/lib/sim/rendering/render.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
+import { loadRoom } from '../src/lib/sim/rooms/roomLoader.ts';
+import { PROP_TYPES } from '../src/lib/sim/rendering/sprites.ts';
 import { World } from '../src/lib/sim/world.ts';
 
 const placed = (type, options = {}) => ({

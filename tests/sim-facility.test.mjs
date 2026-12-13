@@ -3,17 +3,17 @@ import test from 'node:test';
 import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { FacilityEventDirector } from '../src/lib/sim/facilityEvents.ts';
-import { Item } from '../src/lib/sim/item.ts';
-import { findNeedSource } from '../src/lib/sim/needsPlanning.ts';
-import { exitThroughDoor, leaveFacility, rideElevatorOut } from '../src/lib/sim/transport.ts';
-import { AGENT_ACTIVITIES, planNext } from '../src/lib/sim/planning.ts';
-import { Room } from '../src/lib/sim/room.ts';
-import { checkShafts, linkRooms, loadFacility, loadRoom, orderRooms } from '../src/lib/sim/roomLoader.ts';
-import { cameraGroupsOnLevel } from '../src/lib/sim/facilityLayout.ts';
+import { FacilityEventDirector } from '../src/lib/sim/events/facilityEvents.ts';
+import { Item } from '../src/lib/sim/items/item.ts';
+import { findNeedSource } from '../src/lib/sim/actors/needsPlanning.ts';
+import { exitThroughDoor, leaveFacility, rideElevatorOut } from '../src/lib/sim/facility/transport.ts';
+import { AGENT_ACTIVITIES, planNext } from '../src/lib/sim/actors/planning.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
+import { checkShafts, linkRooms, loadFacility, loadRoom, orderRooms } from '../src/lib/sim/rooms/roomLoader.ts';
+import { cameraGroupsOnLevel } from '../src/lib/sim/rooms/facilityLayout.ts';
 import { seededRandom, setRandomSource } from '../src/lib/sim/random.ts';
 import { World } from '../src/lib/sim/world.ts';
-import { WALK_CYCLES } from '../src/lib/sim/sprites.ts';
+import { WALK_CYCLES } from '../src/lib/sim/rendering/sprites.ts';
 
 // Minimal room folder contents: only what linking and ordering look at.
 function fakeRoom(id, doors, exits = {}) {

@@ -6,10 +6,10 @@ import { Readable } from 'node:stream';
 import test from 'node:test';
 import {
   COLLISIONS_FILE, COLLISIONS_SAVE_PATH, PropCollisionRegistry, PROP_COLLISIONS, formatCollisions, parseCollisions,
-} from '../src/lib/sim/propCollisions.ts';
-import { propCollisionsDevSave } from '../src/lib/sim/propCollisionsDevSave.ts';
-import { Prop } from '../src/lib/sim/prop.ts';
-import { Room } from '../src/lib/sim/room.ts';
+} from '../src/lib/sim/props/propCollisions.ts';
+import { propCollisionsDevSave } from '../src/lib/sim/editor/server/propCollisionsDevSave.ts';
+import { Prop } from '../src/lib/sim/props/prop.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
 
 test('collisions.json is in its saved layout, so saving it unchanged gives no diff', async () => {
   const text = await readFile(COLLISIONS_FILE, 'utf8');

@@ -1,8 +1,8 @@
 import { performance } from 'node:perf_hooks';
-import { loadFacility } from '../src/lib/sim/roomLoader.ts';
+import { loadFacility } from '../src/lib/sim/rooms/roomLoader.ts';
 import { seededRandom, setRandomSource } from '../src/lib/sim/random.ts';
-import { Room } from '../src/lib/sim/room.ts';
-import { DEFAULT_STATS } from '../src/lib/sim/stats.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
+import { DEFAULT_STATS } from '../src/lib/sim/actors/stats.ts';
 import { World } from '../src/lib/sim/world.ts';
 
 const FACILITY_SCALES = [1, 2, 4];

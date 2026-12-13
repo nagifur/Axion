@@ -4,21 +4,21 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
-import { wait } from '../src/lib/sim/tasks.ts';
-import { enterThroughDoor, exitThroughDoor, leaveFacility, rideElevatorOut } from '../src/lib/sim/transport.ts';
-import { planNext } from '../src/lib/sim/planning.ts';
+import { wait } from '../src/lib/sim/actors/tasks.ts';
+import { enterThroughDoor, exitThroughDoor, leaveFacility, rideElevatorOut } from '../src/lib/sim/facility/transport.ts';
+import { planNext } from '../src/lib/sim/actors/planning.ts';
 import {
   DOOR_PANEL_FRAME_SECONDS, PASSAGE_DOOR_HOLD_SECONDS, PASSAGE_DOOR_RANGE, PASSAGE_DOOR_SECONDS,
   PassageDoor, doorAppearance, passageDoorFrame, passagePanelFrame, passagePartBounds,
-} from '../src/lib/sim/door.ts';
-import { PropEditor } from '../src/lib/sim/propEditor.ts';
-import { Renderer } from '../src/lib/sim/render.ts';
-import { Room } from '../src/lib/sim/room.ts';
-import { linkRooms, listPropTypes, loadFacility, loadRoom } from '../src/lib/sim/roomLoader.ts';
+} from '../src/lib/sim/facility/door.ts';
+import { PropEditor } from '../src/lib/sim/editor/propEditor.ts';
+import { Renderer } from '../src/lib/sim/rendering/render.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
+import { linkRooms, listPropTypes, loadFacility, loadRoom } from '../src/lib/sim/rooms/roomLoader.ts';
 import { World } from '../src/lib/sim/world.ts';
-import { Item } from '../src/lib/sim/item.ts';
-import { stepTowardRoom, wanderDoors } from '../src/lib/sim/routing.ts';
-import { updateNeeds } from '../src/lib/sim/needs.ts';
+import { Item } from '../src/lib/sim/items/item.ts';
+import { stepTowardRoom, wanderDoors } from '../src/lib/sim/facility/routing.ts';
+import { updateNeeds } from '../src/lib/sim/actors/needs.ts';
 
 beforeEach((t) => {
   t.mock.method(Math, 'random', () => 0.5);
@@ -1671,7 +1671,7 @@ test('blocked outer exits are avoided without allowing staff to escape through w
 
 test('broken artwork uses third-row crops and only populated panel columns', async () => {
   for (const [side, asset] of [['west', 'door_panel_angle'], ['north', 'door_panel']]) {
-    const { propCellOccupancy } = await import('../src/lib/sim/sprites.ts');
+    const { propCellOccupancy } = await import('../src/lib/sim/rendering/sprites.ts');
     const { data, info } = await sharp(`src/sim_assets/props/${asset}.png`).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     const image = { ...info, propCells: propCellOccupancy(info, data) };
     const populated = image.propCells[2].flatMap((filled, column) => filled ? [column] : []);

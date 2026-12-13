@@ -1,25 +1,25 @@
 import assert from 'node:assert/strict';
 import { access } from 'node:fs/promises';
 import test, { afterEach } from 'node:test';
-import { ATTACK_CHANCE, CREATURE_TUNING, Creature } from '../src/lib/sim/creature.ts';
-import { Item } from '../src/lib/sim/item.ts';
-import { MonitorFile } from '../src/lib/sim/monitorFile.ts';
-import { followCameraRoom } from '../src/lib/sim/monitorFollow.ts';
+import { ATTACK_CHANCE, CREATURE_TUNING, Creature } from '../src/lib/sim/actors/creature.ts';
+import { Item } from '../src/lib/sim/items/item.ts';
+import { MonitorFile } from '../src/lib/sim/monitoring/monitorFile.ts';
+import { followCameraRoom } from '../src/lib/sim/monitoring/monitorFollow.ts';
 import { setRandomSource } from '../src/lib/sim/random.ts';
-import { Remains } from '../src/lib/sim/remains.ts';
-import { planDisposal, planRemainsDisposal } from '../src/lib/sim/remainsDisposal.ts';
-import { Renderer } from '../src/lib/sim/render.ts';
-import { stepTowardRoom } from '../src/lib/sim/routing.ts';
-import { toSimCharacter, toSimCreature } from '../src/lib/sim/roster.ts';
-import { Room } from '../src/lib/sim/room.ts';
-import { loadFacility, loadRoom } from '../src/lib/sim/roomLoader.ts';
-import { STATUS_EFFECTS, statusPopups } from '../src/lib/sim/statusEffects.ts';
-import { wait, walkTo } from '../src/lib/sim/tasks.ts';
+import { Remains } from '../src/lib/sim/vore/remains.ts';
+import { planDisposal, planRemainsDisposal } from '../src/lib/sim/vore/remainsDisposal.ts';
+import { Renderer } from '../src/lib/sim/rendering/render.ts';
+import { stepTowardRoom } from '../src/lib/sim/facility/routing.ts';
+import { toSimCharacter, toSimCreature } from '../src/lib/sim/actors/roster.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
+import { loadFacility, loadRoom } from '../src/lib/sim/rooms/roomLoader.ts';
+import { STATUS_EFFECTS, statusPopups } from '../src/lib/sim/actors/statusEffects.ts';
+import { wait, walkTo } from '../src/lib/sim/actors/tasks.ts';
 import {
   ABSORPTION_HOOKS, INSIDE_ACTIONS, VORE_PROFILE_RULES, VORE_STAFF_RULES, VORE_TUNING, VORE_TYPES, canSwallow, createVoreProfile, fighterOf, huntRate, parseVoreRole,
   pickInsideAction, pickRemainsOutcome, pickVoreType, voreStance,
-} from '../src/lib/sim/vore.ts';
-import { stalk } from '../src/lib/sim/voreTasks.ts';
+} from '../src/lib/sim/vore/vore.ts';
+import { stalk } from '../src/lib/sim/vore/voreTasks.ts';
 import { World } from '../src/lib/sim/world.ts';
 
 const pristine = {

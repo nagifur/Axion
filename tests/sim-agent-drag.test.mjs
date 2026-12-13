@@ -1,19 +1,19 @@
 import assert from 'node:assert/strict';
 import test, { beforeEach } from 'node:test';
-import { cellDoorAt, dropTarget, placeAgent } from '../src/lib/sim/agentDrag.ts';
-import { wait } from '../src/lib/sim/tasks.ts';
-import { startConversation } from '../src/lib/sim/conversation.ts';
-import { enterThroughDoor, exitThroughDoor, rideElevatorOut } from '../src/lib/sim/transport.ts';
-import { loadRoom } from '../src/lib/sim/roomLoader.ts';
-import { propImage } from '../src/lib/sim/roomAssets.ts';
-import { LIGHTS_OFF_SECONDS, Room } from '../src/lib/sim/room.ts';
+import { cellDoorAt, dropTarget, placeAgent } from '../src/lib/sim/monitoring/agentDrag.ts';
+import { wait } from '../src/lib/sim/actors/tasks.ts';
+import { startConversation } from '../src/lib/sim/actors/conversation.ts';
+import { enterThroughDoor, exitThroughDoor, rideElevatorOut } from '../src/lib/sim/facility/transport.ts';
+import { loadRoom } from '../src/lib/sim/rooms/roomLoader.ts';
+import { propImage } from '../src/lib/sim/rooms/roomAssets.ts';
+import { LIGHTS_OFF_SECONDS, Room } from '../src/lib/sim/rooms/room.ts';
 import { World } from '../src/lib/sim/world.ts';
-import { Prop } from '../src/lib/sim/prop.ts';
-import { Creature } from '../src/lib/sim/creature.ts';
-import { CREATURE_REACTIONS } from '../src/lib/sim/creatureReactions.ts';
-import { toSimCreature } from '../src/lib/sim/roster.ts';
-import { PassageDoor, PASSAGE_DOOR_HOLD_SECONDS, passagePartBounds } from '../src/lib/sim/door.ts';
-import { Item } from '../src/lib/sim/item.ts';
+import { Prop } from '../src/lib/sim/props/prop.ts';
+import { Creature } from '../src/lib/sim/actors/creature.ts';
+import { CREATURE_REACTIONS } from '../src/lib/sim/actors/creatureReactions.ts';
+import { toSimCreature } from '../src/lib/sim/actors/roster.ts';
+import { PassageDoor, PASSAGE_DOOR_HOLD_SECONDS, passagePartBounds } from '../src/lib/sim/facility/door.ts';
+import { Item } from '../src/lib/sim/items/item.ts';
 
 beforeEach((t) => t.mock.method(Prop.prototype, 'breakOnUse', () => false));
 

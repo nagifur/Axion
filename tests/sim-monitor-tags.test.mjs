@@ -2,15 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { access, readFile } from 'node:fs/promises';
 import sharp from 'sharp';
-import { Agent } from '../src/lib/sim/agent.ts';
-import { Creature } from '../src/lib/sim/creature.ts';
-import { bindFeedInput } from '../src/lib/sim/monitorInput.ts';
-import { Renderer } from '../src/lib/sim/render.ts';
-import { toSimCharacter, toSimCreature } from '../src/lib/sim/roster.ts';
-import { Room } from '../src/lib/sim/room.ts';
-import { layoutTags, NameTags } from '../src/lib/sim/monitorTags.ts';
-import { STATUS_EFFECTS } from '../src/lib/sim/statusEffects.ts';
-import { rideElevatorOut } from '../src/lib/sim/transport.ts';
+import { Agent } from '../src/lib/sim/actors/agent.ts';
+import { Creature } from '../src/lib/sim/actors/creature.ts';
+import { bindFeedInput } from '../src/lib/sim/monitoring/monitorInput.ts';
+import { Renderer } from '../src/lib/sim/rendering/render.ts';
+import { toSimCharacter, toSimCreature } from '../src/lib/sim/actors/roster.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
+import { layoutTags, NameTags } from '../src/lib/sim/monitoring/monitorTags.ts';
+import { STATUS_EFFECTS } from '../src/lib/sim/actors/statusEffects.ts';
+import { rideElevatorOut } from '../src/lib/sim/facility/transport.ts';
 import { World } from '../src/lib/sim/world.ts';
 
 function setup(t) {

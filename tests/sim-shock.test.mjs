@@ -1,19 +1,19 @@
 import assert from 'node:assert/strict';
 import test, { beforeEach } from 'node:test';
-import { dropTarget, placeAgent } from '../src/lib/sim/agentDrag.ts';
-import { startConversation } from '../src/lib/sim/conversation.ts';
+import { dropTarget, placeAgent } from '../src/lib/sim/monitoring/agentDrag.ts';
+import { startConversation } from '../src/lib/sim/actors/conversation.ts';
 import {
   checkElectricalApproach, SHOCK_APPROACH_CHANCE, SHOCK_INTERACTION_CHANCE,
   SHOCK_REACH, SHOCK_RECOVERY_SECONDS, tryElectricalShock,
-} from '../src/lib/sim/electrical.ts';
-import { Item, ITEM_TYPES } from '../src/lib/sim/item.ts';
-import { getFromDispenser, useItem } from '../src/lib/sim/itemTasks.ts';
-import { distanceToRect, segmentDistanceToRect } from '../src/lib/sim/navMap.ts';
-import { planRepair, REPAIR_SECONDS } from '../src/lib/sim/repairs.ts';
-import { Room } from '../src/lib/sim/room.ts';
-import { PROP_TYPES } from '../src/lib/sim/sprites.ts';
-import { SHOCK_SECONDS, STATUS_EFFECTS, WET_SECONDS } from '../src/lib/sim/statusEffects.ts';
-import { wait, walkTo } from '../src/lib/sim/tasks.ts';
+} from '../src/lib/sim/props/electrical.ts';
+import { Item, ITEM_TYPES } from '../src/lib/sim/items/item.ts';
+import { getFromDispenser, useItem } from '../src/lib/sim/items/itemTasks.ts';
+import { distanceToRect, segmentDistanceToRect } from '../src/lib/sim/rooms/navMap.ts';
+import { planRepair, REPAIR_SECONDS } from '../src/lib/sim/facility/repairs.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
+import { PROP_TYPES } from '../src/lib/sim/rendering/sprites.ts';
+import { SHOCK_SECONDS, STATUS_EFFECTS, WET_SECONDS } from '../src/lib/sim/actors/statusEffects.ts';
+import { wait, walkTo } from '../src/lib/sim/actors/tasks.ts';
 import { World } from '../src/lib/sim/world.ts';
 
 beforeEach((t) => t.mock.method(Math, 'random', () => 0.99));

@@ -6,8 +6,8 @@ import remarkAutoLinkReferences from './src/lib/remarkAutoLinkReferences';
 import remarkArticleImage from './src/lib/remarkArticleImage';
 import remarkHoverTooltip from './src/lib/remarkHoverTooltip';
 import { rehypeSanitizeContent } from './src/lib/rehypeSanitizeContent';
-import { propCollisionsDevSave } from './src/lib/sim/propCollisionsDevSave';
-import { roomLayoutDevSave } from './src/lib/sim/roomLayoutDevSave';
+import { propCollisionsDevSave } from './src/lib/sim/editor/server/propCollisionsDevSave';
+import { roomLayoutDevSave } from './src/lib/sim/editor/server/roomLayoutDevSave';
 
 // https://astro.build/config
 export default defineConfig({

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bindViewport, viewportFrame } from '../src/lib/sim/monitorViewport.ts';
-import { EventListeners } from '../src/lib/sim/monitorDom.ts';
+import { bindViewport, viewportFrame } from '../src/lib/sim/monitoring/monitorViewport.ts';
+import { EventListeners } from '../src/lib/sim/monitoring/monitorDom.ts';
 
 test('fit preserves the whole room and zoom scales it without changing the screen', () => {
   const room = { width: 2000, height: 400 };

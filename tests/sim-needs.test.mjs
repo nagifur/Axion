@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Agent } from '../src/lib/sim/agent.ts';
-import { Creature } from '../src/lib/sim/creature.ts';
-import { Item, itemActions } from '../src/lib/sim/item.ts';
-import { useItem } from '../src/lib/sim/itemTasks.ts';
-import { NEEDS, replenishNeed, updateNeeds } from '../src/lib/sim/needs.ts';
-import { findNeedSource, planNeeds, starvationEmergency } from '../src/lib/sim/needsPlanning.ts';
-import { Prop } from '../src/lib/sim/prop.ts';
-import { toSimCharacter, toSimCreature, toSimImpostor } from '../src/lib/sim/roster.ts';
-import { Room } from '../src/lib/sim/room.ts';
-import { wait } from '../src/lib/sim/tasks.ts';
+import { Agent } from '../src/lib/sim/actors/agent.ts';
+import { Creature } from '../src/lib/sim/actors/creature.ts';
+import { Item, itemActions } from '../src/lib/sim/items/item.ts';
+import { useItem } from '../src/lib/sim/items/itemTasks.ts';
+import { NEEDS, replenishNeed, updateNeeds } from '../src/lib/sim/actors/needs.ts';
+import { findNeedSource, planNeeds, starvationEmergency } from '../src/lib/sim/actors/needsPlanning.ts';
+import { Prop } from '../src/lib/sim/props/prop.ts';
+import { toSimCharacter, toSimCreature, toSimImpostor } from '../src/lib/sim/actors/roster.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
+import { wait } from '../src/lib/sim/actors/tasks.ts';
 import { World } from '../src/lib/sim/world.ts';
 
 const person = (id, height = '6 m') => toSimCharacter({ id, data: {

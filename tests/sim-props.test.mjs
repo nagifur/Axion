@@ -4,13 +4,13 @@ import sharp from 'sharp';
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { PROP_SHEET_OPTIONS, PROP_SPRITES, PROP_TYPES, hasPropLook, needsPropCellOccupancy, propArtworkBounds, propCellOccupancy, propCellSize, propFrame, propFrames, propTypeOf } from '../src/lib/sim/sprites.ts';
-import { loadRoom, propPreview } from '../src/lib/sim/roomLoader.ts';
-import { propImage } from '../src/lib/sim/roomAssets.ts';
-import { drawPropSprite, loadAssets, PropPicker, Renderer } from '../src/lib/sim/render.ts';
-import { PropEditor } from '../src/lib/sim/propEditor.ts';
-import { LIGHTS_OFF_SECONDS, Room } from '../src/lib/sim/room.ts';
-import { Prop } from '../src/lib/sim/prop.ts';
+import { PROP_SHEET_OPTIONS, PROP_SPRITES, PROP_TYPES, hasPropLook, needsPropCellOccupancy, propArtworkBounds, propCellOccupancy, propCellSize, propFrame, propFrames, propTypeOf } from '../src/lib/sim/rendering/sprites.ts';
+import { loadRoom, propPreview } from '../src/lib/sim/rooms/roomLoader.ts';
+import { propImage } from '../src/lib/sim/rooms/roomAssets.ts';
+import { drawPropSprite, loadAssets, PropPicker, Renderer } from '../src/lib/sim/rendering/render.ts';
+import { PropEditor } from '../src/lib/sim/editor/propEditor.ts';
+import { LIGHTS_OFF_SECONDS, Room } from '../src/lib/sim/rooms/room.ts';
+import { Prop } from '../src/lib/sim/props/prop.ts';
 
 const sheet = (propCells, w = 96, h = 96) => ({
   width: propCells[0].length * w, height: propCells.length * h, propCells,

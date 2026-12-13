@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { EventListeners } from '../src/lib/sim/monitorDom.ts';
-import { FloorOverview } from '../src/lib/sim/monitorOverview.ts';
-import { Room } from '../src/lib/sim/room.ts';
+import { EventListeners } from '../src/lib/sim/monitoring/monitorDom.ts';
+import { FloorOverview } from '../src/lib/sim/monitoring/overview/monitorOverview.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
 import { World } from '../src/lib/sim/world.ts';
 
 class ElementStub extends EventTarget {

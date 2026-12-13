@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import sharp from 'sharp';
-import { Agent } from '../src/lib/sim/agent.ts';
-import { trip, wait } from '../src/lib/sim/tasks.ts';
-import { enterThroughDoor } from '../src/lib/sim/transport.ts';
-import { CHARACTER_FRAMES, HOLD_ITEM_CYCLE, IDLE_CYCLES, IDLE_FRAME_SECONDS, SIT_CYCLES, TALK_RIGHT_CYCLE, TRIP_CYCLE, USE_ITEM_CYCLE, WALK_CYCLES, WALK_STRIDE, itemHandAnchor } from '../src/lib/sim/sprites.ts';
-import { Prop } from '../src/lib/sim/prop.ts';
+import { Agent } from '../src/lib/sim/actors/agent.ts';
+import { trip, wait } from '../src/lib/sim/actors/tasks.ts';
+import { enterThroughDoor } from '../src/lib/sim/facility/transport.ts';
+import { CHARACTER_FRAMES, HOLD_ITEM_CYCLE, IDLE_CYCLES, IDLE_FRAME_SECONDS, SIT_CYCLES, TALK_RIGHT_CYCLE, TRIP_CYCLE, USE_ITEM_CYCLE, WALK_CYCLES, WALK_STRIDE, itemHandAnchor } from '../src/lib/sim/rendering/sprites.ts';
+import { Prop } from '../src/lib/sim/props/prop.ts';
 
 function agentAt(x = 0, y = 0) {
   return new Agent({ scale: 1, behavior: { speed: 1 } }, {}, { x, y });

@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import sharp from 'sharp';
-import { TRIP_PROP_BREAK_CHANCE, TRIP_PROP_REACH, trip, wait, walkTo } from '../src/lib/sim/tasks.ts';
-import { dropTarget, placeAgent } from '../src/lib/sim/agentDrag.ts';
-import { Prop } from '../src/lib/sim/prop.ts';
-import { Room } from '../src/lib/sim/room.ts';
-import { PROP_TYPES, propCellOccupancy, propFrames } from '../src/lib/sim/sprites.ts';
+import { TRIP_PROP_BREAK_CHANCE, TRIP_PROP_REACH, trip, wait, walkTo } from '../src/lib/sim/actors/tasks.ts';
+import { dropTarget, placeAgent } from '../src/lib/sim/monitoring/agentDrag.ts';
+import { Prop } from '../src/lib/sim/props/prop.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
+import { PROP_TYPES, propCellOccupancy, propFrames } from '../src/lib/sim/rendering/sprites.ts';
 import { World } from '../src/lib/sim/world.ts';
-import { updateNeeds } from '../src/lib/sim/needs.ts';
+import { updateNeeds } from '../src/lib/sim/actors/needs.ts';
 
 const character = (id = 'a') => ({
   id, name: id, href: `/Personnel/${id}`, tint: '#fff', scale: 1, position: 'Test', species: 'Human',

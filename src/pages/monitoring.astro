@@ -5,14 +5,14 @@ import Footer from '../components/footer.astro';
 import { getImage } from 'astro:assets';
 import { getCollection } from 'astro:content';
 import type { ImageMetadata } from 'astro';
-import { toSimCharacter, toSimCreature, toSimImpostor, type SimCharacter } from '../lib/sim/roster';
-import type { MonitorConfig } from '../lib/sim/monitor';
-import { itemPreview, listPropTypes, loadFacility, propPreview } from '../lib/sim/roomLoader';
-import { particleAsset } from '../lib/sim/particles';
-import { propTypeOf } from '../lib/sim/sprites';
-import { COLLISIONS_FILE } from '../lib/sim/propCollisions';
-import { cameraGroupsOnLevel } from '../lib/sim/facilityLayout';
-import { feedAspect } from '../lib/sim/feedFrame';
+import { toSimCharacter, toSimCreature, toSimImpostor, type SimCharacter } from '../lib/sim/actors/roster';
+import type { MonitorConfig } from '../lib/sim/monitoring/monitor';
+import { itemPreview, listPropTypes, loadFacility, propPreview } from '../lib/sim/rooms/roomLoader';
+import { particleAsset } from '../lib/sim/rooms/particles';
+import { propTypeOf } from '../lib/sim/rendering/sprites';
+import { COLLISIONS_FILE } from '../lib/sim/props/propCollisions';
+import { cameraGroupsOnLevel } from '../lib/sim/rooms/facilityLayout';
+import { feedAspect } from '../lib/sim/monitoring/feedFrame';
 import characterSheet from '../sim_assets/characters/char_spritesheet.png';
 import securitySheet from '../sim_assets/characters/security_spritesheet.png';
 import creatureSheet from '../sim_assets/creatures/creature_spritesheet.png';
@@ -507,7 +507,7 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
 <Footer />
 
 <script>
-  import { initMonitor } from '../lib/sim/monitor';
+  import { initMonitor } from '../lib/sim/monitoring/monitor';
 
   // The site uses view transitions, so start on every page load and stop before leaving.
   let cleanup: (() => void) | undefined;

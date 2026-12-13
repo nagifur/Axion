@@ -3,7 +3,7 @@ import test from 'node:test';
 import {
   DrawBudget, clampView, fitView, frameView, glideDuration, glidePath, interpolateView, linkState, pointAlong, scheduleTiles,
   slidePath, toPlan, toScreen, zoomAbout, CAMERA_GLIDE, LIFT_RIDE, levelAt, liftDuration,
-} from '../src/lib/sim/overviewView.ts';
+} from '../src/lib/sim/monitoring/overview/overviewView.ts';
 
 const close = (a, b, message) => assert.ok(Math.abs(a - b) < 1e-6, `${message}: ${a} vs ${b}`);
 

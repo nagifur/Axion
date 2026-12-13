@@ -3,12 +3,12 @@ import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { Prop } from '../src/lib/sim/prop.ts';
-import { propsSnippet } from '../src/lib/sim/propEditor.ts';
-import { LIGHTS_OFF_SECONDS, Room } from '../src/lib/sim/room.ts';
-import { loadRoom } from '../src/lib/sim/roomLoader.ts';
+import { Prop } from '../src/lib/sim/props/prop.ts';
+import { propsSnippet } from '../src/lib/sim/editor/propEditor.ts';
+import { LIGHTS_OFF_SECONDS, Room } from '../src/lib/sim/rooms/room.ts';
+import { loadRoom } from '../src/lib/sim/rooms/roomLoader.ts';
 import { World } from '../src/lib/sim/world.ts';
-import { PROP_TYPES } from '../src/lib/sim/sprites.ts';
+import { PROP_TYPES } from '../src/lib/sim/rendering/sprites.ts';
 
 const placed = (type, start) => ({ type, asset: type, x: 0, y: 0, w: 10, h: 10, flip: false, ...(start ? { start } : {}) });
 const character = (id) => ({

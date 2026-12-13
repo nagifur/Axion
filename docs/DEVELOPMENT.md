@@ -207,12 +207,27 @@ The simulation is a small game loop, not an entity-component framework. Start wi
 actors act; escorts, room effects and carried prey are synchronized afterwards.
 Keep that order explicit when adding mechanics.
 
+| Folder under [`src/lib/sim/`](../src/lib/sim/) | What lives there |
+| --- | --- |
+| [`actors/`](../src/lib/sim/actors/) | Agents, creatures, rosters, planning, schedules, needs, and status effects. |
+| [`rooms/`](../src/lib/sim/rooms/) | Room loading and layout, navigation geometry, pathfinding, and room effects. |
+| [`facility/`](../src/lib/sim/facility/) | Doors, elevators, between-room travel, security, and maintenance. |
+| [`events/`](../src/lib/sim/events/) | Facility and floor events, incidents, and earthquakes. |
+| [`props/`](../src/lib/sim/props/) and [`items/`](../src/lib/sim/items/) | Prop definitions, collisions and interaction; item definitions and tasks. |
+| [`vore/`](../src/lib/sim/vore/) | Swallowing mechanics and the remains lifecycle. |
+| [`rendering/`](../src/lib/sim/rendering/) | Feed drawing, sprite frames, and image loading. |
+| [`monitoring/`](../src/lib/sim/monitoring/) | The monitoring page, camera feed, and HUD; [`overview/`](../src/lib/sim/monitoring/overview/) owns the floor plan and camera transitions. |
+| [`editor/`](../src/lib/sim/editor/) | The debug layout and collision editors; [`server/`](../src/lib/sim/editor/server/) owns the dev-only save endpoints. |
+
+[`world.ts`](../src/lib/sim/world.ts) and [`random.ts`](../src/lib/sim/random.ts) stay
+at the root as the simulation coordinator and shared random source.
+
 Use these boundaries when deciding where a change belongs:
 
 - **State:** `Agent`, `Creature`, `Room` and `Prop` hold live game objects. Shared
   tuning and behavior definitions are data, not storage for an individual actor.
-- **Decisions:** [`planning.ts`](../src/lib/sim/planning.ts) chooses staff plans;
-  [`creaturePlanning.ts`](../src/lib/sim/creaturePlanning.ts) chooses creature actions.
+- **Decisions:** [`planning.ts`](../src/lib/sim/actors/planning.ts) chooses staff plans;
+  [`creaturePlanning.ts`](../src/lib/sim/actors/creaturePlanning.ts) chooses creature actions.
   Weight calculations must be side-effect-free; only the chosen plan may reserve resources.
 - **Actions:** staff plans are ordered `Task[]` values. A task's `update` returns
   `true` when it finishes. `start` can run again after an interruption, so it must

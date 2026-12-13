@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import test, { beforeEach } from 'node:test';
-import { planRepair, REPAIR_SECONDS } from '../src/lib/sim/repairs.ts';
-import { isTrespassing, reactToTrespassing } from '../src/lib/sim/trespass.ts';
-import { planNext } from '../src/lib/sim/planning.ts';
-import { Room } from '../src/lib/sim/room.ts';
-import { wait, trip } from '../src/lib/sim/tasks.ts';
-import { exitThroughDoor } from '../src/lib/sim/transport.ts';
+import { planRepair, REPAIR_SECONDS } from '../src/lib/sim/facility/repairs.ts';
+import { isTrespassing, reactToTrespassing } from '../src/lib/sim/facility/trespass.ts';
+import { planNext } from '../src/lib/sim/actors/planning.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
+import { wait, trip } from '../src/lib/sim/actors/tasks.ts';
+import { exitThroughDoor } from '../src/lib/sim/facility/transport.ts';
 import { World } from '../src/lib/sim/world.ts';
-import { PROP_TYPES } from '../src/lib/sim/sprites.ts';
+import { PROP_TYPES } from '../src/lib/sim/rendering/sprites.ts';
 
 beforeEach((t) => t.mock.method(Math, 'random', () => 0.5));
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { feedAspect, MAX_FEED_ASPECT, MIN_FEED_ASPECT } from '../src/lib/sim/feedFrame.ts';
+import { feedAspect, MAX_FEED_ASPECT, MIN_FEED_ASPECT } from '../src/lib/sim/monitoring/feedFrame.ts';
 
 const room = (id, width, height, templateId) => ({ id, width, height, templateId });
 

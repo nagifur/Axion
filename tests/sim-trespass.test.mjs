@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test, { afterEach } from 'node:test';
 import { setRandomSource } from '../src/lib/sim/random.ts';
-import { SIM_OVERRIDES, toSimCharacter } from '../src/lib/sim/roster.ts';
-import { Room } from '../src/lib/sim/room.ts';
-import { loadFacility } from '../src/lib/sim/roomLoader.ts';
-import { wait } from '../src/lib/sim/tasks.ts';
-import { reactToTrespassing } from '../src/lib/sim/trespass.ts';
-import { VORE_TUNING } from '../src/lib/sim/vore.ts';
+import { SIM_OVERRIDES, toSimCharacter } from '../src/lib/sim/actors/roster.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
+import { loadFacility } from '../src/lib/sim/rooms/roomLoader.ts';
+import { wait } from '../src/lib/sim/actors/tasks.ts';
+import { reactToTrespassing } from '../src/lib/sim/facility/trespass.ts';
+import { VORE_TUNING } from '../src/lib/sim/vore/vore.ts';
 import { World } from '../src/lib/sim/world.ts';
 
 afterEach(() => setRandomSource(null));

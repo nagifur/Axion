@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Agent } from '../src/lib/sim/agent.ts';
-import { walkTo } from '../src/lib/sim/tasks.ts';
-import { planNext } from '../src/lib/sim/planning.ts';
-import { LIGHTS_OFF_SECONDS, Room } from '../src/lib/sim/room.ts';
+import { Agent } from '../src/lib/sim/actors/agent.ts';
+import { walkTo } from '../src/lib/sim/actors/tasks.ts';
+import { planNext } from '../src/lib/sim/actors/planning.ts';
+import { LIGHTS_OFF_SECONDS, Room } from '../src/lib/sim/rooms/room.ts';
 import { World } from '../src/lib/sim/world.ts';
-import { Item, ITEM_TYPES } from '../src/lib/sim/item.ts';
-import { statusPopups } from '../src/lib/sim/statusEffects.ts';
+import { Item, ITEM_TYPES } from '../src/lib/sim/items/item.ts';
+import { statusPopups } from '../src/lib/sim/actors/statusEffects.ts';
 
 const light = (start) => ({ type: 'light', asset: 'light', x: 0, y: 0, w: 40, h: 17, flip: false, start });
 const character = (clumsy = false) => ({
