@@ -75,7 +75,7 @@ export function rideElevatorIn(request: ElevatorRequest): Task {
     activity: 'Arriving by elevator',
     interruptible: false,
     transport: true,
-    update(agent, world, dt) {
+    update(agent, _world, dt) {
       if (!request.board) return false;
       const elevator = agent.room.elevator!;
       exit ??= agent.room.nearestWalkable({
@@ -283,7 +283,7 @@ export function phaseThroughWall(direction: 'in' | 'out'): Task {
     activity: direction === 'in' ? 'Phasing in' : 'Phasing through the wall',
     interruptible: false,
     transport: true,
-    start(agent, world) {
+    start(agent) {
       const top = agent.room.topFloorY(agent.x) ?? agent.y;
       wallY = top - 3;
       floorY = top + 7;

@@ -183,7 +183,7 @@ export class NavGrid {
     const goal = this.nearest(to, (point) => this.canConnect(point, to));
     if (start < 0 || goal < 0) return null;
 
-    const { cols, rows, open } = this;
+    const { cols, rows } = this;
     const size = cols * rows;
     const cost = new Float64Array(size).fill(Infinity);
     const cameFrom = new Int32Array(size).fill(-1);

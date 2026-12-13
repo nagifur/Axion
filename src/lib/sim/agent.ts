@@ -47,11 +47,12 @@ export interface Task {
   exertion?: Exertion;
   /** The carried item this task is using, once it has started. */
   readonly usingItem?: Item | null;
+  /** Called on first execution and again when an interrupted task resumes. */
   start?(agent: Agent, world: World): void;
   /** Returns true when the task is finished. */
   update(agent: Agent, world: World, dt: number): boolean;
   end?(agent: Agent, world: World): void;
-  /** Release resources reserved by a task that was replaced before it started. */
+  /** Release a queued task's resources, including those of an interrupted task waiting to resume. */
   cancel?(agent: Agent, world: World): void;
 }
 
@@ -331,7 +332,7 @@ export class Agent {
     this.task = task;
     this.taskElapsed = 0;
     task.start?.(this, world);
-    this.activity = task.activity;
+    if (this.task === task) this.activity = task.activity;
   }
 
   moveToward(target: Point, dt: number, speedMul = 1): boolean {
@@ -421,8 +422,8 @@ export class Agent {
     const task = this.task;
     // Tasks can replace themselves (trips) or remove the agent, so only end the one that ran.
     if (task && task.update(this, world, dt) && this.task === task) {
-      task.end?.(this, world);
       this.task = undefined;
+      task.end?.(this, world);
     }
     if (task && this.task === task && !this.statuses.blocksActions) this.taskElapsed += Math.max(0, dt);
     this.idleElapsed = this.moving ? 0 : (this.idleElapsed + Math.max(0, dt)) % (IDLE_FRAME_SECONDS * 2);

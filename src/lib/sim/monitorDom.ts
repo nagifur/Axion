@@ -7,6 +7,12 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: st
   return node;
 }
 
+export function appendEl<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, parent?: Element) {
+  const node = el(tag, className);
+  parent?.append(node);
+  return node;
+}
+
 /** Writes text only when it differs, so per-frame refreshes don't churn the DOM. */
 export function setText(node: Node, text: string) {
   if (node.textContent !== text) node.textContent = text;

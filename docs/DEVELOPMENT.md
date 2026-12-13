@@ -199,3 +199,45 @@ The simulation reference is split by topic:
 - [Facility rooms, events, and navigation maps](simulation/facility.md)
 - [Props, status effects, and creature behavior](simulation/behavior.md)
 - [Artwork, items, editor, doors, and elevators](simulation/assets.md)
+
+### Working on the Simulation
+
+The simulation is a small game loop, not an entity-component framework. Start with
+[`World.update`](../src/lib/sim/world.ts): facility events and statuses tick before
+actors act; escorts, room effects and carried prey are synchronized afterwards.
+Keep that order explicit when adding mechanics.
+
+Use these boundaries when deciding where a change belongs:
+
+- **State:** `Agent`, `Creature`, `Room` and `Prop` hold live game objects. Shared
+  tuning and behavior definitions are data, not storage for an individual actor.
+- **Decisions:** [`planning.ts`](../src/lib/sim/planning.ts) chooses staff plans;
+  [`creaturePlanning.ts`](../src/lib/sim/creaturePlanning.ts) chooses creature actions.
+  Weight calculations must be side-effect-free; only the chosen plan may reserve resources.
+- **Actions:** staff plans are ordered `Task[]` values. A task's `update` returns
+  `true` when it finishes. `start` can run again after an interruption, so it must
+  not duplicate reservations or one-time effects. `end` releases the current task;
+  `cancel` releases queued or suspended tasks when a plan is replaced. Completion
+  clears the current task before calling `end`, allowing it to schedule a new plan.
+- **Presentation:** rendering and monitor input read the game state. Do not put
+  gameplay timers or decisions in drawing code. Simulation time is measured in
+  seconds; overview animation time is measured in milliseconds. The staff schedule
+  deliberately uses `world.now()` rather than accelerated simulation time.
+
+Use [`random.ts`](../src/lib/sim/random.ts) for simulation randomness. A fixed
+random source and fixed `world.now()` make behavior reproducible in tests.
+Runtime modules must use erasable TypeScript because tests import them directly
+with Node's type stripping (for example, declare constructor fields explicitly
+instead of using parameter properties).
+
+From the repository root, with a Node runtime that supports TypeScript stripping:
+
+```sh
+node --test tests/*.test.mjs
+./node_modules/.bin/tsc --noEmit --allowImportingTsExtensions --noUnusedLocals --noUnusedParameters
+npm run build
+```
+
+For focused work, pass the relevant test files to the same test runner. The build
+checks site integration and assets; the separate TypeScript command checks types
+and unused declarations.

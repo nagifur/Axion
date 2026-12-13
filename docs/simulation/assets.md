@@ -356,6 +356,12 @@ switchable) is on, otherwise `null`.
 
 ## Placing Props and Items With the Editor
 
+[`propEditor.ts`](../../src/lib/sim/propEditor.ts) owns layout edits, selection
+gestures and save snapshots. [`propEditorDraw.ts`](../../src/lib/sim/propEditorDraw.ts)
+draws the overlay and placement preview; it reads live geometry without rebuilding
+navigation or changing authored layouts. Selection, clipboard and collision editing
+remain separate tools.
+
 Instead of working out pixels by hand, open `/monitoring?debug`, go to the room's
 camera and press **Edit props / items**:
 

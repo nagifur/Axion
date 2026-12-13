@@ -398,6 +398,7 @@ export class World {
   /** The car reaches the rider's floor: they appear inside it and wait for the doors. */
   private deliver(ride: Ride) {
     const { agent, from, to } = ride;
+    if (agent.removed) return;
     const elevator = this.elevatorFor(to);
     if (!elevator || !to.elevator) {
       this.remove(agent, 'elevator');
@@ -426,6 +427,7 @@ export class World {
     agent.removed = true;
     agent.setPlan(this, []);
     this.removeFromCamera(agent);
+    this.rides = this.rides.filter((ride) => ride.agent !== agent);
     const name = agent.character.name;
     const { room } = agent;
 

@@ -1,8 +1,8 @@
 // Debug-only tool for placing props and items, then saving them into room.json. Its collision mode
 // (propCollisionEditor.ts) draws the floor each prop type blocks, saved in props/collisions.json.
 
-import { drawItemSprite, drawPropSprite, PropPicker, type Assets } from './render.ts';
-import { Prop, mirrorPropSide, propBounds, type PlacedProp, type PropLayer } from './prop.ts';
+import { PropPicker, type Assets } from './render.ts';
+import { Prop, mirrorPropSide, type PlacedProp, type PropLayer } from './prop.ts';
 import { Item, type PlacedItem } from './item.ts';
 import type { Door, Point, Room } from './room.ts';
 import type { Rect } from './navMap.ts';
@@ -11,6 +11,7 @@ import { passagePartBounds, type PassageDoor, type PassagePart } from './door.ts
 import { EditorSelection, editorBounds, rectsOverlap, type EditorObject } from './propEditorSelection.ts';
 import { EditorClipboard } from './propEditorClipboard.ts';
 import { PropCollisionEditor } from './propCollisionEditor.ts';
+import { drawEditor } from './propEditorDraw.ts';
 
 /** A passage door or its panel. Their damage is live only; room.json can't start them broken. */
 export interface DoorSelection {
@@ -18,8 +19,6 @@ export interface DoorSelection {
   part: PassagePart;
   state: PassageDoor;
 }
-
-type Outlined = Rect & { type: string };
 
 export const ROOM_LAYOUT_SAVE_PATH = '/__axion/room-layout';
 
@@ -60,23 +59,6 @@ export interface PointerModifiers {
 
 /** Room pixels the pointer must travel before a press on empty floor becomes a marquee. */
 const MARQUEE_THRESHOLD = 2;
-
-const COLORS = {
-  floor: 'rgba(5, 255, 0, 0.12)',
-  blocked: 'rgba(255, 60, 60, 0.4)',
-  seat: '#7ef5ff',
-  outline: 'rgba(255, 255, 255, 0.45)',
-  selected: '#f5d970',
-  ghost: '#33ff99',
-  marquee: 'rgba(245, 217, 112, 0.12)',
-  interaction: '#7ef5ff',
-  unavailable: '#ff6060',
-  collision: 'rgba(255, 60, 60, 0.35)',
-  collisionEdge: '#ff8a8a',
-  frame: 'rgba(255, 255, 255, 0.7)',
-  handle: '#ffffff',
-  handleEdge: 'rgba(5, 8, 13, 0.9)',
-};
 
 /** Prop shortcuts that stay available in collision mode; the rest edit the collision instead. */
 const COLLISION_MODE_PROP_KEYS = new Set(['f', 'b', 'o']);
@@ -634,215 +616,7 @@ export class PropEditor {
 
   /** Floor, blocked areas, seats and prop outlines, drawn over the room in room pixels. */
   draw(ctx: CanvasRenderingContext2D, scale: number, time = 0) {
-    const { room } = this;
-    const line = 1 / scale;
-    ctx.save();
-
-    ctx.fillStyle = COLORS.floor;
-    room.floorSpans.forEach((spans, y) => {
-      for (let i = 0; i < spans.length; i += 2) ctx.fillRect(spans[i], y, spans[i + 1] - spans[i], 1);
-    });
-    ctx.fillStyle = COLORS.blocked;
-    for (const prop of room.props) {
-      for (const rect of prop.blockedAreas) ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
-    }
-    ctx.fillStyle = COLORS.seat;
-    for (const prop of room.props) {
-      for (const seat of prop.seats) ctx.fillRect(seat.x - 1, seat.y - 1, 3, 3);
-    }
-
-    ctx.lineWidth = line;
-    ctx.setLineDash([3 * line, 2 * line]);
-    ctx.strokeStyle = COLORS.outline;
-    for (const prop of [...room.props, ...room.items]) {
-      const bounds = editorBounds(prop);
-      if (!this.selection.has(prop)) ctx.strokeRect(bounds.x + line / 2, bounds.y + line / 2, bounds.w - line, bounds.h - line);
-    }
-    let door: Outlined | null = null;
-    for (const { door: passage, part, bounds } of this.doorParts()) {
-      if (passage === this.selectedDoor?.door && part === this.selectedDoor.part) {
-        door = { ...bounds, type: `${passage.id} ${part}` };
-      } else {
-        ctx.strokeRect(bounds.x + line / 2, bounds.y + line / 2, bounds.w - line, bounds.h - line);
-      }
-    }
-    ctx.setLineDash([]);
-
-    const { selected } = this;
-    const collision = this.collision;
-    if (collision) {
-      this.drawCollision(ctx, collision, scale);
-    } else if (selected) {
-      const { type, x, y } = selected;
-      this.outline(ctx, { ...editorBounds(selected), type }, COLORS.selected, scale, `${type} ${x}, ${y}`);
-      if (selected instanceof Prop) this.drawInteractions(ctx, selected, scale);
-    } else if (this.selection.size > 1) {
-      this.drawGroup(ctx, scale);
-    }
-    if (door) this.outline(ctx, door, COLORS.selected, scale, door.type);
-
-    const marquee = this.marquee;
-    if (marquee) {
-      ctx.fillStyle = COLORS.marquee;
-      ctx.fillRect(marquee.x, marquee.y, marquee.w, marquee.h);
-      ctx.strokeStyle = COLORS.selected;
-      ctx.lineWidth = line;
-      ctx.setLineDash([3 * line, 2 * line]);
-      ctx.strokeRect(marquee.x, marquee.y, marquee.w, marquee.h);
-      ctx.setLineDash([]);
-    }
-
     const ghost = this.placing && this.cursor ? this.ghost(this.placing, this.cursor) : null;
-    if (ghost) {
-      ctx.globalAlpha = 0.65;
-      if (ghost.asset.startsWith('item:')) drawItemSprite(ctx, this.assets[ghost.asset], ghost);
-      else drawPropSprite(ctx, this.assets[ghost.asset], ghost.asset, ghost.x, ghost.y, ghost.flip, time, undefined, this.assets['missing-texture']);
-      ctx.globalAlpha = 1;
-      const bounds = ghost.asset.startsWith('item:') ? ghost : propBounds(ghost);
-      this.outline(ctx, { ...bounds, type: ghost.type }, COLORS.ghost, scale, `${ghost.type} ${ghost.x}, ${ghost.y}`);
-      if (!ghost.asset.startsWith('item:')) {
-        const prop = new Prop(ghost);
-        ctx.fillStyle = COLORS.blocked;
-        for (const blocked of prop.blockedAreas) ctx.fillRect(blocked.x, blocked.y, blocked.w, blocked.h);
-        this.drawInteractions(ctx, prop, scale);
-      }
-    }
-    ctx.restore();
-  }
-
-  /** Each selected object outlined, plus one labelled box around the whole group. */
-  private drawGroup(ctx: CanvasRenderingContext2D, scale: number) {
-    const line = 1 / scale;
-    ctx.strokeStyle = COLORS.selected;
-    ctx.lineWidth = line;
-    for (const object of this.selection) {
-      const { x, y, w, h } = editorBounds(object);
-      ctx.strokeRect(x - line / 2, y - line / 2, w + line, h + line);
-    }
-    const bounds = this.selection.bounds;
-    if (!bounds) return;
-    const padding = 3 * line;
-    const box = { x: bounds.x - padding, y: bounds.y - padding, w: bounds.w + 2 * padding, h: bounds.h + 2 * padding };
-    ctx.setLineDash([4 * line, 3 * line]);
-    this.outline(ctx, { ...box, type: 'group' }, COLORS.selected, scale,
-      `${this.selection.size} selected ${Math.round(bounds.x)}, ${Math.round(bounds.y)}`);
-    ctx.setLineDash([]);
-  }
-
-  /**
-   * Collision mode: the frame areas must stay inside, every area of the shared collision, and the
-   * selected area's handles and saved (frame-relative) size. Seat and Use markers stay visible so
-   * blocking a prop's own standing point shows up straight away.
-   */
-  private drawCollision(ctx: CanvasRenderingContext2D, collision: PropCollisionEditor, scale: number) {
-    collision.viewScale = scale;
-    const line = 1 / scale;
-    const { frame, roomAreas, selected } = collision;
-    const count = roomAreas.length;
-    this.outline(ctx, { ...frame, type: collision.type }, COLORS.collisionEdge, scale,
-      `Collision: ${collision.type} · ${count ? `${count} area${count === 1 ? '' : 's'}` : 'drag to draw'}`);
-    ctx.lineWidth = line;
-    ctx.setLineDash([2 * line, 2 * line]);
-    ctx.strokeStyle = COLORS.frame;
-    ctx.strokeRect(frame.x, frame.y, frame.w, frame.h);
-    ctx.setLineDash([]);
-    roomAreas.forEach((area, index) => {
-      if (index === selected) return;
-      ctx.fillStyle = COLORS.collision;
-      ctx.fillRect(area.x, area.y, area.w, area.h);
-      ctx.strokeStyle = COLORS.collisionEdge;
-      ctx.strokeRect(area.x + line / 2, area.y + line / 2, area.w - line, area.h - line);
-    });
-    const labels: Rect[] = [];
-    const area = selected === null ? null : roomAreas[selected];
-    const saved = collision.selectedArea;
-    if (area && saved && selected !== null) {
-      ctx.fillStyle = COLORS.collision;
-      ctx.fillRect(area.x, area.y, area.w, area.h);
-      ctx.strokeStyle = COLORS.selected;
-      ctx.strokeRect(area.x + line / 2, area.y + line / 2, area.w - line, area.h - line);
-      for (const { rect } of collision.handles()) {
-        ctx.fillStyle = COLORS.handle;
-        ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
-        ctx.strokeStyle = COLORS.handleEdge;
-        ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
-      }
-      this.drawInteractionLabel(ctx, { x: area.x, y: area.y + area.h + 18 * line },
-        `#${selected + 1} ${saved.w}×${saved.h} at ${saved.x}, ${saved.y}`, COLORS.selected, scale, labels);
-    }
-    this.drawInteractions(ctx, collision.prop, scale, { collision: false, labels });
-  }
-
-  private drawInteractions(ctx: CanvasRenderingContext2D, prop: Prop, scale: number,
-    { collision = true, labels = [] }: { collision?: boolean; labels?: Rect[] } = {}) {
-    const blocked = collision ? prop.blockedAreas : [];
-    ctx.strokeStyle = COLORS.unavailable;
-    ctx.lineWidth = 1 / scale;
-    for (const rect of blocked) ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
-    const lowest = blocked.reduce<Rect | null>((low, rect) => !low || rect.y + rect.h > low.y + low.h ? rect : low, null);
-    if (lowest) {
-      this.drawInteractionLabel(ctx, { x: lowest.x, y: lowest.y + lowest.h + 14 / scale }, 'Collision', COLORS.unavailable, scale, labels);
-    }
-    const seats = prop.seats;
-    if (seats.length) {
-      for (const seat of seats) this.drawInteractionMarker(ctx, seat, `Sit: ${seat.facing}`, COLORS.seat, scale, labels);
-    } else {
-      const stand = prop.standPoint(this.room);
-      this.drawInteractionMarker(ctx, stand ?? prop.interactionPoint,
-        stand ? `Use: ${prop.side}` : `No floor: ${prop.side}`,
-        stand ? COLORS.interaction : COLORS.unavailable, scale, labels);
-    }
-  }
-
-  private drawInteractionMarker(ctx: CanvasRenderingContext2D, point: Point, label: string, color: string, scale: number, labels: Rect[]) {
-    const line = 1 / scale;
-    const x = Math.max(2 * line, Math.min(this.room.width - 2 * line, point.x));
-    const y = Math.max(2 * line, Math.min(this.room.height - 2 * line, point.y));
-    ctx.fillStyle = color;
-    ctx.fillRect(x - 2 * line, y - 2 * line, 4 * line, 4 * line);
-    this.drawInteractionLabel(ctx, { x: x + 4 * line, y }, label, color, scale, labels);
-  }
-
-  private drawInteractionLabel(ctx: CanvasRenderingContext2D, point: Point, label: string, color: string, scale: number, labels: Rect[]) {
-    const line = 1 / scale;
-    ctx.font = `${10 * line}px ui-monospace, monospace`;
-    const width = ctx.measureText(label).width + 4 * line;
-    const labelX = Math.max(0, Math.min(this.room.width - width, point.x));
-    const preferredY = Math.max(0, Math.min(this.room.height - 12 * line, point.y - 12 * line));
-    let labelY = preferredY;
-    const overlaps = (y: number) => labels.some((rect) =>
-      labelX < rect.x + rect.w && labelX + width > rect.x &&
-      y < rect.y + rect.h && y + 12 * line > rect.y);
-    for (let row = 1; overlaps(labelY) && row <= labels.length; row++) {
-      const above = preferredY - row * 14 * line;
-      const below = preferredY + row * 14 * line;
-      if (above >= 0 && !overlaps(above)) labelY = above;
-      else if (below + 12 * line <= this.room.height && !overlaps(below)) labelY = below;
-    }
-    labels.push({ x: labelX, y: labelY, w: width, h: 12 * line });
-    ctx.fillStyle = 'rgba(5, 8, 13, 0.85)';
-    ctx.fillRect(labelX, labelY, width, 12 * line);
-    ctx.fillStyle = color;
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, labelX + 2 * line, labelY + 6 * line);
-  }
-
-  private outline(ctx: CanvasRenderingContext2D, prop: Outlined, color: string, scale: number, label = `${prop.type} ${prop.x}, ${prop.y}`) {
-    const line = 1 / scale;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 2 * line;
-    ctx.strokeRect(prop.x - line, prop.y - line, prop.w + 2 * line, prop.h + 2 * line);
-
-    // Label just above the prop, at a fixed on-screen size.
-    ctx.font = `${11 * line}px ui-monospace, monospace`;
-    const width = ctx.measureText(label).width + 6 * line;
-    const height = 14 * line;
-    const x = Math.min(Math.max(0, prop.x), this.room.width - width);
-    const y = prop.y - height - 2 * line < 0 ? prop.y + prop.h + 2 * line : prop.y - height - 2 * line;
-    ctx.fillStyle = 'rgba(5, 8, 13, 0.85)';
-    ctx.fillRect(x, y, width, height);
-    ctx.fillStyle = color;
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, x + 3 * line, y + height / 2);
+    drawEditor(this, ctx, this.assets, ghost, scale, time);
   }
 }

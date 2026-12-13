@@ -53,6 +53,41 @@ function workplace(t, props = [workstation()]) {
   return { world, room, agent, prop: room.props[1], setTime: (date) => { clock = date; } };
 }
 
+test('a completed task can replace the remaining plan without ending itself twice', (t) => {
+  const { world, agent } = workplace(t);
+  let ended = 0;
+  let cancelled = 0;
+  const next = wait(30, 'New plan');
+  agent.setPlan(world, [{
+    activity: 'Finishing', interruptible: false,
+    update: () => true,
+    end(actor, world) {
+      ended++;
+      assert.equal(ended, 1, 'completion releases the task before calling its end hook');
+      actor.setPlan(world, [next]);
+    },
+  }, {
+    ...wait(30, 'Obsolete plan'),
+    cancel() { cancelled++; },
+  }]);
+  agent.update(world, 0.1);
+  assert.equal(ended, 1);
+  assert.equal(cancelled, 1);
+  agent.update(world, 0.1);
+  assert.equal(agent.activity, 'New plan');
+});
+
+test('an interruption that cancels itself during start does not claim to be running', (t) => {
+  const { world, agent } = workplace(t);
+  agent.activity = 'Before interruption';
+  agent.interrupt(world, {
+    activity: 'Cancelled interruption', interruptible: false,
+    start(actor, world) { actor.setPlan(world, []); },
+    update() { assert.fail('a cancelled task must not update'); },
+  });
+  assert.equal(agent.activity, 'Before interruption');
+});
+
 test('workstations outrank idle activities and reserve distinct slots from approach through completion', (t) => {
   const { world, room, agent, prop } = workplace(t, [workstation(), workstation('work_panel', 85)]);
   const second = world.spawn(character('3', 'second'), room, agent);

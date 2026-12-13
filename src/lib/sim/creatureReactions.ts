@@ -3,7 +3,7 @@ import { containmentTier, type Creature } from './creature.ts';
 import type { Door, Point } from './room.ts';
 import type { World } from './world.ts';
 import { chance, range, weightedPick } from './random.ts';
-import { wait, walkTo } from './tasks.ts';
+import { walkTo } from './tasks.ts';
 import { exitThroughDoor, leaveFacility } from './transport.ts';
 import { wanderDoors } from './routing.ts';
 

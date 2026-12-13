@@ -144,15 +144,32 @@ connects sit side by side. Every spacing value lives in `FLOOR_PLAN_STYLE`.
 `planFacility(rooms)` returns one plan per level. It is pure and deterministic, and is
 covered by `tests/sim-floor-plan.test.mjs`.
 
-**Runtime.** [`monitorOverview.ts`](../../src/lib/sim/monitorOverview.ts) (`FloorOverview`) owns
-the DOM: one transformed plane holding the connector SVG and a canvas per room, plus
-screen-space layers for labels, pins, HUD and tooltip, so text stays crisp at any zoom. It
-uses one dedicated `Renderer` retargeted per tile with `Renderer.attach(canvas, room, scale)`,
+**Runtime.** [`monitorOverview.ts`](../../src/lib/sim/monitorOverview.ts) (`FloorOverview`)
+coordinates camera transitions, framing and feed refreshes. Its collaborators have
+separate ownership:
+
+- [`monitorOverviewScene.ts`](../../src/lib/sim/monitorOverviewScene.ts) owns the
+  transformed plane, floor decks, doorway docking and lift stacking/cleanup.
+  Use `tileOf` and `placed` for tiles on any deck, not just the home floor.
+- [`monitorOverviewDeck.ts`](../../src/lib/sim/monitorOverviewDeck.ts) builds a
+  floor's feeds and connectors and refreshes its live labels.
+- [`monitorOverviewInput.ts`](../../src/lib/sim/monitorOverviewInput.ts) owns
+  pointer capture, hover, tooltips and keyboard controls. Closing resets the
+  gesture even if no pointer-up event arrives.
+- [`monitorOverviewMarkers.ts`](../../src/lib/sim/monitorOverviewMarkers.ts) owns
+  selected/followed actor pins and short-lived connector pulses.
+- [`monitorOverviewRail.ts`](../../src/lib/sim/monitorOverviewRail.ts) owns floor
+  buttons and their moving lift indicator.
+
+Labels, pins, HUD and tooltips stay in screen space so text remains crisp at any zoom.
+The overview uses one dedicated `Renderer` retargeted per tile with `Renderer.attach(canvas, room, scale)`,
 sharing the loaded assets with the main feed. Tiles are redrawn by a budgeted scheduler
 (`scheduleTiles` + `DrawBudget`): unseen tiles first, then by age weighted for the watched,
 hovered and occupied feeds. The per-frame budget backs off when frames run long. Camera
 math (`fitView`, `frameView`, `zoomAbout`, `interpolateView`) is pure and tested in
-`tests/sim-overview-view.test.mjs`. Motion timings are in `OVERVIEW_MOTION` and zoom limits in
+`tests/sim-overview-view.test.mjs`; transition, docking, cleanup and reduced-motion
+integration is covered by `tests/sim-monitor-overview.test.mjs`.
+Motion timings are in `OVERVIEW_MOTION` and zoom limits in
 `OVERVIEW_ZOOM`. With `prefers-reduced-motion` or the site's animation toggle off,
 transitions jump straight to their end.
 
@@ -227,10 +244,12 @@ elevator instead of cutting:
   above or below the home floor so the chosen lift shaft lines up vertically, `LIFT_RIDE.gap`
   apart, deeper levels lower. It is pure and tested. `shaftBetween` picks the shaft: the lift in
   the rooms being left and entered first, then any shaft that stops on both floors.
-- **Decks.** `FloorOverview` holds one *deck* per floor on screen: its plan, tiles, labels and
+- **Decks.** `OverviewScene` holds one *deck* per floor on screen: its plan, tiles, labels and
   offset on the shared plane. Normally there is one; a ride adds the floors it passes and
-  removes them when it lands (`stackLift` / `landLift` / `dropLift`). Tile lookups go through
-  `tileOf` and `placed`, which include the deck offset.
+  removes them when it lands (`stackLift` / `landLift`). Cancellation lands on the home
+  deck instead. `landLift` returns the old deck offset so `FloorOverview` can rebase its
+  view without a visual jump. Tile lookups go through `tileOf` and `placed`, which include
+  the deck offset.
 - **Room rides** (`rideTo`, from `glideTo`): only the lift rooms of the floors in between are
   shown, joined by a lit shaft. The camera pulls back from the feed, travels down or up the
   shaft and settles into the destination feed.
@@ -390,6 +409,9 @@ threshold still leaves fading or boarding to a later update.
 The `ElevatorOpening` type in [`room.ts`](../../src/lib/sim/room.ts) describes
 room geometry; the `Elevator` class in [`elevator.ts`](../../src/lib/sim/elevator.ts)
 owns the car's requests and animation state.
+`World` owns off-camera journeys between cars. Removing an agent cancels its pending
+journey as well as its camera membership, so a later arrival cannot restore a removed
+passenger. Death alone does not cancel a journey; the body still arrives.
 
 Staff start, arrive, and choose rooms only on floors at or below their profile's
 `accessLevel`. `Admin` can visit every floor; unknown or redacted clearances use
@@ -582,6 +604,8 @@ never flicker.
 | [`src/lib/sim/levelState.ts`](../../src/lib/sim/levelState.ts) | Per-floor state and event lifecycle. |
 | [`src/lib/sim/render.ts`](../../src/lib/sim/render.ts) | Composes the feed in draw order. [`renderAssets.ts`](../../src/lib/sim/renderAssets.ts) loads images and builds pixel masks; [`renderSprites.ts`](../../src/lib/sim/renderSprites.ts) draws props, items, and particles; [`renderActors.ts`](../../src/lib/sim/renderActors.ts) draws and hit-tests actors and remains. |
 | [`src/lib/sim/monitor.ts`](../../src/lib/sim/monitor.ts) | Mounts the monitoring page and connects its panels to [camera navigation](../../src/lib/sim/monitorCameras.ts), [selection and following](../../src/lib/sim/monitorSelection.ts), [pointer input](../../src/lib/sim/monitorInput.ts), [achievement notifications](../../src/lib/sim/monitorAchievements.ts), and the [frame loop](../../src/lib/sim/monitorFrameLoop.ts). |
+| [`src/lib/sim/monitorOverview.ts`](../../src/lib/sim/monitorOverview.ts) | Floor overview and camera transition controller; [scene](../../src/lib/sim/monitorOverviewScene.ts), [deck](../../src/lib/sim/monitorOverviewDeck.ts), [input](../../src/lib/sim/monitorOverviewInput.ts) and [markers](../../src/lib/sim/monitorOverviewMarkers.ts) own their respective state. |
+| [`src/lib/sim/propEditor.ts`](../../src/lib/sim/propEditor.ts) | Authored layout changes, gestures and save snapshots. [`propEditorDraw.ts`](../../src/lib/sim/propEditorDraw.ts) draws overlays from live geometry without editing the layout. |
 
 Add `?debug` to the URL to show buttons that trigger events, speed up time, and open
 the prop editor (see [Placing Props and Items With the Editor](assets.md#placing-props-and-items-with-the-editor)).

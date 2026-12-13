@@ -68,7 +68,7 @@ export function freeStandingSlots(prop: Prop, room: Room): { slot: number; point
 }
 
 export type PropTarget = { room: Room; prop: Prop };
-export type PropDestination<Step> = ({ occupancy: PropActivity } & PropTarget) & (
+export type PropDestination<Step> = PropTarget & { occupancy: PropActivity } & (
   | { kind: 'use'; point: Point }
   | { kind: 'travel'; step: Step }
 );
@@ -214,12 +214,13 @@ export function planPropTrip(
 
 /** Moving to a different station starts a fresh stint; the station left behind is remembered. */
 function logWork(agent: Agent, prop: Prop, use: StandingUse, dt: number) {
-  const current = agent.workStint;
-  if (current?.prop !== prop) {
+  let stint = agent.workStint;
+  if (stint?.prop !== prop) {
     const limit = use.stint ? range(use.stint.min, use.stint.max) : Infinity;
-    agent.workStint = { prop, worked: 0, limit, previous: current?.prop ?? current?.previous };
+    stint = { prop, worked: 0, limit, previous: stint?.prop ?? stint?.previous };
+    agent.workStint = stint;
   }
-  agent.workStint!.worked += dt;
+  stint.worked += dt;
 }
 
 type StationPreference = (prop: Prop) => boolean;

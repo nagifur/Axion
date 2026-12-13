@@ -528,17 +528,7 @@ export class Creature {
     this.noticeAgents(world, attackDt);
     const plan = this.plan;
 
-    if (plan.action === 'attack') {
-      this.pursueAttack(world, plan, dt);
-      return;
-    }
-
-    if (plan.action === 'swallow') {
-      this.pursueSwallow(world, plan, dt);
-      return;
-    }
-
-    if (!this.disposingRemains) {
+    if (plan.action !== 'attack' && plan.action !== 'swallow' && !this.disposingRemains) {
       const disposal = planCreatureDisposal(this, world);
       if (disposal) {
         this.plan = disposal;
@@ -546,37 +536,39 @@ export class Creature {
       }
     }
 
-    if (plan.action === 'dispose') {
-      this.disposeRemains(world, plan, dt);
-      return;
+    switch (plan.action) {
+      case 'attack': return this.pursueAttack(world, plan, dt);
+      case 'swallow': return this.pursueSwallow(world, plan, dt);
+      case 'dispose': return this.disposeRemains(world, plan, dt);
+      case 'rest':
+      case 'watch':
+        plan.remaining -= dt;
+        if (plan.remaining <= 0) this.plan = planIdle(this, world, CREATURE_TUNING.roamChance);
+        return;
+      case 'pace':
+      case 'flee':
+        if (!this.motion.follow(this, plan.path, plan.action === 'flee' ? this.dashSpeed(dt) : CREATURE_TUNING.paceSpeed, dt) || !plan.path.length) {
+          this.plan = { action: 'watch', remaining: range(1, 4) };
+        }
+        return;
+      case 'enter': return this.enterRoom(plan.door, dt);
+      case 'escape':
+      case 'disposalDoor': return this.leaveRoom(world, plan, dt);
     }
+  }
 
-    if ('remaining' in plan) {
-      plan.remaining -= dt;
-      if (plan.remaining <= 0) this.plan = planIdle(this, world, CREATURE_TUNING.roamChance);
-      return;
+  private enterRoom(door: Door, dt: number) {
+    const total = Math.max(1, distance(door.outside, door.inside));
+    const reached = this.motion.stepToward(this, door.inside, this.dashSpeed(dt), dt);
+    this.alpha = Math.min(1, 1 - distance(door.inside, this) / total);
+    if (reached) {
+      this.alpha = 1;
+      this.layout = this.room.props;
+      this.plan = { action: 'watch', remaining: range(1, 3) };
     }
+  }
 
-    if (plan.action === 'pace' || plan.action === 'flee') {
-      if (!this.motion.follow(this, plan.path, plan.action === 'flee' ? this.dashSpeed(dt) : CREATURE_TUNING.paceSpeed, dt) || !plan.path.length) {
-        this.plan = { action: 'watch', remaining: range(1, 4) };
-      }
-      return;
-    }
-
-    if (plan.action === 'enter') {
-      const { door } = plan;
-      const total = Math.max(1, distance(door.outside, door.inside));
-      const reached = this.motion.stepToward(this, door.inside, this.dashSpeed(dt), dt);
-      this.alpha = Math.min(1, 1 - distance(door.inside, this) / total);
-      if (reached) {
-        this.alpha = 1;
-        this.layout = this.room.props;
-        this.plan = { action: 'watch', remaining: range(1, 3) };
-      }
-      return;
-    }
-
+  private leaveRoom(world: World, plan: Extract<Plan, { action: 'escape' | 'disposalDoor' }>, dt: number) {
     const { door } = plan;
     if (!plan.crossing && !plan.path.length) {
       if (!this.canSqueezeThrough(world, door)) {

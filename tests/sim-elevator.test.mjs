@@ -121,6 +121,27 @@ test('cancelled and removed riders neither block nor ride the large car', async 
   assert.equal(cancelled.board, false);
 });
 
+test('removing an off-camera rider cancels delivery and cannot bring them back into the facility', async () => {
+  const from = new Room(await loadRoom('level-0-main-entrance'));
+  const to = new Room(await loadRoom('level-1-main-entrance'));
+  const world = new World({ rooms: [from, to], roster: [] });
+  const agent = world.spawn(staff('removed-rider'), from, from.elevator.front);
+  let removed = 0;
+  world.hooks.removed = () => removed++;
+  world.elevatorDeparted(agent, to);
+  assert.equal(world.isRiding(agent), true);
+  assert.ok(world.everyone().includes(agent));
+  assert.ok(!world.agents.includes(agent));
+
+  world.remove(agent, 'test');
+  assert.equal(world.isRiding(agent), false);
+  assert.ok(!world.everyone().includes(agent));
+  world.update(10);
+  assert.ok(!world.agents.includes(agent), 'a cancelled ride must not deliver its removed passenger');
+  world.remove(agent, 'test');
+  assert.equal(removed, 1);
+});
+
 test('standard cars still admit one rider per trip', () => {
   const elevator = new Elevator();
   const first = elevator.request('depart', fakeAgent({}), { direction: 'down' });

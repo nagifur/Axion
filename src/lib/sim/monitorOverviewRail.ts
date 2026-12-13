@@ -2,7 +2,7 @@
 // lights. A car marker sits behind the floor on show and slides along the rail as the camera rides the
 // lift, so the panel always says where in the building you are.
 
-import type { EventListeners } from './monitorDom.ts';
+import { appendEl as el, setText, type EventListeners } from './monitorDom.ts';
 import type { World } from './world.ts';
 
 /** Warning lights on a floor's button, most urgent first; every one that matches is lit. Colours live in the page CSS by id. */
@@ -24,13 +24,6 @@ interface Stop {
   flags: string;
   label: string;
 }
-
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, parent: Element) => {
-  const node = document.createElement(tag);
-  node.className = className;
-  parent.append(node);
-  return node;
-};
 
 /** People on camera on a floor, as counted on the floor buttons under the feed. */
 export const peopleOnLevel = (world: World, level: number) =>
@@ -81,7 +74,7 @@ export class FloorRail {
   update(world: World, current: number) {
     for (const [index, stop] of this.stops.entries()) {
       const people = peopleOnLevel(world, stop.level);
-      if (stop.count.textContent !== String(people)) stop.count.textContent = String(people);
+      setText(stop.count, String(people));
       const flags = FLOOR_FLAGS.filter((flag) => flag.test(world, stop.level));
       const ids = flags.map((flag) => flag.id).join(' ');
       if (ids !== stop.flags) {
