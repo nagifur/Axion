@@ -35,6 +35,16 @@ Facility map links use trailing slashes before section anchors (for example,
 `/Levels/3/#security`). GitHub Pages redirects slashless directory URLs; Astro's
 client router replaces the destination with the redirect URL, losing the anchor.
 
+### Font Loading
+
+The shared head in [`src/components/header.astro`](../src/components/header.astro)
+preloads the three site WOFF fonts with anonymous CORS so the CSS font requests
+reuse them. Keep these URLs in sync with the `@font-face` sources in
+[`public/style.css`](../public/style.css). These faces use `font-display: block`
+to avoid briefly showing fallback typography on first load. The browser limits
+the blocking period, so text remains readable if a font is slow or unavailable;
+do not hide the page with a JavaScript font-loading gate.
+
 ### Interface Motion
 
 Motion tokens live in [`public/style.css`](../public/style.css): `--dur-micro`

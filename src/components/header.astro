@@ -52,6 +52,9 @@ const ogImageURL = new URL(image, Astro.site);
   <script is:inline set:html={databaseTabsScript}></script>
   <meta name="color-scheme" content="dark light" />
   <ClientRouter />
+  <link rel="preload" href={rootUrl('fonts/Ethnocentric-Regular.woff')} as="font" type="font/woff" crossorigin />
+  <link rel="preload" href={rootUrl('fonts/Eurostar%20Regular.woff')} as="font" type="font/woff" crossorigin />
+  <link rel="preload" href={rootUrl('fonts/BOMBARD.woff')} as="font" type="font/woff" crossorigin />
   <link rel="preload" href={rootUrl('Logo.svg')} as="image" type="image/svg+xml" />
   <link rel="preload" href={rootUrl('Logo-light.svg')} as="image" type="image/svg+xml" />
   <link rel="stylesheet" href={rootUrl('style.css')}/>
