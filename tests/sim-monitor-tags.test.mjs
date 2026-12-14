@@ -230,6 +230,8 @@ test('pointer selection and following work on a non-draggable prop occupant tag'
   let selected = null;
   let followed = null;
   const selection = {
+    get selected() { return selected; },
+    get followed() { return followed; },
     select: (actor) => { selected = actor; },
     toggleFollowing: (actor) => { followed = actor; },
   };
@@ -252,6 +254,8 @@ test('pointer selection and following work on a non-draggable prop occupant tag'
   assert.equal(selected, agent);
   surface.fire('dblclick', event);
   assert.equal(followed, agent);
+  selected = null;
+  assert.equal(input.highlights().get(agent), agent.character.tint, 'follow keeps the outline without selection');
   assert.equal(agent.held, false);
   assert.equal(agent.insideProp, prop);
 });

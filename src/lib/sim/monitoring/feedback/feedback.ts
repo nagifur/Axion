@@ -127,10 +127,8 @@ interface Popup {
 interface Reticle {
   actor: CameraActor | null;
   box: Rect | null;
-  /** Clock time the current target was acquired (or came back into view). */
-  since: number;
-  visible: boolean;
-  release: { box: Rect; actor: CameraActor; room: Room; since: number } | null;
+  room: Room | null;
+  release: { box: Rect; actor: CameraActor; room: Room; since: number; alpha: number } | null;
 }
 
 interface Carry {
@@ -153,6 +151,12 @@ const FADE_TAIL = 0.35;
 const defaultReducedMotion = () => typeof document !== 'undefined' && (document.documentElement?.dataset?.animations === 'off' ||
   (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches));
 
+function reticleAlpha(spec: ReticleSpec, age: number, calm: boolean) {
+  const fade = spec.linger ? 1 - progress(age - spec.linger.hold, spec.linger.fade) : 1;
+  const snap = spec.snap && !calm ? Math.min(1, progress(age, spec.snap.duration) * 3) : 1;
+  return spec.alpha * fade * snap;
+}
+
 export class InteractionFeedback {
   private readonly layer: HTMLElement | null;
   private readonly reducedMotion: () => boolean;
@@ -162,10 +166,11 @@ export class InteractionFeedback {
   private sparks: Spark[] = [];
   private popups: Popup[] = [];
   private readonly cooldowns = new WeakMap<CameraActor, Map<FeedbackCueId, number>>();
+  private readonly lockStarted = new WeakMap<CameraActor, number>();
   private readonly reticles: Record<keyof typeof RETICLES, Reticle> = {
-    hover: { actor: null, box: null, since: 0, visible: false, release: null },
-    selected: { actor: null, box: null, since: 0, visible: false, release: null },
-    followed: { actor: null, box: null, since: 0, visible: false, release: null },
+    hover: { actor: null, box: null, room: null, release: null },
+    selected: { actor: null, box: null, room: null, release: null },
+    followed: { actor: null, box: null, room: null, release: null },
   };
   private carrying: Carry | null = null;
 
@@ -214,9 +219,12 @@ export class InteractionFeedback {
 
   selectionChanged(change: SelectionChange) {
     const { actor } = change;
-    if (change.type === 'select') this.cue('select', actor);
-    else if (change.type === 'follow') this.cue('follow', actor);
-    else if (change.type === 'unfollow') this.cue('unfollow', actor);
+    if (change.type === 'select') {
+      if (this.cue('select', actor) || !change.repeat) this.lockStarted.set(actor, this.time);
+    } else if (change.type === 'follow') {
+      this.lockStarted.set(actor, this.time);
+      this.cue('follow', actor);
+    } else if (change.type === 'unfollow') this.cue('unfollow', actor);
     else if (change.type === 'lost') this.cue('follow-lost', { room: actor.room, point: feet(actor) });
   }
 
@@ -495,6 +503,7 @@ export class InteractionFeedback {
   private drawReticles(ctx: CanvasRenderingContext2D, renderer: FeedbackRenderer, scene: FeedbackScene) {
     const { selected, followed, hovered, world, viewed } = scene;
     const held = this.carrying?.actor ?? null;
+    const calm = this.calm;
     const targets = {
       followed,
       selected: selected === followed ? null : selected,
@@ -505,51 +514,51 @@ export class InteractionFeedback {
       const spec: ReticleSpec = RETICLES[kind];
       const actor = targets[kind];
       const visible = !!actor && renderer.isTagVisible(actor, world);
-      if (actor !== reticle.actor || (visible && !reticle.visible)) {
-        // Losing (or switching) targets leaves the old brackets to spread out and fade.
-        if (reticle.actor && reticle.box && reticle.visible && spec.release) {
-          reticle.release = { box: reticle.box, actor: reticle.actor, room: viewed, since: this.time };
+      if (actor !== reticle.actor || reticle.room !== viewed || !visible) {
+        if (actor !== reticle.actor && reticle.actor && reticle.box && reticle.room === viewed && spec.release) {
+          const alpha = reticleAlpha(spec, this.time - (this.lockStarted.get(reticle.actor) ?? -Infinity), calm);
+          if (alpha > 0) reticle.release = { box: reticle.box, actor: reticle.actor, room: viewed, since: this.time, alpha };
         }
-        // The hover reticle glides from person to person; locks snap in fresh each time.
-        if (kind !== 'hover' || !reticle.visible) reticle.box = null;
+        if (kind !== 'hover' || reticle.room !== viewed || !visible) reticle.box = null;
         reticle.actor = actor;
-        reticle.since = this.time;
+        reticle.room = visible ? viewed : null;
       }
-      reticle.visible = visible;
-
       if (reticle.release && spec.release) {
-        const { box, room, since } = reticle.release;
+        const { box, room, since, alpha } = reticle.release;
         const t = (this.time - since) / spec.release.duration;
         if (t >= 1 || room !== viewed) reticle.release = null;
         else {
-          const padding = spec.padding + (spec.release.to - spec.padding) * (this.calm ? 0 : EASINGS.outCubic(t));
-          drawBrackets(ctx, grow(box, padding), spec.arm, feedbackColor(spec.color, reticle.release.actor), spec.alpha * (1 - t), spec.ticks);
+          const padding = spec.padding + (spec.release.to - spec.padding) * (calm ? 0 : EASINGS.outCubic(t));
+          drawBrackets(ctx, grow(box, padding), spec.arm, feedbackColor(spec.color, reticle.release.actor), alpha * (1 - t), spec.ticks);
         }
       }
       if (!actor || !visible) continue;
+      const age = this.time - (this.lockStarted.get(actor) ?? -Infinity);
+      const alpha = reticleAlpha(spec, age, calm);
+      if (alpha <= 0) {
+        reticle.box = null;
+        continue;
+      }
 
       const goal = renderer.actorBounds(actor);
       if (!reticle.box) reticle.box = { ...goal };
       else if (!sameBox(reticle.box, goal)) {
-        const blend = this.calm ? 1 : 1 - Math.exp(-spec.glide * this.dt);
+        const blend = calm ? 1 : 1 - Math.exp(-spec.glide * this.dt);
         reticle.box = {
           x: reticle.box.x + (goal.x - reticle.box.x) * blend, y: reticle.box.y + (goal.y - reticle.box.y) * blend,
           w: reticle.box.w + (goal.w - reticle.box.w) * blend, h: reticle.box.h + (goal.h - reticle.box.h) * blend,
         };
       }
-      const age = this.time - reticle.since;
       let padding = spec.padding;
-      let alpha = spec.alpha;
-      if (spec.snap && !this.calm) {
+      if (spec.snap && !calm) {
         const t = progress(age, spec.snap.duration);
         padding += spec.snap.from * (1 - EASINGS[spec.snap.ease](t));
-        alpha *= Math.min(1, t * 3);
       }
-      if (spec.breathe && !this.calm) padding += spec.breathe.amount * (0.5 - 0.5 * Math.cos(Math.PI * 2 * age / spec.breathe.period));
+      if (spec.breathe && !calm) padding += spec.breathe.amount * (0.5 - 0.5 * Math.cos(Math.PI * 2 * age / spec.breathe.period));
       const box = grow(reticle.box, Math.max(1, padding));
       const color = feedbackColor(spec.color, actor);
       drawBrackets(ctx, box, spec.arm, color, alpha, spec.ticks);
-      if (spec.scan && !this.calm) drawScanLine(ctx, box, (age / spec.scan.period) % 1, color, spec.scan.alpha * alpha);
+      if (spec.scan && !calm) drawScanLine(ctx, box, (age / spec.scan.period) % 1, color, spec.scan.alpha * alpha);
     }
   }
 }

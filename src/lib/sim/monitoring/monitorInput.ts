@@ -406,10 +406,12 @@ export function bindFeedInput({
   }
 
   function highlights() {
-    const { selected } = selection;
+    const { selected, followed } = selection;
     const highlights = new Map<CameraActor | Remains, string>();
-    if (selected instanceof Creature) highlights.set(selected, selected.character.tint);
-    else if (selected && !selected.removed) highlights.set(selected, selected.revealed ? '#ff4060' : selected.character.tint);
+    for (const actor of [selected, followed]) {
+      if (actor instanceof Creature) highlights.set(actor, actor.character.tint);
+      else if (actor && !actor.removed) highlights.set(actor, actor.revealed ? '#ff4060' : actor.character.tint);
+    }
     if (hovered) highlights.set(hovered, '#ffffff');
     if (hoveredRemains && !drag?.active && currentRoom().remains.includes(hoveredRemains)) highlights.set(hoveredRemains, '#ffffff');
     return highlights;

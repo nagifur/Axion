@@ -295,10 +295,10 @@ popups. The feature lives in [`monitoring/feedback/`](../../src/lib/sim/monitori
 - **Adding a cue:** add an entry to `FEEDBACK_CUES`, then call
   `feedback.cue('my-cue', actor, { prop: 'locker' })`. Drop outcomes are picked in `dropCue`, so a
   new drop target only needs a case there.
-- **Reticles** (`hover`, `selected`, `followed`) are the persistent corner brackets drawn around
-  `renderer.actorBounds(actor)` (the actor's tight painted box). They snap in on acquire,
-  glide after moving targets, breathe while idle and spread out on release; followed adds
-  crosshair ticks and a scan line.
+- **Reticles** are corner brackets drawn around `renderer.actorBounds(actor)` (the actor's
+  tight painted box). Hover brackets stay under the pointer. Selection and follow brackets
+  snap in on interaction, then fade with the follow scan line in under a second. A camera
+  switch doesn't restart them, and the actor's outline stays after they fade.
 - **Carry feel** (`CARRY_FEEL`) lifts, bobs, stretches and swings the held actor like a pendulum
   against the drag velocity, and shows a preview ring, guide line or red cross at the drop target.
 - **Hooks:** the main `Renderer` exposes `pose(actor)` (an `ActorPose` of scale, rotation, lift

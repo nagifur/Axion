@@ -280,6 +280,8 @@ export interface ReticleSpec {
   glide: number;
   /** Acquiring a target: brackets start this far out and close in. */
   snap?: { from: number; duration: number; ease: EasingName };
+  /** Seconds held at full opacity, then seconds spent fading out. Omit for persistent hover. */
+  linger?: { hold: number; fade: number };
   /** Losing a target: brackets spread out to this padding and fade. */
   release?: { to: number; duration: number };
   /** Idle in-and-out pulse of the padding. */
@@ -296,6 +298,7 @@ export const RETICLES = {
   selected: {
     color: 'tint', alpha: 1, arm: 4, padding: 3, glide: 30,
     snap: { from: 12, duration: 0.3, ease: 'outBack' },
+    linger: { hold: 0.35, fade: 0.3 },
     release: { to: 9, duration: 0.18 },
     breathe: { amount: 1, period: 1.4 },
   },
@@ -303,9 +306,10 @@ export const RETICLES = {
   followed: {
     color: 'tint', alpha: 1, arm: 6, padding: 5, glide: 30,
     snap: { from: 24, duration: 0.42, ease: 'outCubic' },
+    linger: { hold: 0.45, fade: 0.35 },
     release: { to: 14, duration: 0.24 },
     ticks: 3,
-    scan: { period: 1.6, alpha: 0.3 },
+    scan: { period: 0.8, alpha: 0.3 },
   },
 } satisfies Record<string, ReticleSpec>;
 

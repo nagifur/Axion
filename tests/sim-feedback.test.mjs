@@ -116,6 +116,73 @@ test('reduced motion keeps colour cues but drops movement', () => {
   assert.equal(highlights.get(actor), FEEDBACK_PALETTE.warn, 'flashes still mark the actor, steadily');
 });
 
+test('selection and follow brackets fade, and camera changes do not restart them', () => {
+  const feedback = new InteractionFeedback({ reducedMotion: () => false });
+  const actor = agent();
+  const otherRoom = { ...room };
+  const scene = { world: {}, viewed: room, selected: actor, followed: null, hovered: actor };
+  const renderer = { actorBounds: () => ({ x: 10, y: 10, w: 30, h: 40 }), isTagVisible: () => scene.viewed === actor.room };
+  const draw = () => {
+    const pixels = [];
+    feedback.draw({
+      save() {}, restore() {},
+      fillRect(_x, _y, width) { pixels.push({ width, alpha: this.globalAlpha }); },
+    }, renderer, scene);
+    return pixels;
+  };
+  const step = (frames) => { for (let i = 0; i < frames; i++) feedback.update(0.05); };
+  const bracketAlpha = () => Math.max(0, ...draw().filter(({ width }) => width === 1).map(({ alpha }) => alpha));
+  const scanAlpha = () => draw().find(({ width }) => width > 1)?.alpha ?? 0;
+
+  feedback.selectionChanged({ type: 'select', actor, repeat: false });
+  step(6);
+  const selectedAlpha = bracketAlpha();
+  assert.ok(selectedAlpha > 0);
+  step(4);
+  assert.ok(bracketAlpha() > 0 && bracketAlpha() < selectedAlpha);
+  step(4);
+  assert.deepEqual(draw(), [], 'no brackets even with the pointer still on the selected actor');
+
+  scene.followed = actor;
+  feedback.selectionChanged({ type: 'follow', actor });
+  step(8);
+  const trackingAlpha = scanAlpha();
+  assert.ok(trackingAlpha > 0);
+  step(4);
+  assert.ok(scanAlpha() > 0 && scanAlpha() < trackingAlpha);
+  step(5);
+  assert.deepEqual(draw(), [], 'both the brackets and scanner have ended');
+
+  scene.viewed = otherRoom;
+  assert.deepEqual(draw(), []);
+  actor.room = otherRoom;
+  step(2);
+  assert.deepEqual(draw(), [], 'the tracking reticle does not return when the actor comes back into view');
+  scene.followed = null;
+  feedback.selectionChanged({ type: 'unfollow', actor });
+  assert.deepEqual(draw(), [], 'stopping follow does not resurrect expired brackets');
+
+  feedback.selectionChanged({ type: 'select', actor, repeat: true });
+  step(2);
+  assert.ok(bracketAlpha() > 0, 'explicitly selecting again shows fresh brackets');
+});
+
+test('reduced motion shows brief brackets without a moving scan line', () => {
+  const feedback = new InteractionFeedback({ reducedMotion: () => true });
+  const actor = agent();
+  const scene = { world: {}, viewed: room, selected: null, followed: actor, hovered: null };
+  const renderer = { actorBounds: () => ({ x: 10, y: 10, w: 30, h: 40 }), isTagVisible: () => true };
+  const widths = [];
+  const ctx = { save() {}, restore() {}, fillRect(_x, _y, width) { widths.push(width); } };
+  feedback.selectionChanged({ type: 'follow', actor });
+  feedback.draw(ctx, renderer, scene);
+  assert.ok(widths.length > 0 && widths.every((width) => width === 1));
+  widths.length = 0;
+  for (let i = 0; i < 9; i++) feedback.update(0.1);
+  feedback.draw(ctx, renderer, scene);
+  assert.deepEqual(widths, []);
+});
+
 test('an invalid drop stamps the reason where it was released and snaps the actor back', () => {
   const feedback = new InteractionFeedback({ reducedMotion: () => false });
   const actor = agent();
