@@ -27,6 +27,26 @@ const DISPOSAL_SHAKE_SPEED = 12;
 
 type ActorSheet = 'character' | 'creature' | 'security';
 
+/**
+ * A purely visual transform on an actor's sprite (interaction feedback such as squash, hops and the
+ * swing of a held actor). It never moves the simulated actor, picking or name tags.
+ */
+export interface ActorPose {
+  scaleX: number;
+  scaleY: number;
+  /** Radians, clockwise, about `pivot`. */
+  rotate: number;
+  /** Room pixels the sprite is raised off its shadow. */
+  lift: number;
+  /** Room pixels sideways. */
+  offsetX: number;
+  /** Rotation centre relative to the feet, in room pixels. Defaults to the feet. */
+  pivot?: Point;
+}
+
+/** Bounds of the painted pixels inside each frame, per scaled sheet. */
+type TightFrames = Map<FrameName, Rect>;
+
 /** Airborne piles sort beside their thrower; landed ones just behind anyone standing on them. */
 export const remainsDepth = (remains: Pick<Remains, 'y' | 'flight'>) => remains.flight?.depth ?? remains.y - 0.5;
 
@@ -43,6 +63,11 @@ export abstract class ActorRenderer {
   private readonly outline = makeCanvas(160, 160);
   private readonly remainsMasks = new FrameAlphaMasks();
   private readonly scaledRemains = new Map<string, Canvas>();
+  private readonly tightFrames = new WeakMap<ScaledSheet, TightFrames>();
+  /** Optional visual pose per actor, applied while drawing (set by the monitor's interaction feedback). */
+  pose: ((actor: CameraActor) => ActorPose | null) | null = null;
+  /** Optional floor decals drawn over the room art but under everyone standing in it. */
+  underlay: ((ctx: CanvasRenderingContext2D, room: Room) => void) | null = null;
 
   protected constructor(ctx: CanvasRenderingContext2D, assets: Assets, room: Room) {
     this.ctx = ctx;
@@ -134,6 +159,38 @@ export abstract class ActorRenderer {
     const offset = TRIP_CYCLE.includes(name) ? TRIP_HEAD_OFFSET : undefined;
     const x = agent.x + (offset ? Math.round(offset.x * agent.character.scale) * (flip ? -1 : 1) : 0);
     return { x, y: y + (offset ? Math.round(offset.y * agent.character.scale) : 0), height: frame.h };
+  }
+
+  /**
+   * The box around what is actually painted for the actor: the sprite's opaque pixels, or the prop
+   * hiding them. Swallowed prey use their carrier.
+   */
+  actorBounds(actor: CameraActor): Rect {
+    const agent = this.carrier(actor);
+    if (agent.insideProp) return { ...agent.insideProp.bounds };
+    const { sheet, name, frame, flip, x, y } = this.placement(agent);
+    let frames = this.tightFrames.get(sheet);
+    if (!frames) this.tightFrames.set(sheet, frames = new Map());
+    let tight = frames.get(name);
+    if (!tight) frames.set(name, tight = this.paintedBox(sheet, frame));
+    return { x: x + (flip ? frame.w - tight.x - tight.w : tight.x), y: y + tight.y, w: tight.w, h: tight.h };
+  }
+
+  private paintedBox(sheet: ScaledSheet, frame: Frame): Rect {
+    let left = frame.w;
+    let top = frame.h;
+    let right = -1;
+    let bottom = -1;
+    for (let py = 0; py < frame.h; py++) {
+      for (let px = 0; px < frame.w; px++) {
+        if (!sheet.alpha[((frame.y + py) * sheet.width + frame.x + px) * 4 + 3]) continue;
+        if (px < left) left = px;
+        if (px > right) right = px;
+        if (py < top) top = py;
+        if (py > bottom) bottom = py;
+      }
+    }
+    return right < 0 ? { x: 0, y: 0, w: frame.w, h: frame.h } : { x: left, y: top, w: right - left + 1, h: bottom - top + 1 };
   }
 
   isVisible(actor: CameraActor, world: World) {
@@ -252,7 +309,7 @@ export abstract class ActorRenderer {
     };
   }
 
-  protected drawAgent(agent: CameraActor, highlight?: string) {
+  protected drawAgent(agent: CameraActor, highlight?: string, visualPose: ActorPose | null = this.pose?.(agent) ?? null) {
     const ctx = this.ctx;
     const pose = this.placement(agent);
     const { sheet, frame, flip, x, y } = pose;
@@ -262,13 +319,32 @@ export abstract class ActorRenderer {
     ctx.save();
     ctx.globalAlpha = creature ? agent.alpha : agent.alpha * (agent.ghost ? 0.55 : 1);
 
+    const fx = Math.round(agent.x);
+    const fy = Math.round(agent.y);
     if (agent.layer === 'room') {
-      const width = Math.max(6, Math.round(14 * agent.character.scale));
-      const fx = Math.round(agent.x);
-      const fy = Math.round(agent.y);
+      // The shadow stays on the floor and shrinks as the sprite rises off it.
+      const shrink = visualPose ? Math.round(Math.min(4, Math.max(0, visualPose.lift) / 2)) : 0;
+      const width = Math.max(4, Math.round(14 * agent.character.scale) - shrink);
       ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
       ctx.fillRect(fx - width, fy - 1, width * 2, 2);
       ctx.fillRect(fx - width + 3, fy - 2, width * 2 - 6, 4);
+    }
+
+    if (visualPose) {
+      ctx.translate(Math.round(visualPose.offsetX), -Math.round(visualPose.lift));
+      if (visualPose.rotate) {
+        const px = fx + (visualPose.pivot?.x ?? 0);
+        const py = fy + (visualPose.pivot?.y ?? 0);
+        ctx.translate(px, py);
+        ctx.rotate(visualPose.rotate);
+        ctx.translate(-px, -py);
+      }
+      if (visualPose.scaleX !== 1 || visualPose.scaleY !== 1) {
+        // Squash and stretch about the feet, so landings stay planted on the floor.
+        ctx.translate(fx, fy);
+        ctx.scale(visualPose.scaleX, visualPose.scaleY);
+        ctx.translate(-fx, -fy);
+      }
     }
 
     if (highlight) this.drawOutline(sheet.normal, frame, x, y, flip, highlight);
@@ -287,11 +363,11 @@ export abstract class ActorRenderer {
   }
 
   /** Held sprites draw above the room without changing their simulation position. */
-  drawHeld(agent: CameraActor, point: Point, valid: boolean) {
+  drawHeld(agent: CameraActor, point: Point, valid: boolean, pose: ActorPose | null = null) {
     const ctx = this.ctx;
     ctx.save();
     ctx.translate(Math.round(point.x - agent.x), Math.round(point.y - agent.y));
-    this.drawAgent(agent, valid ? '#33ff99' : '#ff4060');
+    this.drawAgent(agent, valid ? '#33ff99' : '#ff4060', pose);
     ctx.restore();
   }
 

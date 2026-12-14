@@ -107,6 +107,7 @@ export class NameTags {
   private readonly tags = new Map<CameraActor, Tag>();
   private readonly layer: HTMLElement;
   private readonly events: TagEvents;
+  private pinged: CameraActor | null = null;
 
   constructor(
     layer: HTMLElement,
@@ -126,6 +127,7 @@ export class NameTags {
   }
 
   sync(world: World, renderer: Renderer, state: TagState) {
+    if (state.selected !== this.pinged && !state.selected) this.pinged = null;
     // Swallowed prey keep their tag (and status popups) above the predator carrying them.
     const actors = [...world.actorsIn(state.viewed), ...world.swallowedIn(state.viewed)];
     for (const [agent, tag] of this.tags) {
@@ -185,6 +187,13 @@ export class NameTags {
       tag.button.classList.toggle('is-occupant', insideProp);
       tag.button.classList.toggle('is-quiet', !state.showAll && !highlighted && !insideProp);
       tag.button.classList.toggle('is-active', highlighted);
+      if (agent === state.selected && this.pinged !== agent) {
+        this.pinged = agent;
+        tag.button.classList.remove('is-pinged');
+        // Reading layout restarts the CSS animation when the same class is added back.
+        void tag.button.offsetWidth;
+        tag.button.classList.add('is-pinged');
+      } else if (agent !== state.selected) tag.button.classList.remove('is-pinged');
       if (shown) {
         visible.push({ agent, button: tag.button, head, insideProp });
       }

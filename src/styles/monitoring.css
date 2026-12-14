@@ -115,6 +115,15 @@ main:has(> .monitor-page){ max-width:1640px }
   .monitor-camera-group-parent:hover{ border-color:var(--primary); background:color-mix(in srgb, var(--primary) 14%, var(--panel)) }
   .monitor-map-room:hover{ color:var(--text); border-color:var(--primary) }
 }
+/* Camera buttons give under the finger like physical console keys. */
+.monitor-floor, .monitor-map-room, .monitor-camera-group-parent{ transform-origin:50% 60% }
+.monitor-floor:active, .monitor-map-room:active, .monitor-camera-group-parent:active{ transform:scale(0.96) translateY(1px); transition-duration:40ms }
+.monitor-floor.is-active, .monitor-map-room.is-active, .monitor-camera-group-parent.is-active{ animation:monitor-key-latch var(--dur-exit) var(--ease-out) }
+@keyframes monitor-key-latch{
+  0%{ transform:scale(0.96) translateY(1px) }
+  55%{ transform:scale(1.03) }
+  100%{ transform:none }
+}
 
 /* One-off static burst when the feed switches cameras. */
 .monitor-screen.is-switching::before{
@@ -256,6 +265,26 @@ main:has(> .monitor-page){ max-width:1640px }
 .monitor-tag.is-quiet .monitor-tag-name{ opacity:0 }
 .monitor-tag:focus-visible{ outline:none }
 .monitor-tag:focus-visible .monitor-tag-name{ opacity:1; outline:2px solid var(--feed-tint); outline-offset:1px }
+/* Selecting someone pops their name chip (restarted by NameTags on every new selection). */
+.monitor-tag.is-pinged .monitor-tag-name{ animation:monitor-tag-ping var(--dur-reveal) var(--ease-out) }
+@keyframes monitor-tag-ping{
+  0%{ transform:scale(1); box-shadow:0 0 0 0 var(--tag-tint, var(--feed-tint)) }
+  30%{ transform:scale(1.18); box-shadow:0 0 0 2px color-mix(in srgb, var(--tag-tint, var(--feed-tint)) 70%, transparent) }
+  100%{ transform:scale(1); box-shadow:0 0 0 6px transparent }
+}
+
+/* Interaction feedback popups ("+1 coffee", "Contained"). Position, rise and fade are driven from JS
+   (feedback.ts) so they still clean up when CSS animations are switched off. */
+.monitor-fx{ position:absolute; inset:0; pointer-events:none; overflow:visible }
+.monitor-fx-popup{
+  position:absolute; transform-origin:50% 100%; white-space:nowrap; will-change:transform, opacity;
+  font-family:var(--font-label); font-weight:700; letter-spacing:0.1em; text-transform:uppercase; line-height:1;
+  color:var(--fx-color, var(--feed-text));
+  text-shadow:1px 0 var(--feed-bg), -1px 0 var(--feed-bg), 0 1px var(--feed-bg), 0 -1px var(--feed-bg), 0 0 6px color-mix(in srgb, var(--fx-color, var(--feed-text)) 55%, transparent);
+}
+.monitor-fx-popup.is-small{ font-size:clamp(0.46rem, 1vw, 0.62rem) }
+.monitor-fx-popup.is-normal{ font-size:clamp(0.56rem, 1.3vw, 0.8rem) }
+.monitor-fx-popup.is-big{ font-size:clamp(0.7rem, 1.9vw, 1.15rem); letter-spacing:0.16em }
 
 .monitor-controls{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2) }
 .monitor-zoom{ display:flex; align-items:center; gap:6px }
@@ -710,7 +739,9 @@ html[data-theme="light"] .monitor-file-title h3{ color:color-mix(in srgb, var(--
 @media (prefers-reduced-motion: reduce){
   .monitor-stage{ translate:none }
   .monitor-overview *, .monitor-overview *::before{ transition:none !important; animation:none !important }
+  .monitor-floor:active, .monitor-map-room:active, .monitor-camera-group-parent:active{ transform:none }
 }
+html[data-animations="off"] :is(.monitor-floor, .monitor-map-room, .monitor-camera-group-parent):active{ transform:none }
 
 .monitor-roster{ margin:var(--space-2) 0; font-size:var(--fs-sm); color:var(--muted) }
 .monitor-roster strong{ color:var(--text) }

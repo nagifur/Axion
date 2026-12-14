@@ -301,6 +301,11 @@ export class Renderer extends ActorRenderer {
     this.drawElevator(world, highlights);
     ctx.drawImage(requireAsset(assets, `room:${room.templateId ?? room.id}`), 0, 0);
     this.drawPassageDoors(world);
+    if (this.underlay) {
+      ctx.save();
+      this.underlay(ctx, room);
+      ctx.restore();
+    }
 
     // Scene objects share one depth-sorted pass, ordered by where they touch the floor.
     const drawables: { depth: number; draw: () => void }[] = [];

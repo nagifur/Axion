@@ -275,6 +275,45 @@ facilities.
 Following someone through a lift rides when they step out on the new floor: while they are in
 the car they have no camera, so the move starts when they reach one.
 
+## Interaction feedback
+
+Clicking, following, picking up and dropping actors on the camera feed all get juice: lock-on
+reticles, floor rings, pixel sparks, squash-and-stretch, a carried-actor sway and floating
+popups. The feature lives in [`monitoring/feedback/`](../../src/lib/sim/monitoring/feedback/):
+
+| File | Role |
+| --- | --- |
+| [`feedbackTuning.ts`](../../src/lib/sim/monitoring/feedback/feedbackTuning.ts) | **Data only.** Palette, easings, `FEEDBACK_CUES`, `RETICLES`, `CARRY_FEEL`, `FEEDBACK_LIMITS`. Tune here. |
+| [`feedback.ts`](../../src/lib/sim/monitoring/feedback/feedback.ts) | `InteractionFeedback` runtime and `dropCue` (maps a drop result to a cue id). |
+| [`feedbackDraw.ts`](../../src/lib/sim/monitoring/feedback/feedbackDraw.ts) | Pixel-grid canvas primitives (rings, brackets, marks, dotted tethers, sparks). |
+
+- **Cues** are one-shot reactions keyed by id (`select`, `follow`, `pickup`, `refused`,
+  `drop:seat`, `drop:prop-hazard`, `drop:invalid`, `snap-back`, `drop:recontained`, …). Each
+  entry composes optional parts: `ring`, `sparks`, `wobble`, `hop`, `shake`, `flash` (outline
+  blink), `mark` (cross/check), `tether` (dotted link to a partner) and `popup` (text template with `{name}`, `{prop}`, `{partner}`,
+  `{state}`, `{reason}`). `cooldown` stops click-spam from stacking the same cue on one actor.
+- **Adding a cue:** add an entry to `FEEDBACK_CUES`, then call
+  `feedback.cue('my-cue', actor, { prop: 'locker' })`. Drop outcomes are picked in `dropCue`, so a
+  new drop target only needs a case there.
+- **Reticles** (`hover`, `selected`, `followed`) are the persistent corner brackets drawn around
+  `renderer.actorBounds(actor)` (the actor's tight painted box). They snap in on acquire,
+  glide after moving targets, breathe while idle and spread out on release; followed adds
+  crosshair ticks and a scan line.
+- **Carry feel** (`CARRY_FEEL`) lifts, bobs, stretches and swings the held actor like a pendulum
+  against the drag velocity, and shows a preview ring, guide line or red cross at the drop target.
+- **Hooks:** the main `Renderer` exposes `pose(actor)` (an `ActorPose` of scale, rotation, lift
+  and offset applied in `drawAgent`) and `underlay(ctx, room)` (drawn after the room art,
+  under actors, for floor rings). Only the live camera renderer sets them, not the floor
+  overview. `monitorSelection` reports changes through its `onChange` callback, and
+  `monitorInput` calls `pickedUp`, `refused`, `dropped` and `carry`.
+- **Popups** are DOM text in `[data-monitor-fx]`, positioned each frame by `syncPopups` and
+  clamped inside the visible camera. Selecting someone also pings their name tag
+  (`.monitor-tag.is-pinged`).
+- Feedback runs on its own clock, so it keeps animating while the feed is paused. With
+  reduced motion (`prefers-reduced-motion` or the site animation toggle) there are no poses
+  or sparks, rings and reticles appear without moving, flashes stay steady and popups only
+  fade.
+
 ## Selected-Actor Vitals HUD
 
 Selecting an agent or creature slides a HUD into the feed's top-left corner

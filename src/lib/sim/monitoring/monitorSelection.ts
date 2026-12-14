@@ -1,5 +1,6 @@
 import { Creature } from '../actors/creature.ts';
 import type { EventListeners } from './monitorDom.ts';
+import type { SelectionChange } from './feedback/feedback.ts';
 import { followCameraRoom } from './monitorFollow.ts';
 import type { CameraActor, World } from '../world.ts';
 import type { Room } from '../rooms/room.ts';
@@ -7,6 +8,8 @@ import type { Room } from '../rooms/room.ts';
 export function bindSelection(
   root: HTMLElement, world: World, listeners: EventListeners,
   identify: (id: string) => void, achieve: (id: string) => void,
+  /** Told about every selection and follow change, e.g. to play interaction feedback. */
+  onChange: (change: SelectionChange) => void = () => {},
 ) {
   const followToggle = root.querySelector<HTMLButtonElement>('[data-monitor-toggle-follow]');
   const followStatus = root.querySelector<HTMLElement>('[data-monitor-follow-status]');
@@ -32,20 +35,27 @@ export function bindSelection(
     }
   };
 
-  const stopFollowing = () => {
+  const stopFollowing = (lost = false) => {
+    const previous = followed;
     followed = null;
     updateFollowControls();
+    if (previous) onChange({ type: lost ? 'lost' : 'unfollow', actor: previous });
   };
 
   const toggleFollowing = (actor: CameraActor) => {
     if (followed !== actor && !canFollow(actor)) return;
+    const previous = followed;
     followed = followed === actor ? null : actor;
     updateFollowControls();
+    if (previous && previous !== followed) onChange({ type: 'unfollow', actor: previous });
+    if (followed) onChange({ type: 'follow', actor: followed });
   };
 
   const select = (agent: CameraActor) => {
+    const repeat = selected === agent;
     selected = agent;
     updateFollowControls();
+    onChange({ type: 'select', actor: agent, repeat });
     if (agent instanceof Creature) return;
     if (!agent.removed) world.interact(agent);
     if (!agent.character.href) return;
@@ -61,15 +71,18 @@ export function bindSelection(
   return {
     get selected() { return selected; },
     get followed() { return followed; },
-    select, stopFollowing, toggleFollowing,
+    select, toggleFollowing,
+    stopFollowing() { stopFollowing(); },
     clear() {
+      const previous = selected;
       selected = null;
       updateFollowControls();
+      if (previous) onChange({ type: 'clear', actor: previous });
     },
     track(viewed: Room, dragging: boolean, switchCamera: (room: Room) => void) {
       if (!followed) return;
       if (!canFollow(followed)) {
-        stopFollowing();
+        stopFollowing(true);
         return;
       }
       const room = followCameraRoom(world, followed);
@@ -77,7 +90,7 @@ export function bindSelection(
       updateFollowControls();
     },
     removed(agent: CameraActor) {
-      if (followed === agent && !canFollow(agent)) stopFollowing();
+      if (followed === agent && !canFollow(agent)) stopFollowing(true);
       else if (selected === agent) updateFollowControls();
     },
   };

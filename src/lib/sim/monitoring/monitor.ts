@@ -8,6 +8,7 @@ import { bindMonitorDiagnostics, diagnosticError, type MonitorDiagnostics } from
 import { clock, EventListeners } from './monitorDom.ts';
 import { DoorNavigation } from './monitorDoors.ts';
 import { EditorPanel } from '../editor/monitorEditor.ts';
+import { InteractionFeedback } from './feedback/feedback.ts';
 import { MonitorFile } from './monitorFile.ts';
 import { planFacility } from './overview/floorPlan.ts';
 import { followCameraTarget } from './monitorFollow.ts';
@@ -108,7 +109,9 @@ function bootMonitor(
   const currentRoom = () => viewed;
   const achievements = bindAchievements(root, world, config.roster, progress, currentRoom, diagnostics);
   const { log, achieve } = achievements;
-  const selection = bindSelection(root, world, listeners, achievements.identify, achieve);
+  const feedback = new InteractionFeedback({ layer: root.querySelector<HTMLElement>('[data-monitor-fx]') });
+  const selection = bindSelection(root, world, listeners, achievements.identify, achieve,
+    (change) => feedback.selectionChanged(change));
   const viewport = bindViewport(root, stage, listeners);
   function navigate(room: Room) {
     input.cancelPan();
@@ -135,7 +138,7 @@ function bootMonitor(
   const input = bindFeedInput({
     root, canvas, inputSurface, tagLayer, world, listeners, selection, editorPanel, viewport,
     currentRoom, getRenderer: () => renderer, getPropPicker: () => propPicker,
-    cameraOnLevel: cameras.cameraOnLevel, updateCameraCounts: cameras.updateCameraCounts, switchCamera, log,
+    cameraOnLevel: cameras.cameraOnLevel, updateCameraCounts: cameras.updateCameraCounts, switchCamera, log, feedback,
   });
   const doorLayer = root.querySelector<HTMLElement>('[data-monitor-door-nav]');
   const doors = doorLayer ? new DoorNavigation(
@@ -292,6 +295,8 @@ function bootMonitor(
   });
 
   function drawFrame(renderer: Renderer, elapsed: number) {
+    // Feedback keeps its own real-time clock so clicks still respond while the feed is paused.
+    feedback.update(elapsed);
     if (!paused) {
       const dt = elapsed * speed;
       diagnostics.phase('world.update');
@@ -330,15 +335,21 @@ function bootMonitor(
 
   function drawFeed(renderer: Renderer, elapsed: number) {
     const navigationHint = input.updateDragCameraHover();
-    const highlights = input.highlights();
+    const highlights = feedback.decorate(input.highlights());
     diagnostics.phase('renderer.draw');
     renderer.draw(world, highlights, input.foregroundReveal());
     backdrop?.update(canvas, elapsed);
     diagnostics.phase('overlays');
+    if (!editorPanel.editor?.active) {
+      feedback.draw(renderer.context, renderer, {
+        world, viewed, hovered: input.hovered, selected: selection.selected, followed: selection.followed,
+      });
+    }
     input.drawHeld(renderer, navigationHint);
     if (editorPanel.editor?.active) editorPanel.editor.draw(renderer.context, renderer.scale, world.time);
     diagnostics.phase('tags.sync');
     input.syncTags(renderer);
+    feedback.syncPopups(renderer, world, viewed);
   }
 
   diagnostics.phase('load-assets');
@@ -348,6 +359,8 @@ function bootMonitor(
     diagnostics.phase('renderer-init');
     const liveRenderer = new Renderer(canvas, assets, viewed);
     renderer = liveRenderer;
+    liveRenderer.pose = feedback.pose;
+    liveRenderer.underlay = (ctx, room) => feedback.drawFloor(ctx, room);
     world.particles.setEmissionSampler(new PropEmissionSampler(assets).sample);
     propPicker = new PropPicker(assets);
     renderer.resize();
@@ -416,6 +429,7 @@ function bootMonitor(
     viewport.dispose();
     doors?.dispose();
     editorPanel.dispose();
+    feedback.dispose();
     resizeObserver.disconnect();
     inputSurface.style.removeProperty('--camera-shake-x');
     inputSurface.style.removeProperty('--camera-shake-y');

@@ -1,5 +1,6 @@
 import { Creature } from '../actors/creature.ts';
 import { cellDoorAt, dropTarget, placeActor, type DropTarget } from './agentDrag.ts';
+import type { InteractionFeedback } from './feedback/feedback.ts';
 import type { EventListeners } from './monitorDom.ts';
 import type { EditorPanel } from '../editor/monitorEditor.ts';
 import type { MonitorSelection } from './monitorSelection.ts';
@@ -31,12 +32,14 @@ interface FeedInput {
   switchCamera(room: Room): void;
   updateCameraCounts(): void;
   log(message: string, tone: LogTone): void;
+  /** Juice for pickups, drops and refusals; optional so headless tests can skip it. */
+  feedback?: InteractionFeedback | null;
 }
 
 /** Pointer capture, carry/drop gestures and their on-screen feedback share one lifetime. */
 export function bindFeedInput({
   root, canvas, inputSurface, tagLayer, world, listeners, editorPanel, selection, viewport,
-  currentRoom, getRenderer, getPropPicker, cameraOnLevel, switchCamera, updateCameraCounts, log,
+  currentRoom, getRenderer, getPropPicker, cameraOnLevel, switchCamera, updateCameraCounts, log, feedback = null,
 }: FeedInput) {
   const tagsToggle = root.querySelector<HTMLButtonElement>('[data-monitor-toggle-tags]');
   const dragStatus = root.querySelector<HTMLElement>('[data-monitor-drag-status]');
@@ -148,9 +151,10 @@ export function bindFeedInput({
 
   const cancelDrag = () => {
     if (!drag) return;
-    const { agent, pointerId } = drag;
+    const { agent, pointerId, active } = drag;
     agent.held = false;
     drag = null;
+    if (active) feedback?.carryCancelled(agent);
     clearDragCameraHover();
     dragSwitchPoint = null;
     suppressClick = true;
@@ -192,6 +196,7 @@ export function bindFeedInput({
       if (!drag.active && Math.hypot(event.clientX - drag.start.x, event.clientY - drag.start.y) >= DRAG_START_PX) {
         if (!drag.agent.draggable) {
           log(`${drag.agent.character.name} cannot be picked up during this activity.`, 'warn');
+          feedback?.refused(drag.agent);
           cancelDrag();
           suppressClick = true;
           return;
@@ -201,6 +206,7 @@ export function bindFeedInput({
         drag.agent.held = true;
         drag.head = renderer.headPosition(drag.agent);
         root.classList.add('is-dragging');
+        feedback?.pickedUp(drag.agent);
       }
       if (drag.active) {
         event.preventDefault();
@@ -305,7 +311,11 @@ export function bindFeedInput({
       drag.point = { x: point.x - drag.offset.x, y: point.y - drag.offset.y };
       const target = currentDrop();
       agent.held = false;
-      placeActor(world, agent, target);
+      const wasContained = agent instanceof Creature ? agent.contained : null;
+      const placed = placeActor(world, agent, target);
+      const contained = agent instanceof Creature ? agent.contained : null;
+      const transfer = wasContained === contained || wasContained === null ? null : contained ? 'recontained' : 'escaped';
+      feedback?.dropped(agent, target, placed, transfer, { room: currentRoom(), point: drag.point });
       updateCameraCounts();
     }
     cancelDrag();
@@ -419,7 +429,8 @@ export function bindFeedInput({
       const pointer = toRoom({ clientX: drag.client.x, clientY: drag.client.y });
       drag.point = { x: pointer.x - drag.offset.x, y: pointer.y - drag.offset.y };
       const target = currentDrop();
-      renderer.drawHeld(drag.agent, drag.point, target.kind !== 'invalid');
+      const pose = feedback?.carry(renderer.context, drag.agent, drag.point, drag.offset, target) ?? null;
+      renderer.drawHeld(drag.agent, drag.point, target.kind !== 'invalid', pose);
       setDragStatus(`${drag.agent.character.name}: ${navigationHint ?? target.label}`);
       if (carry) {
         carry.hidden = insideFeed(drag.client.x, drag.client.y) &&
@@ -449,6 +460,7 @@ export function bindFeedInput({
 
   return {
     get held() { return drag?.active ? drag.agent : null; },
+    get hovered() { return hovered; },
     cancelDrag, cancelPan, validatePickup, updateDragCameraHover, highlights, foregroundReveal, drawHeld, syncTags,
     clearHover() {
       hovered = null;
