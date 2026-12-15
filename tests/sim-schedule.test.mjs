@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Agent } from '../src/lib/sim/actors/agent.ts';
+import { replenishNeed } from '../src/lib/sim/actors/needs.ts';
 import { leaveFacility } from '../src/lib/sim/facility/transport.ts';
 import { AGENT_ACTIVITIES, planNext } from '../src/lib/sim/actors/planning.ts';
 import { wait } from '../src/lib/sim/actors/tasks.ts';
@@ -322,7 +323,7 @@ test('urgent needs and maintenance preempt workstations and release their reserv
   assert.equal(agent.meetingNeeds, true);
   assert.equal(freeStandingSlots(station, room).length, 1);
   agent.setPlan(world, []);
-  agent.stats.thirst.current = agent.stats.thirst.max;
+  replenishNeed(agent, 'thirst', agent.stats.thirst.max);
   agent.character.position = 'Maintenance';
   room.props[2].break();
   const repair = planNext(agent, world);

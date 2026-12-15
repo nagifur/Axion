@@ -320,15 +320,15 @@ Selecting an agent or creature slides a HUD into the feed's top-left corner
 ([`monitorVitals.ts`](../../src/lib/sim/monitoring/monitorVitals.ts), styled in
 [`monitoring.astro`](../../src/pages/monitoring.astro) under `.monitor-vitals`). It shows the
 name (same name and tint as the name tag, via `actorIdentity` in `monitorTags.ts`), the
-camera they are on when it isn't the one being watched, a health bar, thin stamina,
-mana, hunger and thirst lines, and one row per status effect. Esc clears the selection
+camera they are on when it isn't the one being watched, a health bar, thin stamina
+and mana lines, and one row per status effect. Esc clears the selection
 and slides it away.
 
 - **Bars** come from `VITAL_BARS`: each entry names a `LiveStats` pool, a `label`, a
   `size` (`major` thick bar or `minor` line), colour `tiers` (the first tier whose
   `from` fraction the pool reaches wins; `critical` pulses), and an optional
   `shownFor(actor)` filter. Health goes green (60%+) → orange (30%+) → red, and
-  mana only shows for actors with magic capacity. Hunger/thirst pulse red below 30%.
+  mana only shows for actors with magic capacity.
   Lost HP leaves a pale trail that
   holds for `TRAIL_HOLD_MS`, then catches up (`trailFraction`).
 - **Status rows** list `statusBadges(actor.statuses.active)`: the effect's popup icon
@@ -336,6 +336,8 @@ and slides it away.
   [polarity](behavior.md#status-effects), the label, and a thin timer for timed effects. Rows
   slide in when an effect starts and out when it ends; an effect reapplied while
   sliding out slides straight back. Effects hidden by `hidesPopups` are skipped here too.
+  Hunger and thirst appear here as [need statuses](behavior.md#hunger-and-thirst)
+  once they become urgent, not as bars.
 - **Permanent effects** (any `permanent` effect, such as **Dead** or a
   [remains status](behavior.md#remains-statuses) like **Bones**) get their own group above the
   passing ones: a band in the polarity colour, a framed icon, a **Permanent** tag and a

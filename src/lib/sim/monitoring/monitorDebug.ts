@@ -5,7 +5,7 @@ import { trip } from '../actors/tasks.ts';
 import type { CameraActor, LogTone, World } from '../world.ts';
 import type { Room } from '../rooms/room.ts';
 import type { EventListeners } from './monitorDom.ts';
-import { NEEDS, type Need } from '../actors/needs.ts';
+import { syncNeedStatus, type Need } from '../actors/needs.ts';
 
 /** What the debug buttons (shown with ?debug) can poke at. */
 export interface DebugControls {
@@ -120,7 +120,7 @@ export function bindDebugPanel(panel: HTMLElement, controls: DebugControls, list
     const pool = actor.stats[need];
     const before = pool.current;
     pool.current = Math.max(0, before - DEBUG_LOWER_NEED);
-    if (pool.current === 0) actor.statuses.apply(NEEDS[need].status);
+    syncNeedStatus(actor, need);
     return `${name} lost ${before - pool.current} ${need} (${pool.current} / ${pool.max}).`;
   });
 

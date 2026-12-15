@@ -8,6 +8,7 @@ export interface NeedsUser {
   readonly stats: LiveStats;
   readonly dead: boolean;
   readonly statuses: {
+    has(id: string): boolean;
     apply(id: string): boolean;
     remove(id: string): boolean;
   };
@@ -22,7 +23,8 @@ export interface NeedDefinition {
   seekBelow: number;
   /** Already out provisioning, staff also refill this need below this fraction before returning. */
   topUpBelow: number;
-  status: string;
+  seekStatus: string;
+  depletionStatus: string;
   damageFractionPerSecond: number;
   speedMultiplier: number;
   exertion: Record<Exertion, number>;
@@ -31,13 +33,13 @@ export interface NeedDefinition {
 export const NEEDS: Record<Need, NeedDefinition> = {
   hunger: {
     drainSeconds: 1800, emptyLabel: 'starving', fullLabel: 'satisfied',
-    seekBelow: 0.3, topUpBelow: 0.6, status: 'starving',
+    seekBelow: 0.3, topUpBelow: 0.6, seekStatus: 'hungry', depletionStatus: 'starving',
     damageFractionPerSecond: 0.001, speedMultiplier: 0.75,
     exertion: { idle: 1, walking: 1.2, working: 1.4, running: 2 },
   },
   thirst: {
     drainSeconds: 1200, emptyLabel: 'dehydrated', fullLabel: 'hydrated',
-    seekBelow: 0.3, topUpBelow: 0.6, status: 'dehydrated',
+    seekBelow: 0.3, topUpBelow: 0.6, seekStatus: 'thirsty', depletionStatus: 'dehydrated',
     damageFractionPerSecond: 0.002, speedMultiplier: 0.7,
     exertion: { idle: 1, walking: 1.3, working: 1.5, running: 2.5 },
   },
@@ -47,12 +49,30 @@ export const METABOLISM_VARIATION = { min: 0.85, max: 1.15 };
 
 const metabolism = new WeakMap<NeedsUser, Record<Need, number>>();
 
-export const lowNeeds = (actor: NeedsUser, threshold: 'seekBelow' | 'topUpBelow' = 'seekBelow'): Need[] => NEED_IDS
-  .filter((need) => actor.stats[need].current / actor.stats[need].max <= NEEDS[need][threshold])
-  .sort((a, b) => actor.stats[a].current / actor.stats[a].max - actor.stats[b].current / actor.stats[b].max);
+const fraction = (actor: NeedsUser, need: Need): number => actor.stats[need].current / actor.stats[need].max;
+const prioritize = (actor: NeedsUser, needs: Need[]): Need[] =>
+  needs.sort((a, b) => fraction(actor, a) - fraction(actor, b));
+
+export const urgentNeeds = (actor: NeedsUser): Need[] => prioritize(actor, NEED_IDS.filter((need) => {
+  const { seekStatus, depletionStatus } = NEEDS[need];
+  return actor.statuses.has(seekStatus) || actor.statuses.has(depletionStatus);
+}));
+
+export const topUpNeeds = (actor: NeedsUser): Need[] => prioritize(actor,
+  NEED_IDS.filter((need) => fraction(actor, need) <= NEEDS[need].topUpBelow));
 
 /** Depleted staff are desperate: they will pry jammed doors and, for hunger, hunt. */
 export const depleted = (actor: NeedsUser, need: Need): boolean => actor.stats[need].current <= 0;
+
+/** Keep only the current severity for this pool, including after a partial refill. */
+export function syncNeedStatus(actor: NeedsUser, need: Need) {
+  const { seekBelow, seekStatus, depletionStatus } = NEEDS[need];
+  const empty = depleted(actor, need);
+  if (empty) actor.statuses.apply(depletionStatus);
+  else actor.statuses.remove(depletionStatus);
+  if (!empty && fraction(actor, need) <= seekBelow) actor.statuses.apply(seekStatus);
+  else actor.statuses.remove(seekStatus);
+}
 
 /** Shared metabolism; the world currently opts staff in, not contained creatures. */
 export function updateNeeds(actor: NeedsUser, dt: number, exertion: Exertion = 'idle') {
@@ -73,20 +93,20 @@ export function updateNeeds(actor: NeedsUser, dt: number, exertion: Exertion = '
     const rate = pool.max / definition.drainSeconds * variation[need] * definition.exertion[exertion];
     const before = Math.max(0, pool.current);
     pool.current = Math.max(0, before - rate * dt);
+    syncNeedStatus(actor, need);
     if (pool.current === 0) {
-      actor.statuses.apply(definition.status);
       // Only the part of this frame spent empty hurts, even with a large timestep.
       damage += actor.stats.hp.max * definition.damageFractionPerSecond * Math.max(0, dt - before / rate);
-    } else actor.statuses.remove(definition.status);
+    }
   }
   if (damage > 0) actor.stats.hp.current = Math.max(0, actor.stats.hp.current - damage);
 }
 
-/** Restoring a pool also clears its depletion effect immediately. */
+/** Restoring a pool also updates its status immediately. */
 export function replenishNeed(actor: NeedsUser, need: Need, amount: number) {
   if (!Number.isFinite(amount) || amount < 0) throw new Error('Need replenishment must be finite and non-negative.');
   if (actor.dead) return;
   const pool = actor.stats[need];
   pool.current = Math.min(pool.max, pool.current + amount);
-  if (pool.current > 0) actor.statuses.remove(NEEDS[need].status);
+  syncNeedStatus(actor, need);
 }

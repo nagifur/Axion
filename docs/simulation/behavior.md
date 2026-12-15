@@ -426,12 +426,15 @@ hydration 20 minutes. Each actor samples independent 0.85–1.15 metabolism mult
 once; work, walking and especially running accelerate drain without frame-rate-dependent
 random rolls. Profile capacities remain capacities: drain/restoration scale with max.
 
-At zero, `starving`/`dehydrated` apply, reducing speed to 75%/70% respectively
+At 30% or less, **Hungry** or **Thirsty** appears in the status list instead of a
+need bar. At zero, **Starving** or **Dehydrated** replaces the corresponding status,
+reducing speed to 75%/70% respectively
 (multiplicative when both apply). Empty hunger costs 0.1% maximum HP per second;
 empty thirst costs 0.2%. Damage counts only the empty portion of a frame.
-Replenishment clears the corresponding debuff immediately; zero HP follows ordinary death.
+Replenishment immediately updates the status: a partial refill can end depletion
+without ending urgency. Zero HP follows ordinary death.
 
-At 30% or less, staff prioritize carried/stored provisions, reachable loose food/drinks,
+These statuses prompt staff to prioritize carried/stored provisions, reachable loose food/drinks,
 then accessible dispensers, routing through doors/elevators to the actual source's floor
 area. Powered dispensers can be switched on; broken/unpowered or unreachable sources
 do not count. Ordinary work and voluntary plans can be interrupted; survival plans

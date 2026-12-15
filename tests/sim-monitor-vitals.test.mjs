@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Agent } from '../src/lib/sim/actors/agent.ts';
+import { replenishNeed, syncNeedStatus } from '../src/lib/sim/actors/needs.ts';
 import {
   readVitals, statusBadges, trailFraction, VitalsHud, TRAIL_HOLD_MS, TRAIL_CATCH_UP_PER_SECOND,
 } from '../src/lib/sim/monitoring/monitorVitals.ts';
@@ -69,14 +70,33 @@ test('health bar shifts green to orange to red, and mana only shows for magic us
   agent.stats.hp.current = 29;
   assert.equal(health().tier.color, '#ff4552');
   assert.equal(health().tier.critical, true);
-  assert.deepEqual(readVitals(agent).map(({ definition }) => definition.stat), ['hp', 'stamina', 'hunger', 'thirst']);
-  agent.stats.hunger.current = 0;
-  assert.equal(readVitals(agent).find(({ definition }) => definition.stat === 'hunger').tier.critical, true);
 
   const mage = makeAgent('Mage', { magic: 40 });
   mage.stats.magic.current = 10;
   const mana = readVitals(mage).find(({ definition }) => definition.stat === 'magic');
   assert.equal(mana.fraction, 0.25);
+});
+
+test('the selected actor HUD shows urgent needs as status rows instead of meters', (t) => {
+  const { root, hud, permanentList, statusList } = setup(t);
+  const agent = makeAgent('Tester');
+  const statusIds = () => statusList.children.map((row) => row.getAttribute('data-status'));
+  hud.render(agent, room, 0);
+  assert.deepEqual(statusIds(), []);
+
+  agent.stats.hunger.current = 20;
+  agent.stats.thirst.current = 0;
+  syncNeedStatus(agent, 'hunger');
+  syncNeedStatus(agent, 'thirst');
+  hud.render(agent, room, 16);
+  assert.deepEqual(root.children[1].children.map((bar) => bar.getAttribute('data-stat')), ['hp', 'stamina']);
+  assert.deepEqual(statusIds(), ['hungry', 'dehydrated']);
+  assert.deepEqual(permanentList.children, []);
+
+  replenishNeed(agent, 'hunger', 100);
+  replenishNeed(agent, 'thirst', 10);
+  hud.render(agent, room, 32);
+  assert.deepEqual(statusIds(), ['thirsty']);
 });
 
 test('the damage trail holds after a drop, then catches up without passing the fill', () => {

@@ -23,7 +23,7 @@ import { LEVEL_DEFINITIONS, LEVEL_EVENTS, restoreCellContainment } from './event
 import { IncidentTracker } from './events/incidents.ts';
 import { EventState, type EventDefinition } from './events/eventState.ts';
 import { FACILITY_EVENTS } from './events/facilityEvents.ts';
-import { lowNeeds, updateNeeds } from './actors/needs.ts';
+import { updateNeeds, urgentNeeds } from './actors/needs.ts';
 
 export type LogTone = 'default' | 'muted' | 'ok' | 'warn' | 'alert';
 export type CameraActor = Agent | Creature;
@@ -523,7 +523,7 @@ export class World {
     for (const agent of this.everyone()) {
       if (!agent.removed) {
         updateNeeds(agent, dt, this.isRiding(agent) ? 'idle' : agent.needsExertion);
-        if (lowNeeds(agent).length) agent.statuses.wake();
+        if (urgentNeeds(agent).length) agent.statuses.wake();
       }
     }
     for (const agent of this.everyone()) agent.finishDeath(this);

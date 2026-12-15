@@ -14,7 +14,7 @@ import {
 } from './vore.ts';
 import { stalk } from './voreTasks.ts';
 import type { World } from '../world.ts';
-import { lowNeeds, replenishNeed } from '../actors/needs.ts';
+import { replenishNeed, urgentNeeds } from '../actors/needs.ts';
 import { starvationEmergency } from '../actors/needsPlanning.ts';
 
 /**
@@ -183,7 +183,7 @@ export class VoreSystem {
   private ready(actor: VoreActor): boolean {
     if (actor instanceof Agent) {
       return actor.exposed && !actor.statuses.blocksActions && actor.interruptible && !actor.disposingRemains && !actor.conversation &&
-        !actor.security && !actor.staffEscort && !actor.impostor && !actor.meetingNeeds && !lowNeeds(actor).length;
+        !actor.security && !actor.staffEscort && !actor.impostor && !actor.meetingNeeds && !urgentNeeds(actor).length;
     }
     return actor.idle && !actor.disposingRemains;
   }

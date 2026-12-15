@@ -1,7 +1,7 @@
 import type { Agent, Task } from './agent.ts';
 import { actionRestores, itemActions, itemTypeRestores } from '../items/item.ts';
 import { getFromDispenser, itemPickupPoint, pickUp, retrieveItem, storeItem, useItem } from '../items/itemTasks.ts';
-import { depleted, lowNeeds, NEED_IDS, type Need } from './needs.ts';
+import { depleted, NEED_IDS, topUpNeeds, urgentNeeds, type Need } from './needs.ts';
 import { distance } from '../rooms/navMap.ts';
 import type { Point, Room } from '../rooms/room.ts';
 import type { Prop } from '../props/prop.ts';
@@ -118,8 +118,8 @@ const provisioning = new WeakSet<Agent>();
 export function planNeeds(agent: Agent, world: World, interrupt = false): Task[] | undefined {
   if (agent.dead || agent.held || agent.swallowed || agent.removed || agent.leaving || agent.staffEscort ||
     agent.security?.target || agent.statuses.incapacitated || agent.meetingNeeds || agent.transporting || agent.urgent) return undefined;
-  const urgent = lowNeeds(agent);
-  const needs = urgent.length ? urgent : provisioning.has(agent) ? lowNeeds(agent, 'topUpBelow') : [];
+  const urgent = urgentNeeds(agent);
+  const needs = urgent.length ? urgent : provisioning.has(agent) ? topUpNeeds(agent) : [];
   if (!needs.length) {
     provisioning.delete(agent);
     return undefined;
