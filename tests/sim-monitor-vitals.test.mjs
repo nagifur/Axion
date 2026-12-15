@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Agent } from '../src/lib/sim/actors/agent.ts';
 import { replenishNeed, syncNeedStatus } from '../src/lib/sim/actors/needs.ts';
+import { recoverStamina, spendStamina } from '../src/lib/sim/actors/stats.ts';
 import {
   readVitals, statusBadges, trailFraction, VitalsHud, TRAIL_HOLD_MS, TRAIL_CATCH_UP_PER_SECOND,
 } from '../src/lib/sim/monitoring/monitorVitals.ts';
@@ -89,7 +90,7 @@ test('the selected actor HUD shows urgent needs as status rows instead of meters
   syncNeedStatus(agent, 'hunger');
   syncNeedStatus(agent, 'thirst');
   hud.render(agent, room, 16);
-  assert.deepEqual(root.children[1].children.map((bar) => bar.getAttribute('data-stat')), ['hp', 'stamina']);
+  assert.deepEqual(root.children[1].children.map((bar) => bar.getAttribute('data-stat')), ['hp']);
   assert.deepEqual(statusIds(), ['hungry', 'dehydrated']);
   assert.deepEqual(permanentList.children, []);
 
@@ -97,6 +98,31 @@ test('the selected actor HUD shows urgent needs as status rows instead of meters
   replenishNeed(agent, 'thirst', 10);
   hud.render(agent, room, 32);
   assert.deepEqual(statusIds(), ['thirsty']);
+});
+
+test('stamina appears when spent, stays during recharge, and hides at full without resetting the health trail', (t) => {
+  const { root, hud } = setup(t);
+  const agent = makeAgent('Tester', { hp: 100, stamina: 100, magic: 40 });
+  const meters = () => root.children[1].children.map((bar) => bar.getAttribute('data-stat'));
+  hud.render(agent, room, 0);
+  assert.deepEqual(meters(), ['hp', 'magic']);
+  const [health] = root.children[1].children;
+
+  agent.stats.hp.current = 80;
+  spendStamina(agent, 1);
+  hud.render(agent, room, 16);
+  assert.deepEqual(meters(), ['hp', 'stamina', 'magic']);
+  assert.equal(health.children[0].style.width, '100.0%');
+  assert.equal(root.children[1].children[0], health);
+
+  recoverStamina(agent.stats, 1);
+  hud.render(agent, room, 32);
+  assert.equal(root.children[1].children[1].getAttribute('aria-valuenow'), '94');
+
+  recoverStamina(agent.stats, 1);
+  hud.render(agent, room, 48);
+  assert.deepEqual(meters(), ['hp', 'magic']);
+  assert.equal(root.children[1].children[0], health);
 });
 
 test('the damage trail holds after a drop, then catches up without passing the fill', () => {

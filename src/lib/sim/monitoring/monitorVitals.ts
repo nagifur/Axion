@@ -24,7 +24,7 @@ export interface VitalBarDefinition {
   size: 'major' | 'minor';
   /** Ordered from the highest `from` down; the first tier the fraction reaches wins. */
   tiers: readonly VitalTier[];
-  /** Leaves the bar out for actors without this pool. */
+  /** Whether this bar is currently relevant for the actor. */
   shownFor?(actor: CameraActor): boolean;
 }
 
@@ -40,7 +40,13 @@ export const VITAL_BARS: readonly VitalBarDefinition[] = [
       { from: 0, color: '#ff4552', critical: true },
     ],
   },
-  { stat: 'stamina', label: 'Stamina', size: 'minor', tiers: [{ from: 0, color: '#3ddc97' }] },
+  {
+    stat: 'stamina',
+    label: 'Stamina',
+    size: 'minor',
+    tiers: [{ from: 0, color: '#3ddc97' }],
+    shownFor: ({ stats: { stamina } }) => stamina.current < stamina.max,
+  },
   {
     stat: 'magic',
     label: 'Mana',
@@ -131,6 +137,7 @@ const percent = (fraction: number) => `${(fraction * 100).toFixed(1)}%`;
 
 interface BarView {
   node: HTMLElement;
+  max: number;
   fill: HTMLElement;
   trail: HTMLElement;
   width: string;
@@ -201,6 +208,7 @@ export class VitalsHud {
     if (changed) {
       this.clearStatuses();
       this.barKey = '';
+      this.bars.clear();
       this.replay(this.head, 'is-new');
     }
 
@@ -225,8 +233,16 @@ export class VitalsHud {
     const key = readings.map(({ definition, max }) => `${definition.stat}:${max}`).join('|');
     if (key !== this.barKey) {
       this.barKey = key;
+      const previous = new Map(this.bars);
       this.bars.clear();
-      this.barList.replaceChildren(...readings.map((reading) => this.createBar(reading, now)));
+      // Showing or hiding stamina must not reset the health damage trail.
+      this.barList.replaceChildren(...readings.map((reading) => {
+        const stat = reading.definition.stat;
+        const existing = previous.get(stat);
+        const bar = existing?.max === reading.max ? existing : this.createBar(reading, now);
+        this.bars.set(stat, bar);
+        return bar.node;
+      }));
     }
     for (const reading of readings) {
       const bar = this.bars.get(reading.definition.stat);
@@ -234,7 +250,7 @@ export class VitalsHud {
     }
   }
 
-  private createBar({ definition, max, fraction }: VitalReading, now: number): HTMLElement {
+  private createBar({ definition, max, fraction }: VitalReading, now: number): BarView {
     const node = el('div', `monitor-vitals-bar is-${definition.size}`);
     node.setAttribute('role', 'meter');
     node.setAttribute('aria-label', definition.label);
@@ -245,10 +261,9 @@ export class VitalsHud {
     const trail = el('span', 'monitor-vitals-trail');
     const fill = el('span', 'monitor-vitals-fill');
     node.append(trail, fill);
-    this.bars.set(definition.stat, {
-      node, fill, trail, width: '', trailWidth: '', trailLevel: fraction, trailMatched: now, color: '', value: '',
-    });
-    return node;
+    return {
+      node, max, fill, trail, width: '', trailWidth: '', trailLevel: fraction, trailMatched: now, color: '', value: '',
+    };
   }
 
   private updateBar(bar: BarView, { fraction, current, tier }: VitalReading, now: number, elapsed: number) {
