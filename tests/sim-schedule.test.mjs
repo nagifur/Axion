@@ -13,6 +13,7 @@ import { World } from '../src/lib/sim/world.ts';
 import { seededRandom } from '../src/lib/sim/random.ts';
 import { stepsTowardRooms, stepTowardRoom, wanderFloors } from '../src/lib/sim/facility/routing.ts';
 import { freeStandingSlots, planPropTrip, planWork } from '../src/lib/sim/props/propUse.ts';
+import { dropTarget, placeActor } from '../src/lib/sim/monitoring/agentDrag.ts';
 import { PROP_TYPES } from '../src/lib/sim/props/propTypes.ts';
 
 const at = (hour, minute = 0) => new Date(2026, 0, 1, hour, minute);
@@ -255,6 +256,64 @@ test('workstation use and reservations stop at schedule boundaries and on equipm
       prop.repair();
       if (ending !== 'removed') assert.equal(freeStandingSlots(prop, room).length, 1, `${ending}: releases slot`);
     }
+  }
+});
+
+test('off-duty workstation drops leave the original task and position intact', (t) => {
+  const { world, room, agent, prop, setTime } = workplace(t);
+  setTime(at(12));
+  agent.setPlan(world, [wait(30, 'Eating lunch')]);
+  world.update(0.1);
+  const original = { x: agent.x, y: agent.y };
+  const target = dropTarget(world, agent, prop.bounds, null, prop);
+  assert.equal(target.kind, 'invalid');
+  assert.match(target.label, /not on workstation duty/);
+  assert.equal(placeActor(world, agent, target), false);
+  world.update(0.1);
+  assert.deepEqual({ x: agent.x, y: agent.y }, original);
+  assert.equal(agent.activity, 'Eating lunch');
+  assert.equal(freeStandingSlots(prop, room).length, 1);
+});
+
+test('a queued workstation drop rechecks duty before claiming a slot', (t) => {
+  const { world, room, agent, prop, setTime } = workplace(t);
+  const target = dropTarget(world, agent, prop.bounds, null, prop);
+  assert.equal(target.kind, 'prop');
+  assert.equal(placeActor(world, agent, target), true);
+  setTime(at(10));
+  world.update(0.1);
+  assert.notEqual(agent.activity, 'Working at a desk');
+  assert.equal(freeStandingSlots(prop, room).length, 1);
+
+  setTime(at(10, 15));
+  assert.equal(placeActor(world, agent, dropTarget(world, agent, prop.bounds, null, prop)), true);
+  world.update(0.1);
+  assert.equal(prop.look, 'occupied', 'an on-duty drop still starts work');
+});
+
+test('workstations release when breaks start during shocks or interrupted work', (t) => {
+  for (const interruption of ['shock', 'task']) {
+    const { world, room, agent, prop, setTime } = workplace(t);
+    const colleague = world.spawn({
+      ...character('3', 'colleague'),
+      schedule: [{ start: '08:00', end: '12:00', period: 'work' }],
+    }, room, agent);
+    colleague.setPlan(world, [wait(30, 'Waiting')]);
+    Object.assign(agent, prop.standPoint(room));
+    agent.setPlan(world, planWork(agent, world));
+    world.update(0.1);
+    assert.equal(prop.look, 'occupied');
+    if (interruption === 'shock') agent.statuses.apply('shocked');
+    else agent.interrupt(world, wait(2, 'Recovering'));
+    world.update(0.1);
+    assert.equal(freeStandingSlots(prop, room).length, 0, 'work can resume while still on duty');
+    setTime(at(10));
+    world.update(0.1);
+    if (interruption === 'shock') assert.ok(agent.statuses.has('shocked'));
+    else assert.equal(agent.activity, 'Recovering');
+    assert.equal(prop.look, undefined);
+    assert.equal(freeStandingSlots(prop, room).length, 1);
+    assert.equal(planWork(colleague, world)?.[0].activity, 'Working at a desk');
   }
 });
 

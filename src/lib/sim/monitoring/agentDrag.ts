@@ -10,7 +10,7 @@ import type { CameraActor, World } from '../world.ts';
 import { tryElectricalShock } from '../props/electrical.ts';
 import { passagePartBounds } from '../facility/door.ts';
 import { openPassageDoor } from '../facility/transport.ts';
-import { checkInRefusal, freeStandingSlots, standingUseOf, useProp, useStandingProp } from '../props/propUse.ts';
+import { checkInRefusal, freeStandingSlots, isWorkstation, onWorkDuty, standingUseOf, useProp, useStandingProp } from '../props/propUse.ts';
 import { range } from '../random.ts';
 
 export type DropTarget =
@@ -90,6 +90,9 @@ export function dropTarget(
     if (prop.kind.checkIn && prop.operating) {
       const refusal = checkInRefusal(agent, world, prop);
       if (refusal) return { kind: 'invalid', label: refusal };
+    }
+    if (isWorkstation(prop) && !onWorkDuty(agent, world)) {
+      return { kind: 'invalid', label: `${agent.character.name} is not on workstation duty` };
     }
     const standing = standingUseOf(prop) && (!prop.kind.checkIn || prop.operating) ? freeStandingSlots(prop, room) : undefined;
     if (standing && !standing.length) return { kind: 'invalid', label: `The ${prop.type} has no free reachable slots` };

@@ -49,6 +49,8 @@ export interface Task {
   readonly usingItem?: Item | null;
   /** Called on first execution and again when an interrupted task resumes. */
   start?(agent: Agent, world: World): void;
+  /** Checked even when actions are blocked or the task is waiting to resume. */
+  reservationValid?(agent: Agent, world: World): boolean;
   /** Returns true when the task is finished. */
   update(agent: Agent, world: World, dt: number): boolean;
   end?(agent: Agent, world: World): void;
@@ -402,6 +404,20 @@ export class Agent {
     }
     this.shake = Math.max(0, this.shake - dt);
     this.eyeFlash = Math.max(0, this.eyeFlash - dt);
+
+    const active = this.task;
+    if (active?.reservationValid?.(this, world) === false) {
+      this.task = undefined;
+      this.taskElapsed = 0;
+      active.end?.(this, world);
+    }
+    for (let i = this.plan.length - 1; i >= 0; i--) {
+      const queued = this.plan[i];
+      if (queued.reservationValid?.(this, world) === false) {
+        this.plan.splice(i, 1);
+        queued.cancel?.(this, world);
+      }
+    }
 
     if (this.statuses.blocksActions || (dt > 0 && blockedSeconds >= dt)) {
       if (!this.incapacitated) this.idleElapsed = (this.idleElapsed + Math.max(0, dt)) % (IDLE_FRAME_SECONDS * 2);

@@ -95,9 +95,11 @@ Work uses reserve their slot throughout the approach, face the interaction side 
 arrival, and last 30–60 simulation seconds before the next decision. Only actual use
 counts as working exertion; the approach uses normal walking exertion. Both types
 are electric and require power, an intact prop and, if switchable, an on switch.
-They release their slot when a break/lunch/free period begins, equipment loses
-power or is switched off, or ordinary standing-use cleanup applies. They are never
-chosen by leisure prop trips or impostors. Security staff keep their assigned duties.
+They release their slot when a break/lunch/free period begins or equipment stops
+operating, even if the worker is stunned or the work task is interrupted.
+Drops onto a workstation are rejected for anyone not on workstation duty, and
+queued drops recheck duty when the task starts. Workstations are never chosen by
+leisure prop trips or impostors. Security staff keep their assigned duties.
 Workstation artwork uses the fourth sheet row while actively used, not during the
 approach. Supply that row for new workstation sheets; missing state artwork follows
 the renderer's existing placeholder behavior. Other standing uses keep their existing

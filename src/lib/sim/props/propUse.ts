@@ -28,7 +28,7 @@ export const isWorkstation = (prop: Prop): boolean => prop.kind.standingUse?.pur
 const standingUsable = (prop: Prop): boolean =>
   prop.kind.checkIn || isWorkstation(prop) ? prop.operating : !prop.broken;
 
-const onWorkDuty = (agent: Agent, world: World): boolean =>
+export const onWorkDuty = (agent: Agent, world: World): boolean =>
   !agent.impostor && !agent.security && scheduleFor(agent.character, world.now()) === 'work';
 
 /** Why the agent cannot check in at this prop right now, or undefined if they can. */
@@ -108,10 +108,12 @@ export function findPropDestination<Step extends Door | Room>(
 export function useStandingProp(prop: Prop): Task {
   const use = standingUseOf(prop);
   if (!use) throw new Error(`${prop.type} has no standing-use definition.`);
-  let room: Room;
+  const work = use.purpose === 'work';
+  let room: Room | undefined;
   let walk: Task;
   let using = false;
   let remaining = 0;
+  const stillUsable = (agent: Agent) => agent.room === room && standingUsable(prop) && room.props.includes(prop);
   const release = (agent: Agent, world: World) => {
     if (!using) walk?.end?.(agent, world);
     standingUsers.get(prop)?.delete(agent);
@@ -120,18 +122,25 @@ export function useStandingProp(prop: Prop): Task {
   return {
     activity: use.activity,
     interruptible: true,
-    get exertion() { return using && use.purpose === 'work' ? 'working' : undefined; },
+    get exertion() { return using && work ? 'working' : undefined; },
+    reservationValid: work ? (agent, world) => !room || (stillUsable(agent) && onWorkDuty(agent, world)) : undefined,
     start(agent, world) {
+      if (work && !onWorkDuty(agent, world)) {
+        world.log(`${agent.character.name} cannot use the workstation: not on workstation duty.`, 'warn');
+        agent.setPlan(world, []);
+        return;
+      }
       if (standingUsers.get(prop)?.has(agent)) {
         if (!using) walk.start?.(agent, world);
         return;
       }
-      room = agent.room;
-      const slot = freeStandingSlots(prop, room).find(({ point }) => room.canReach(agent, point, agent.ghost));
+      const currentRoom = agent.room;
+      const slot = freeStandingSlots(prop, currentRoom).find(({ point }) => currentRoom.canReach(agent, point, agent.ghost));
       if (!slot) {
         agent.setPlan(world, []);
         return;
       }
+      room = currentRoom;
       let users = standingUsers.get(prop);
       if (!users) standingUsers.set(prop, users = new Map());
       users.set(agent, slot.slot);
@@ -140,8 +149,7 @@ export function useStandingProp(prop: Prop): Task {
       walk.start?.(agent, world);
     },
     update(agent, world, dt) {
-      if (agent.room !== room || !standingUsable(prop) || !room.props.includes(prop) ||
-        (use.purpose === 'work' && !onWorkDuty(agent, world))) {
+      if (!work && !stillUsable(agent)) {
         agent.setPlan(world, []);
         return false;
       }
@@ -150,11 +158,11 @@ export function useStandingProp(prop: Prop): Task {
         using = true;
         agent.moving = false;
         agent.facing = prop.interactionFacing;
-        if (use.purpose === 'work') prop.setStandingUser(agent, true);
+        if (work) prop.setStandingUser(agent, true);
         refreshStatuses(agent, use);
         return false;
       }
-      if (use.purpose === 'work') logWork(agent, prop, use, dt);
+      if (work) logWork(agent, prop, use, dt);
       refreshStatuses(agent, use);
       remaining -= dt;
       if (remaining > 0) return false;
