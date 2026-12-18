@@ -16,12 +16,19 @@ export function rideElevatorOut(destination?: Room): Task {
   let request: ElevatorRequest | undefined;
   let unreachable = false;
   let boarding = false;
+  const cancelRequest = (agent: Agent) => {
+    if (request) {
+      request.cancelled = true;
+      agent.layer = 'room';
+    }
+  };
   return {
     activity: 'Heading to the elevator',
     interruptible: false,
     transport: true,
     get draggable() { return !boarding; },
     start(agent, world) {
+      if (request) return; // Resuming in the queue must keep the original place in line.
       const { front } = agent.room.elevator!;
       const waitSpot = agent.room.nearestWalkable({ x: front.x + Math.round(range(-10, 10)), y: front.y });
       const route = agent.room.route(agent, waitSpot, agent.ghost);
@@ -37,7 +44,7 @@ export function rideElevatorOut(destination?: Room): Task {
     update(agent, world, dt) {
       if (unreachable) return true;
       if (path.length) {
-        agent.moveAlongPath(path, dt);
+        agent.moveAlongPath(path, dt, 1, world.crowd);
         return false;
       }
       const elevator = agent.room.elevator!;
@@ -58,13 +65,8 @@ export function rideElevatorOut(destination?: Room): Task {
       }
       return false;
     },
-    end(agent) {
-      // Replacing a departure after boarding must still remove the rider from the car's request.
-      if (request) {
-        request.cancelled = true;
-        agent.layer = 'room';
-      }
-    },
+    end: cancelRequest,
+    cancel: cancelRequest,
   };
 }
 
@@ -137,7 +139,7 @@ export function exitThroughDoor(door: Door, speedMul = 1, activity = 'Heading ou
     update(agent, world, dt) {
       if (unreachable) return true;
       if (!fading) {
-        fading = agent.moveAlongPath(path, dt, speedMul);
+        fading = agent.moveAlongPath(path, dt, speedMul, world.crowd);
         return false;
       }
       const physical = world.passageDoorFor(door);
@@ -226,7 +228,7 @@ export function pryDoorOpen(door: Door): Task {
       const state = world.passageDoorFor(door);
       if (!path || !state || !agent.room.doors.includes(door) || !world.canAgentForcePassage(agent, door)) return true;
       if (!prying) {
-        if (!agent.moveAlongPath(path, dt)) return false;
+        if (!agent.moveAlongPath(path, dt, 1, world.crowd)) return false;
         prying = true;
         agent.facing = 'back';
         agent.face(door.outside);

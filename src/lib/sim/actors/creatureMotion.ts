@@ -1,6 +1,7 @@
 import type { Creature } from './creature.ts';
 import type { Point } from '../rooms/room.ts';
 import { IDLE_CYCLES, IDLE_FRAME_SECONDS, WALK_CYCLES, WALK_STRIDE } from '../rendering/sprites.ts';
+import type { Crowd } from './crowd.ts';
 
 /** Floor movement and the animation phase accumulated while moving or idling. */
 export class CreatureMotion {
@@ -25,7 +26,7 @@ export class CreatureMotion {
   }
 
   /** Walks along `path` over the floor; false if something now stands in the way. */
-  follow(creature: Creature, path: Point[], speed: number, dt: number): boolean {
+  follow(creature: Creature, path: Point[], speed: number, dt: number, crowd?: Crowd, sprintSpeed = 0): boolean {
     let budget = dt * speed;
     while (path.length && budget > 0) {
       const dx = path[0].x - creature.x;
@@ -33,15 +34,16 @@ export class CreatureMotion {
       const length = Math.hypot(dx, dy);
       if (length > 0) {
         const step = Math.min(budget, length);
-        const next = { x: creature.x + dx * step / length, y: creature.y + dy * step / length };
+        const move = crowd?.move(creature, path[0], budget, sprintSpeed);
+        const next = move?.end ?? { x: creature.x + dx * step / length, y: creature.y + dy * step / length };
         if (!creature.room.isWalkable(next)) return false;
-        this.face(creature, dx, dy);
+        this.face(creature, next.x - creature.x, next.y - creature.y);
         creature.x = next.x;
         creature.y = next.y;
-        this.distance += step;
+        this.distance += move?.travelled ?? step;
         this.walking = true;
-        budget -= step;
-        if (step < length) return true;
+        budget -= move?.spent ?? step;
+        if (move ? move.end !== path[0] : step < length) return true;
       }
       path.shift();
     }

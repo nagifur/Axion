@@ -84,7 +84,7 @@ function approachTrespasser(target: Agent): Task {
           return true;
         }
       }
-      agent.moveAlongPath(path, dt, 1.8);
+      agent.moveAlongPath(path, dt, 1.8, world.crowd);
       return false;
     },
   };

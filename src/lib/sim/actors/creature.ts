@@ -129,6 +129,13 @@ export class Creature {
     return !this.held && !this.falling && !this.dead && this.onCamera && !this.escort && !this.escaping && !this.insideProp && this.alpha >= 1;
   }
 
+  get crowdBody(): boolean {
+    const plan = this.plan;
+    return !this.held && !this.falling && !this.dead && this.onCamera && !this.escort && !this.insideProp &&
+      this.alpha >= 1 && plan.action !== 'enter' &&
+      !((plan.action === 'escape' || plan.action === 'disposalDoor') && plan.crossing);
+  }
+
   get draggable() {
     return this.exposed && !this.incapacitated;
   }
@@ -295,7 +302,7 @@ export class Creature {
       this.plan = { action: 'watch', remaining: 2 };
       return;
     }
-    if (this.closeIn(plan, plan.target, attackChase(), dt) === 'reached') {
+    if (this.closeIn(world, plan, plan.target, attackChase(), dt) === 'reached') {
       this.injure(world, plan.target);
       world.log(`${this.character.name} attacked ${plan.target.character.name} in the ${this.room.name}, causing ${CREATURE_TUNING.attack.damage} HP damage!`, 'alert');
       world.incidents.record('attacked', { creature: this, other: plan.target, room: this.room });
@@ -323,7 +330,7 @@ export class Creature {
       this.plan = { action: 'watch', remaining: 2 };
       return;
     }
-    const step = this.closeIn(plan, target, swallowChase(), dt);
+    const step = this.closeIn(world, plan, target, swallowChase(), dt);
     if (step === 'unreachable') {
       this.plan = { action: 'watch', remaining: 2 };
     } else if (step === 'reached') {
@@ -338,7 +345,7 @@ export class Creature {
    * between reroutes; otherwise it heads for where the target was. With `giveUp`, an empty
    * fresh route ends the chase ('unreachable'); without it the creature keeps retrying.
    */
-  private closeIn(chase: { path: Point[]; reroute: number }, target: Point, rules: ChaseRules,
+  private closeIn(world: World, chase: { path: Point[]; reroute: number }, target: Point, rules: ChaseRules,
     dt: number): 'reached' | 'chasing' | 'unreachable' {
     if (distance(this, target) > rules.reach) {
       chase.reroute -= dt;
@@ -347,7 +354,7 @@ export class Creature {
         chase.reroute = rules.rerouteSeconds;
         if (!chase.path.length && rules.giveUp) return 'unreachable';
       }
-      if (!this.motion.follow(this, chase.path, this.dashSpeed(dt), dt)) chase.path = [];
+      if (!this.followPath(world, chase.path, dt, true)) chase.path = [];
     }
     if (distance(this, target) > rules.reach) return 'chasing';
     this.motion.face(this, target.x - this.x, target.y - this.y);
@@ -376,7 +383,7 @@ export class Creature {
   private disposeRemains(world: World, plan: Extract<Plan, { action: 'dispose' }>, dt: number) {
     if (canContinueDisposal(this, world, plan.site)) {
       if (plan.path.length) {
-        if (this.motion.follow(this, plan.path, CREATURE_TUNING.paceSpeed, dt)) return;
+        if (this.followPath(world, plan.path, dt)) return;
       } else {
         const { remains, prop } = plan.site;
         if (prop && !this.insideProp) {
@@ -451,6 +458,11 @@ export class Creature {
     if (!spendStamina(this, dt)) return CREATURE_TUNING.paceSpeed;
     this.dashed = true;
     return CREATURE_TUNING.dashSpeed;
+  }
+
+  private followPath(world: World, path: Point[], dt: number, dash = false): boolean {
+    const speed = dash ? this.dashSpeed(dt) : CREATURE_TUNING.paceSpeed;
+    return this.motion.follow(this, path, speed, dt, world.crowd, this.dashed ? speed : 0);
   }
 
   private syncEscort(world: World) {
@@ -547,7 +559,7 @@ export class Creature {
         return;
       case 'pace':
       case 'flee':
-        if (!this.motion.follow(this, plan.path, plan.action === 'flee' ? this.dashSpeed(dt) : CREATURE_TUNING.paceSpeed, dt) || !plan.path.length) {
+        if (!this.followPath(world, plan.path, dt, plan.action === 'flee') || !plan.path.length) {
           this.plan = { action: 'watch', remaining: range(1, 4) };
         }
         return;
@@ -584,11 +596,11 @@ export class Creature {
       }
       plan.crossing = true;
     }
-    const speed = plan.action === 'disposalDoor' ? CREATURE_TUNING.paceSpeed : this.dashSpeed(dt);
     if (!plan.crossing) {
-      if (!this.motion.follow(this, plan.path, speed, dt)) this.plan = { action: 'watch', remaining: range(1, 4) };
+      if (!this.followPath(world, plan.path, dt, plan.action === 'escape')) this.plan = { action: 'watch', remaining: range(1, 4) };
       return;
     }
+    const speed = plan.action === 'disposalDoor' ? CREATURE_TUNING.paceSpeed : this.dashSpeed(dt);
     const total = Math.max(1, distance(door.outside, door.inside));
     const reached = this.motion.stepToward(this, door.outside, speed, dt);
     this.alpha = Math.max(0, distance(door.outside, this) / total);

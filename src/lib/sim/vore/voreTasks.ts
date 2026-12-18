@@ -31,7 +31,7 @@ export function stalk(prey: VoreActor, type: VoreType, reason: HuntReason = 'ord
         path = agent.room.route(agent, { x: prey.x, y: prey.y }, agent.ghost) ?? [];
         if (!path.length) return true;
       }
-      agent.moveAlongPath(path, dt, VORE_TUNING.stalkSpeed);
+      agent.moveAlongPath(path, dt, VORE_TUNING.stalkSpeed, world.crowd);
       return false;
     },
   };

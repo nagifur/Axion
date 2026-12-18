@@ -437,7 +437,8 @@ export class Room {
     return null;
   }
 
-  private lineClear(from: Point, to: Point): boolean {
+  /** Direct foot travel only; unlike canReach, this never searches for a detour. */
+  lineClear(from: Point, to: Point): boolean {
     if (!this.isWalkable(from) || !this.isWalkable(to)) return false;
     if (this.blocked.some((rect) => segmentIntersectsRect(from, to, rect))) return false;
     const steps = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 2);

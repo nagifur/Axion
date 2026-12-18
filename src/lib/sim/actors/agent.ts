@@ -14,6 +14,7 @@ import type { SecurityDuty } from '../facility/security.ts';
 import type { StaffEscort } from '../facility/trespass.ts';
 import { VoreState, insideActivity } from '../vore/vore.ts';
 import type { Exertion } from './needs.ts';
+import type { Crowd } from './crowd.ts';
 
 // Agent state and the task runner. The tasks themselves live in tasks.ts, itemTasks.ts,
 // conversation.ts and transport.ts; choosing what to do next lives in planning.ts.
@@ -257,6 +258,19 @@ export class Agent {
     return !!this.task?.tripping;
   }
 
+  /** Full-opacity floor approaches count, even when the destination is a door or lift. */
+  get crowdBody(): boolean {
+    const task = this.task ?? this.plan[0];
+    return !this.removed && !this.dead && !this.held && !this.swallowed && !this.ghost && !this.insideProp &&
+      this.layer === 'room' && this.alpha >= 1 && !this.sitting && !task?.falling &&
+      this.staffEscort?.target !== this && (!task?.transport || task.draggable === true);
+  }
+
+  get canTripInCrowd(): boolean {
+    return this.crowdBody && !this.tripping && !this.statuses.blocksActions && !this.staffEscort &&
+      this.security?.target?.escort !== this;
+  }
+
   get repairTarget(): RepairTarget | undefined {
     return this.task?.repairTarget ?? this.plan.find((task) => task.repairTarget)?.repairTarget;
   }
@@ -337,8 +351,8 @@ export class Agent {
     if (this.task === task) this.activity = task.activity;
   }
 
-  moveToward(target: Point, dt: number, speedMul = 1): boolean {
-    return this.step(target, dt, this.runningSpeed(speedMul, dt));
+  moveToward(target: Point, dt: number, speedMul = 1, crowd?: Crowd): boolean {
+    return Number.isFinite(this.step(target, dt, this.runningSpeed(speedMul, dt), crowd));
   }
 
   /** Running (speedMul above 1) costs stamina; an `exhausted` agent drops to walking pace. */
@@ -349,26 +363,36 @@ export class Agent {
     return speedMul;
   }
 
-  private step(target: Point, dt: number, speedMul: number): boolean {
-    if (this.statuses.blocksActions) return false;
+  /** Returns the spent movement budget when the waypoint was reached, Infinity otherwise. */
+  private step(target: Point, dt: number, speedMul: number, crowd?: Crowd): number {
+    if (this.statuses.blocksActions) return Infinity;
     const dx = target.x - this.x;
     const dy = target.y - this.y;
     const distance = Math.hypot(dx, dy);
-    const step = this.movementSpeed(speedMul) * Math.max(0, dt);
-    const travelled = Math.min(step, distance);
+    const speed = this.movementSpeed(speedMul);
+    const budget = speed * Math.max(0, dt);
+    const move = crowd?.move(this, target, budget, speedMul > 1 && this.ranThisFrame ? speed : 0);
+    const travelled = move?.travelled ?? Math.min(budget, distance);
     if (travelled > 0) {
       this.walkDistance += travelled;
       this.moving = true;
-      this.facing = Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'back' : 'front');
+      const mx = move ? move.end.x - this.x : dx;
+      const my = move ? move.end.y - this.y : dy;
+      this.facing = Math.abs(mx) >= Math.abs(my) ? (mx < 0 ? 'left' : 'right') : (my < 0 ? 'back' : 'front');
     }
-    if (distance <= step) {
+    if (move) {
+      this.x = move.end.x;
+      this.y = move.end.y;
+      return move.end === target ? move.spent : Infinity;
+    }
+    if (distance <= budget) {
       this.x = target.x;
       this.y = target.y;
-      return true;
+      return distance;
     }
-    this.x += (dx / distance) * step;
-    this.y += (dy / distance) * step;
-    return false;
+    this.x += (dx / distance) * budget;
+    this.y += (dy / distance) * budget;
+    return Infinity;
   }
 
   movementSpeed(speedMul = 1): number {
@@ -376,15 +400,15 @@ export class Agent {
   }
 
   /** Consumes reached waypoints, carrying unused frame time into the next segment. */
-  moveAlongPath(path: Point[], dt: number, speedMul = 1): boolean {
+  moveAlongPath(path: Point[], dt: number, speedMul = 1, crowd?: Crowd): boolean {
     speedMul = this.runningSpeed(speedMul, dt);
     const speed = this.movementSpeed(speedMul);
     let remaining = Math.max(0, dt);
     while (path.length) {
-      const distance = Math.hypot(path[0].x - this.x, path[0].y - this.y);
-      if (!this.step(path[0], remaining, speedMul)) return false;
+      const spent = this.step(path[0], remaining, speedMul, crowd);
+      if (!Number.isFinite(spent)) return false;
       path.shift();
-      if (distance > 0) remaining = Math.max(0, remaining - distance / speed);
+      if (spent > 0) remaining = Math.max(0, remaining - spent / speed);
       if (remaining === 0) break;
     }
     return path.length === 0;

@@ -8,6 +8,7 @@ import { loadFacility, loadRoom } from '../src/lib/sim/rooms/roomLoader.ts';
 import { World } from '../src/lib/sim/world.ts';
 import { Elevator } from '../src/lib/sim/facility/elevator.ts';
 import { rideElevatorOut } from '../src/lib/sim/facility/transport.ts';
+import { trip, wait } from '../src/lib/sim/actors/tasks.ts';
 
 const staff = (id) => ({
   id, name: id, href: '/', tint: '#fff', scale: 1, accessLevel: 'Admin',
@@ -119,6 +120,31 @@ test('cancelled and removed riders neither block nor ride the large car', async 
   tickUntil(elevator, world, () => departed.length === 1);
   assert.deepEqual(departed, [requests[2].agent]);
   assert.equal(cancelled.board, false);
+});
+
+test('a trip pauses a queued rider without relocating them or leaking a cancelled request', async (t) => {
+  let roll = 0.5;
+  t.mock.method(Math, 'random', () => roll);
+  const room = new Room(await loadRoom('level-0-main-entrance'));
+  const world = new World({ rooms: [room], roster: [] });
+  const elevator = world.elevatorFor(room);
+  const rider = world.spawn(staff('rider'), room, room.elevator.front);
+  rider.setPlan(world, [rideElevatorOut()]);
+  world.update(0.1);
+  world.update(0.1);
+  assert.equal(elevator.busy, true, 'the rider is queued');
+  const before = { x: rider.x, y: rider.y };
+
+  rider.interrupt(world, trip({ bumpedInto: 'a runner' }));
+  roll = 0.99; // A new elevator approach would pick a different waiting spot.
+  world.update(1.3);
+  world.update(0.1);
+  assert.deepEqual({ x: rider.x, y: rider.y }, before);
+
+  rider.interrupt(world, trip({ bumpedInto: 'another runner' }));
+  rider.setPlan(world, [wait(30, 'Staying on this floor')]);
+  world.update(2);
+  assert.equal(elevator.busy, false, 'abandoning a suspended trip releases its request');
 });
 
 test('removing an off-camera rider cancels delivery and cannot bring them back into the facility', async () => {

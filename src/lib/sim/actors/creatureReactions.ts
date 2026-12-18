@@ -136,7 +136,7 @@ export function approachCreature(creature: Creature, reach: number, activity: st
         // Out of reach (e.g. across a barrier): carry on from where they stand.
         if (!path.length) return true;
       }
-      if (agent.moveToward(path[0], dt, speed)) path.shift();
+      if (agent.moveToward(path[0], dt, speed, world.crowd)) path.shift();
       return false;
     },
   };

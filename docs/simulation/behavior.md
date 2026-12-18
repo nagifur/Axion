@@ -161,6 +161,27 @@ door authorization honour. Only fruitless searches are throttled
 removed, already fixed, or no longer within reach. They preserve power settings
 and exported starting state. Impostors do not repair equipment.
 
+## Crowd Movement
+
+Staff, security and creatures make room for each other on walkable floor. They
+try to step around someone on their right, then their left. At a choke point
+they squeeze through slowly instead of blocking each other indefinitely. Larger
+bodies take up more room and lose less speed against smaller ones. Crowds can
+slow the approach to a door or lift, but don't interfere with boarding or the
+crossing itself. Ghosts, seated actors, and actors being carried or escorted
+aren't independent obstacles.
+
+A hard sprinting impact can trip the runner or the person they bump into.
+Clumsy or unsteady staff are easier to trip; exhausted staff walking at normal
+pace don't trigger sprint impacts. The usual trip animation, camera log and
+nearby-prop breakage apply. After getting up, staff resume their previous task.
+
+[`crowd.ts`](../../src/lib/sim/actors/crowd.ts) handles these local contacts and
+tuning. It spends the actor's movement budget before the task consumes a
+waypoint; it doesn't reroute the nav map, teleport adjacent actors or advance a
+door state. Trips are committed after actors move, once the affected staff
+member's current room and state can be checked.
+
 ## Status Effects
 
 Agents, creatures, props and items each have a `statuses` collection from

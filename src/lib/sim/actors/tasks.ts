@@ -18,7 +18,7 @@ export const TRIP_PROP_BREAK_CHANCE = 0.1;
 /** Base chance per walking second of tripping for clumsy characters. */
 const CLUMSY_TRIP_CHANCE = 0.006;
 const FALL_LANDING_DEPTH = 24;
-type TripCause = 'trip' | 'fall' | 'earthquake';
+type TripCause = 'trip' | 'fall' | 'earthquake' | { bumpedInto: string };
 
 export function walkTo(target: Point, activity = 'Walking', speedMul = 1): Task {
   let path: Point[] = [];
@@ -41,7 +41,7 @@ export function walkTo(target: Point, activity = 'Walking', speedMul = 1): Task 
         agent.interrupt(world, trip());
         return false;
       }
-      return agent.moveAlongPath(path, dt, speedMul);
+      return agent.moveAlongPath(path, dt, speedMul, world.crowd);
     },
   };
 }
@@ -121,7 +121,9 @@ export function trip(cause: TripCause = 'trip'): Task {
       agent.shake = 0.5;
       agent.say('!', 1.3);
       const description = cause === 'fall' ? 'fell and hit the floor'
-        : cause === 'earthquake' ? 'lost their footing in the earthquake' : 'tripped over their own feet';
+        : cause === 'earthquake' ? 'lost their footing in the earthquake'
+        : typeof cause === 'object' ? `lost their footing after colliding with ${cause.bumpedInto}`
+        : 'tripped over their own feet';
       world.log(`${agent.character.name} ${description} in the ${agent.room.name}.`, 'muted');
       world.achieve('watch-your-step', agent.room);
       if (!attemptedBreak) {

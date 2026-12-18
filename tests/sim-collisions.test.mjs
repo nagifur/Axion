@@ -10,6 +10,13 @@ import {
 import { propCollisionsDevSave } from '../src/lib/sim/editor/server/propCollisionsDevSave.ts';
 import { Prop } from '../src/lib/sim/props/prop.ts';
 import { Room } from '../src/lib/sim/rooms/room.ts';
+import { DEFAULT_STATS } from '../src/lib/sim/actors/stats.ts';
+import { toSimCreature } from '../src/lib/sim/actors/roster.ts';
+import { scare } from '../src/lib/sim/actors/creatureReactions.ts';
+import { wait, walkTo } from '../src/lib/sim/actors/tasks.ts';
+import { exitThroughDoor } from '../src/lib/sim/facility/transport.ts';
+import { setRandomSource } from '../src/lib/sim/random.ts';
+import { World } from '../src/lib/sim/world.ts';
 
 test('collisions.json is in its saved layout, so saving it unchanged gives no diff', async () => {
   const text = await readFile(COLLISIONS_FILE, 'utf8');
@@ -124,4 +131,141 @@ test('the dev endpoint only accepts valid collisions PUT from the editor page', 
   assert.match(invalid.text, /positive w and h/);
   assert.equal((await request(`{"tub":[${'{"x":0,"y":0,"w":1,"h":1},'.repeat(20000)}]}`)).status, 413);
   await assert.rejects(readFile(file), { code: 'ENOENT' }, 'nothing was written');
+});
+
+function crowdRoom(id, { lanes, exits = [], containmentCell = false } = {}) {
+  return new Room({
+    id, name: id, level: 0, camera: id, width: 200, height: 80, containmentCell,
+    nav: { floor: Array.from({ length: 80 }, (_, y) =>
+      !lanes || lanes.some((center) => Math.abs(center - y) <= 3) ? [0, 200] : []), exits },
+    props: [], links: {},
+  });
+}
+
+function crowdWorld(t, rooms, creatureRoster = []) {
+  setRandomSource(() => 0.99);
+  t.after(() => setRandomSource(null));
+  return new World({ rooms, roster: [], creatureRoster, now: () => new Date(2026, 0, 1, 12) });
+}
+
+function staff(world, room, name, x, y = 30) {
+  const agent = world.spawn({
+    id: name, name, href: '', tint: '#fff', scale: 1, position: 'Staff', species: 'Human',
+    accessLevel: '5', employeeID: name, traits: [], weight: 1, stats: DEFAULT_STATS,
+    behavior: { speed: 1, napChance: 0, clumsy: false, social: 0, ghost: false },
+  }, room, { x, y });
+  agent.setPlan(world, [wait(100, 'Waiting')]);
+  return agent;
+}
+
+const largeCreature = () => toSimCreature({ id: 'beast', data: {
+  title: 'Beast', nickname: 'Beast', containmentClass: 'Safe', type: 'Creature', species: 'Lizard', height: '6 m',
+} });
+
+test('a single-file crowd slows a runner fleeing a loose creature, then clears the shared doorway', (t) => {
+  const exit = {
+    id: 'east', kind: 'door', side: 'east', bounds: { x: 148, y: 7, w: 36, h: 26 },
+    threshold: { x: 160, y: 30 }, base: { x: 180, y: 30 },
+  };
+  const hall = crowdRoom('hall', { lanes: [30], exits: [exit] });
+  const empty = crowdRoom('empty', { lanes: [30] });
+  const world = crowdWorld(t, [hall, empty, crowdRoom('cell', { containmentCell: true })], [largeCreature()]);
+  const [creature] = world.creatures;
+  creature.reposition(hall, { x: 10, y: 30 }, 20);
+  const crowdRunner = staff(world, hall, 'Crowded', 20);
+  const soloRunner = staff(world, empty, 'Solo', 20);
+  scare(crowdRunner, world, creature, 'The runner spotted the loose creature.');
+  soloRunner.setPlan(world, [walkTo(hall.doors[0].inside, 'Running', 2.2)]);
+  const queue = [42, 54, 66].map((x) => staff(world, hall, `Queue ${x}`, x));
+  for (const agent of queue) agent.setPlan(world, [{ ...wait(20, 'Holding position'), interruptible: false }]);
+
+  world.update(1);
+  assert.equal(crowdRunner.statuses.has('scared'), true);
+  assert.ok(crowdRunner.x >= 36 && crowdRunner.x <= 50, `crowded runner advanced to ${crowdRunner.x}`);
+  assert.ok(soloRunner.x - crowdRunner.x > 25, 'the crowd costs at least 25 room pixels in the first second');
+  assert.deepEqual(queue.map(({ x, y }) => [x, y]), [[42, 30], [54, 30], [66, 30]], 'the runner does not teleport the queue');
+
+  for (const agent of queue) agent.setPlan(world, [exitThroughDoor(hall.doors[0])]);
+  for (let i = 0; i < 160 && [crowdRunner, ...queue].some((agent) => !agent.removed); i++) world.update(0.1);
+  assert.ok([crowdRunner, ...queue].every((agent) => agent.removed), 'everyone can eventually cross');
+});
+
+test('staff yield around a person on open floor without reacting across an impassable divider', (t) => {
+  const open = crowdRoom('open');
+  const divided = crowdRoom('divided', { lanes: [30, 38] });
+  const world = crowdWorld(t, [open, divided]);
+  const walker = staff(world, open, 'Walker', 20);
+  const obstacle = staff(world, open, 'Obstacle', 52);
+  const otherLane = staff(world, divided, 'Other lane', 52, 38);
+  const isolated = staff(world, divided, 'Isolated', 20);
+  const goal = { x: 100, y: 30 };
+  for (const agent of [walker, isolated]) agent.setPlan(world, [walkTo(goal), wait(100, 'Arrived')]);
+  let lateral = 0;
+  let closest = Infinity;
+  for (let i = 0; i < 85; i++) {
+    world.update(0.05);
+    lateral = Math.max(lateral, Math.abs(walker.y - obstacle.y));
+    closest = Math.min(closest, Math.hypot(walker.x - obstacle.x, walker.y - obstacle.y));
+  }
+  assert.ok(lateral > 8, 'the open lane allows a visible sidestep');
+  assert.ok(closest > 9, `the sidestep avoided compressing through the other walker (${closest})`);
+  assert.deepEqual([walker.x, walker.y, isolated.x, isolated.y, otherLane.y], [100, 30, 100, 30, 38]);
+  assert.ok(Math.abs(isolated.walkDistance - 80) < 1e-6, 'the nearby actor across the divider did not affect movement');
+});
+
+test('sprint impacts can trip either participant, then let the interrupted task resume', async (t) => {
+  for (const tripRunner of [true, false]) await t.test(tripRunner ? 'runner trips' : 'bystander trips', (t) => {
+    const hall = crowdRoom('hall', { lanes: [30] });
+    const world = crowdWorld(t, [hall]);
+    const runner = staff(world, hall, 'Runner', 20);
+    const bystander = staff(world, hall, 'Bystander', 52);
+    const logs = [];
+    world.hooks.log = (text) => logs.push(text);
+    const route = walkTo({ x: 160, y: 30 }, 'Running to safety', 2.2);
+    let first = true;
+    runner.setPlan(world, [{
+      ...route,
+      update(agent, world, dt) {
+        if (!first) return route.update(agent, world, dt);
+        first = false;
+        const rolls = tripRunner ? [0] : [0.99, 0];
+        setRandomSource(() => rolls.shift() ?? 0.99);
+        try {
+          return route.update(agent, world, dt);
+        } finally {
+          setRandomSource(() => 0.99);
+        }
+      },
+    }, wait(100, 'Safe')]);
+    world.update(0.8);
+    const victim = tripRunner ? runner : bystander;
+    const other = tripRunner ? bystander : runner;
+    assert.equal(victim.tripping, true);
+    assert.equal(other.tripping, false);
+    assert.ok(logs.some((text) => text.includes(`${victim.character.name} lost their footing after colliding with ${other.character.name}`)));
+    const position = victim.x;
+    world.update(0.6);
+    assert.equal(victim.x, position, 'the recovery holds for its usual duration');
+    for (let i = 0; i < 80 && runner.activity !== 'Safe'; i++) world.update(0.1);
+    assert.equal(runner.x, 160);
+    assert.equal(victim.tripping, false);
+    assert.equal(bystander.activity, 'Waiting');
+  });
+});
+
+test('a loose creature crowds security, but a held creature is no longer an obstacle', (t) => {
+  const hall = crowdRoom('hall', { lanes: [30] });
+  const home = crowdRoom('cell', { containmentCell: true });
+  const world = crowdWorld(t, [hall, home], [largeCreature()]);
+  const [creature] = world.creatures;
+  creature.reposition(hall, { x: 52, y: 30 }, 20);
+  const guard = staff(world, hall, 'Guard', 20);
+  guard.security = { post: hall, relieved: false };
+  guard.setPlan(world, [walkTo({ x: 160, y: 30 }), wait(100, 'At post')]);
+  world.update(1.5);
+  assert.ok(guard.x < 52, 'the guard cannot walk straight through a large creature at full speed');
+  const before = guard.x;
+  creature.held = true;
+  world.update(1.5);
+  assert.ok(Math.abs(guard.x - before - 42) < 1e-6, 'movement returns to ordinary pace while the creature is carried');
 });

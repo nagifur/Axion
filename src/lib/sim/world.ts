@@ -24,6 +24,7 @@ import { IncidentTracker } from './events/incidents.ts';
 import { EventState, type EventDefinition } from './events/eventState.ts';
 import { FACILITY_EVENTS } from './events/facilityEvents.ts';
 import { updateNeeds, urgentNeeds } from './actors/needs.ts';
+import { Crowd } from './actors/crowd.ts';
 
 export type LogTone = 'default' | 'muted' | 'ok' | 'warn' | 'alert';
 export type CameraActor = Agent | Creature;
@@ -68,6 +69,7 @@ export class World {
   readonly particles = new ParticleSystem();
   /** Everything about swallowing: hunts, digestion, absorption and remains. */
   readonly vore = new VoreSystem(this);
+  readonly crowd = new Crowd();
   /** Related steps grouped into incidents for the monitoring feed; see incidents.ts. */
   readonly incidents = new IncidentTracker(this);
   readonly events: EventState<World>;
@@ -557,6 +559,7 @@ export class World {
     }
 
     this.population.update(this, dt);
+    this.crowd.beginFrame(this);
 
     for (const agent of [...this.agents]) {
       // Someone swallowed earlier this frame is still in the copy.
@@ -586,6 +589,7 @@ export class World {
 
     syncStaffEscorts(this);
     for (const creature of this.creatures) creature.update(this, dt, blockedSeconds.get(creature) ?? 0);
+    this.crowd.finishFrame(this);
     this.roomEffects.update(this, dt);
     this.vore.sync();
     for (const agent of this.everyone()) agent.updateDarkness();
