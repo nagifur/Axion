@@ -1,7 +1,7 @@
 import { ITEM_SPRITES } from '../rendering/sprites.ts';
 import { clearanceLevel, type SimCharacter } from '../actors/roster.ts';
 import { StatusEffects } from '../actors/statusEffects.ts';
-import type { Need } from '../actors/needs.ts';
+import { NEED_IDS, type Need } from '../actors/needs.ts';
 
 /** How far from their feet, in room pixels, an agent can pick up a loose item. */
 export const ITEM_REACH = 12;
@@ -32,10 +32,8 @@ export interface ItemAction {
   consumes?: boolean;
   /** Activates this item's light once; unavailable while lit or after burnout. */
   activates?: boolean;
-  /** Needs filled to capacity when the action finishes. */
-  satisfiesNeeds?: readonly Need[];
-  /** Random fraction of capacity restored, sampled only on successful completion. */
-  restoresNeeds?: Partial<Record<Need, { min: number; max: number }>>;
+  /** Fixed fraction of capacity restored on completion, or a range to sample then. */
+  restoresNeeds?: Partial<Record<Need, number | { min: number; max: number }>>;
   /** Log line ending, after the agent's name, e.g. "finished a can". */
   done?: string;
 }
@@ -66,7 +64,7 @@ export const ITEM_TYPES: Record<string, ItemType> = {
   lunch: {
     actions: [{
       id: 'eat', activity: 'Eating lunch', seconds: 8, weight: 2, consumes: true,
-      satisfiesNeeds: ['hunger', 'thirst'], done: 'finished lunch',
+      restoresNeeds: { hunger: 1, thirst: 1 }, done: 'finished lunch',
     }],
   },
   glowstick: {
@@ -81,13 +79,15 @@ export const ITEM_TYPES: Record<string, ItemType> = {
 export const itemActions = (item: Item | null | undefined): readonly ItemAction[] =>
   item ? (item.kind.actions ?? []).filter((action) => !action.activates || item.canActivate) : [];
 
-export const actionRestores = (action: ItemAction, need: Need): boolean =>
-  !!action.satisfiesNeeds?.includes(need) || (action.restoresNeeds?.[need]?.max ?? 0) > 0;
+export function actionRestores(action: ItemAction, need: Need): boolean {
+  const restoration = action.restoresNeeds?.[need];
+  return (typeof restoration === 'number' ? restoration : restoration?.max ?? 0) > 0;
+}
 
 /** Whether an item type (e.g. what a dispenser hands out) restores `need`, or any need when omitted. */
 export const itemTypeRestores = (type: string | undefined, need?: Need): boolean =>
   !!type && !!ITEM_TYPES[type]?.actions?.some((action) =>
-    need ? actionRestores(action, need) : !!action.satisfiesNeeds?.length || !!action.restoresNeeds);
+    need ? actionRestores(action, need) : NEED_IDS.some((id) => actionRestores(action, id)));
 
 export interface PlacedItem {
   type: string;

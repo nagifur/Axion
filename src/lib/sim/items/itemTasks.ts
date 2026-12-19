@@ -35,8 +35,9 @@ export function useItem(action: ItemAction): Task {
       }
       for (const need of NEED_IDS) {
         const restoration = action.restoresNeeds?.[need];
-        if (action.satisfiesNeeds?.includes(need)) replenishNeed(agent, need, agent.stats[need].max);
-        else if (restoration) replenishNeed(agent, need, agent.stats[need].max * range(restoration.min, restoration.max));
+        if (restoration === undefined) continue;
+        const fraction = typeof restoration === 'number' ? restoration : range(restoration.min, restoration.max);
+        replenishNeed(agent, need, agent.stats[need].max * fraction);
       }
       if (action.consumes) agent.consumeItem();
       if (action.done) world.log(`${agent.character.name} ${action.done} in the ${agent.room.name}.`, 'muted');

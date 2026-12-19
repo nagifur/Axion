@@ -184,6 +184,22 @@ test('stored meals beat unreachable dispensers and drinking restores a bounded r
   assert.equal(room.items.length, 0);
 });
 
+test('a fixed partial refill is a need source and adds a fraction of capacity', (t) => {
+  const { world, agent } = setup(t);
+  const item = Item.create('can');
+  const action = { ...itemActions(item)[0], restoresNeeds: { thirst: 0.25 } };
+  t.mock.getter(item, 'kind', () => ({ actions: [action] }));
+  agent.receiveItem(item);
+  agent.stats.thirst.max = 200;
+  setNeed(agent, 'thirst', 20);
+
+  const source = findNeedSource(agent, world, 'thirst');
+  assert.ok(source, 'the planner recognizes a fixed partial refill');
+  agent.setPlan(world, source.build());
+  agent.update(world, action.seconds);
+  assert.equal(agent.stats.thirst.current, 70);
+});
+
 test('low thirst seeks drinks and can switch on a powered dispenser; broken/unpowered sources are excluded', (t) => {
   const { world, room, agent } = setup(t, flat([{ ...dispenser('vending_machine'), switchable: true, start: { on: false } }]));
   const machine = room.props[0];

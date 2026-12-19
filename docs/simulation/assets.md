@@ -283,10 +283,12 @@ and fully satisfies food and drink needs, setting live `hunger.current` and
 `thirst.current` to their maximum capacities. Receiving, storing or
 dropping lunch does not change stats, and an unfinished meal grants no benefit.
 
-Item actions declare this through `satisfiesNeeds: ['hunger', 'thirst']` in
-`ITEM_TYPES`; the shared `useItem` task applies it only on completion. Cans use
-`restoresNeeds: { thirst: { min: 0.45, max: 0.65 } }`, restoring a random fraction
-of hydration capacity. Restoring a depleted pool immediately clears its debuff.
+Item actions declare restoration through `restoresNeeds` in `ITEM_TYPES`; the
+shared `useItem` task applies it only on completion. Lunch uses
+`restoresNeeds: { hunger: 1, thirst: 1 }` to fill both needs. Cans use
+`restoresNeeds: { thirst: { min: 0.45, max: 0.65 } }` to add a random 45–65%
+of hydration capacity. Restoration is capped at the need's maximum and clears
+its debuff once the meter rises above the debuff's threshold.
 Lunch uses the normal item rendering,
 pickup, storage and editor systems.
 
