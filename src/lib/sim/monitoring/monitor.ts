@@ -11,7 +11,8 @@ import { EditorPanel } from '../editor/monitorEditor.ts';
 import { InteractionFeedback } from './feedback/feedback.ts';
 import { MonitorFile } from './monitorFile.ts';
 import { planFacility } from './overview/floorPlan.ts';
-import { followCameraTarget } from './monitorFollow.ts';
+import { followCameraRoom, followCameraTarget } from './monitorFollow.ts';
+import { bindFinder } from './monitorFinder.ts';
 import { bindFrameLoop } from './monitorFrameLoop.ts';
 import { IncidentFeed } from './monitorIncidents.ts';
 import { bindFeedInput } from './monitorInput.ts';
@@ -85,6 +86,8 @@ function bootMonitor(
   const pauseToggle = root.querySelector<HTMLButtonElement>('[data-monitor-toggle-pause]');
   const debugPanel = root.querySelector<HTMLElement>('[data-monitor-debug]');
   const stage = root.querySelector<HTMLElement>('[data-monitor-stage]');
+  const overviewNode = root.querySelector<HTMLElement>('[data-monitor-overview]');
+  const screenNode = root.querySelector<HTMLElement>('[data-monitor-screen]');
   const backdropNode = root.querySelector<HTMLCanvasElement>('[data-monitor-backdrop]');
   const backdrop = backdropNode ? new FeedBackdrop(backdropNode) : null;
   const inputSurface = stage ?? canvas;
@@ -165,6 +168,37 @@ function bootMonitor(
     achievements.visit(room);
     if (changed) input.cameraChanged();
   }
+
+  const finder = bindFinder(root, world, listeners, (entry) => {
+    if (input.held) return 'Put down the actor you are carrying before using the finder.';
+    if (editorPanel.active) return 'Close the editor before using the finder.';
+    input.cancelPan();
+    input.cancelDrag();
+    if (entry.kind === 'floor') {
+      const room = cameras.cameraOnLevel(entry.level);
+      if (!room || !overview) return 'That floor plan is unavailable.';
+      selection.stopFollowing();
+      viewport.fit();
+      if (!overview.active) overview.close();
+      switchCamera(room, true);
+      overview.browseFloor();
+    } else if (entry.kind === 'room') {
+      viewport.fit();
+      navigate(entry.room);
+    } else {
+      if (overview?.active) overview.close();
+      selection.inspect(entry.actor);
+      selection.startFollowing(entry.actor);
+      const room = followCameraRoom(world, entry.actor);
+      if (room && room !== viewed) moveCamera(room);
+      viewport.zoomForFollow();
+    }
+    // The stage is hidden during a glide; focus the camera heading until the new feed is visible.
+    const focus = overview?.active ? overviewNode : overview?.showing
+      ? root.querySelector<HTMLElement>('[data-monitor-cam-title]') : stage;
+    focus?.focus({ preventScroll: true });
+    screenNode?.scrollIntoView({ block: 'nearest' });
+  });
 
   const file = fileNode ? new MonitorFile(fileNode, world, navigate) : null;
   const vitals = vitalsNode ? new VitalsHud(vitalsNode, world) : null;
@@ -265,6 +299,7 @@ function bootMonitor(
     }
     cameras.updateCameraCounts();
     doors?.refreshLabels();
+    finder?.refresh();
   };
   tick();
   const clockTimer = window.setInterval(tick, 1000);
@@ -364,8 +399,6 @@ function bootMonitor(
     world.particles.setEmissionSampler(new PropEmissionSampler(assets).sample);
     propPicker = new PropPicker(assets);
     renderer.resize();
-    const overviewNode = root.querySelector<HTMLElement>('[data-monitor-overview]');
-    const screenNode = root.querySelector<HTMLElement>('[data-monitor-screen]');
     if (overviewNode && screenNode) {
       overview = new FloorOverview({
         container: overviewNode, screen: screenNode, world, listeners, selection,
@@ -407,6 +440,7 @@ function bootMonitor(
     diagnostics.phase('world.populate');
     world.populate();
     cameras.updateCameraCounts();
+    finder?.enable();
     log(`A1oS camera link established: ${rooms.length} feed${rooms.length === 1 ? '' : 's'} online.`, 'ok');
     if (status) status.hidden = true;
     root.classList.add('is-live');
@@ -422,6 +456,7 @@ function bootMonitor(
     delete root.dataset.monitorActive;
     loop.dispose();
     window.clearInterval(clockTimer);
+    finder?.dispose();
     listeners.dispose();
     achievements.dispose();
     overview?.close();

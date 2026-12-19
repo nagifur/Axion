@@ -2,6 +2,7 @@ import { Creature } from '../actors/creature.ts';
 import type { EventListeners } from './monitorDom.ts';
 import type { SelectionChange } from './feedback/feedback.ts';
 import { followCameraRoom } from './monitorFollow.ts';
+import { actorIdentity } from './monitorTags.ts';
 import type { CameraActor, World } from '../world.ts';
 import type { Room } from '../rooms/room.ts';
 
@@ -29,7 +30,7 @@ export function bindSelection(
     }
     if (followStatus) {
       const text = followed
-        ? `Following ${followed.character.name}${followCameraRoom(world, followed) ? '' : ' (off camera)'}`
+        ? `Following ${actorIdentity(followed).name}${followCameraRoom(world, followed) ? '' : ' (off camera)'}`
         : '';
       if (followStatus.textContent !== text) followStatus.textContent = text;
     }
@@ -51,11 +52,15 @@ export function bindSelection(
     if (followed) onChange({ type: 'follow', actor: followed });
   };
 
-  const select = (agent: CameraActor) => {
+  const inspect = (agent: CameraActor) => {
     const repeat = selected === agent;
     selected = agent;
     updateFollowControls();
     onChange({ type: 'select', actor: agent, repeat });
+  };
+
+  const select = (agent: CameraActor) => {
+    inspect(agent);
     if (agent instanceof Creature) return;
     if (!agent.removed) world.interact(agent);
     if (!agent.character.href) return;
@@ -71,7 +76,10 @@ export function bindSelection(
   return {
     get selected() { return selected; },
     get followed() { return followed; },
-    select, toggleFollowing,
+    select, inspect, toggleFollowing,
+    startFollowing(actor: CameraActor) {
+      if (followed !== actor) toggleFollowing(actor);
+    },
     stopFollowing() { stopFollowing(); },
     clear() {
       const previous = selected;

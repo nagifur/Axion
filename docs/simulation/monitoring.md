@@ -103,6 +103,19 @@ grow the page below the feed. On wide screens the selected file, incidents and a
 share a sticky sidebar with a fixed, viewport-based height; each panel scrolls on its own.
 Below 1080px the sidebar panels stack under the feed.
 
+### Find on map
+
+Open **Find on map** above the camera map, or press **/** outside a text field. Search by
+personnel name, profile ID or badge ID; creature nickname or entity ID; room title, room ID
+or camera code; or level (for example `L3` or `floor 3`). Use the type filters to narrow
+the list, and click a result or use **↑ / ↓** and **Enter**. **Esc** closes the finder.
+
+Personnel and creature results select and follow the live actor at a closer zoom, without
+interacting with them. The directory shows their current camera, or **Off camera** while
+tracking waits for a visible feed (for example during an elevator ride). A room opens its
+feed and fits the room; a level opens the live floor plan. The results refresh while the
+finder is open, and the panel never overlays the feed or camera controls.
+
 ### Floor overview
 
 Pressing **Zoom out** at 100% pulls the camera back into a

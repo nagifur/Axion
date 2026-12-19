@@ -256,6 +256,23 @@ export class FloorOverview implements FloorZoom {
     this.options.changed();
   }
 
+  /** Show the watched floor's plan, superseding a room dive or a ride to a different floor. */
+  browseFloor() {
+    if (!this.active) {
+      this.enter();
+      return;
+    }
+    const level = this.options.currentRoom().level;
+    if (this.diving) {
+      this.diving = null;
+      this.transition = null;
+      this.options.container.classList.remove('is-focus');
+    }
+    if (this.scene.lift && this.scene.lift.to.level !== level) this.landLift();
+    if (level === this.level) this.reset();
+    // A changed floor rides there on the next overview frame, as with the floor buttons.
+  }
+
   // --- Leaving ---------------------------------------------------------------
 
   /** Zooms into `room` until it fills the feed, then hands the screen back to the live camera. */

@@ -174,6 +174,21 @@ test('a camera glide commits immediately and closing mid-ride cleans up both flo
   assert.equal(container.find('monitor-overview-deck').length, 1);
 });
 
+test('browsing another floor supersedes an unfinished room dive and keeps the overview open', (t) => {
+  const { overview, container, rooms, change, viewed } = setup(t);
+  overview.enter();
+  overview.frame(performance.now() + 1000);
+  overview.dive(rooms[3]);
+  change(rooms[2]);
+  overview.browseFloor();
+  overview.frame();
+  overview.frame(performance.now() + 10000);
+  assert.equal(overview.active, true);
+  assert.equal(overview.level, rooms[2].level);
+  assert.equal(viewed(), rooms[2]);
+  assert.equal(container.find('monitor-overview-deck').length, 1);
+});
+
 test('docked glides preserve doorway offsets when reversed and restore tile geometry on close', (t) => {
   const { overview, container, rooms, change } = setup(t);
   assert.equal(overview.glideTo(rooms[3], () => change(rooms[3])), true);

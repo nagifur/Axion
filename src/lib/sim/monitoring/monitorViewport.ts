@@ -137,6 +137,11 @@ export function bindViewport(root: HTMLElement, stage: HTMLElement | null, liste
       center = { x: 0.5, y: 0.5 };
       update();
     },
+    /** Give a located subject a close-up without discarding a closer zoom the operator picked. */
+    zoomForFollow() {
+      level = Math.max(1, level);
+      update();
+    },
     cameraChanged() { center = { x: 0.5, y: 0.5 }; focus = null; },
     pan(dx: number, dy: number) {
       if (!frame || !level || locked) return;
