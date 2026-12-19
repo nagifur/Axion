@@ -170,23 +170,23 @@ function bootMonitor(
   }
 
   const finder = bindFinder(root, world, listeners, (entry) => {
+    if (!overview?.active) return 'Zoom out to the floor overview to use the finder.';
     if (input.held) return 'Put down the actor you are carrying before using the finder.';
     if (editorPanel.active) return 'Close the editor before using the finder.';
     input.cancelPan();
     input.cancelDrag();
     if (entry.kind === 'floor') {
       const room = cameras.cameraOnLevel(entry.level);
-      if (!room || !overview) return 'That floor plan is unavailable.';
+      if (!room) return 'That floor plan is unavailable.';
       selection.stopFollowing();
       viewport.fit();
-      if (!overview.active) overview.close();
       switchCamera(room, true);
       overview.browseFloor();
     } else if (entry.kind === 'room') {
       viewport.fit();
       navigate(entry.room);
     } else {
-      if (overview?.active) overview.close();
+      overview.close();
       selection.inspect(entry.actor);
       selection.startFollowing(entry.actor);
       const room = followCameraRoom(world, entry.actor);
@@ -198,7 +198,7 @@ function bootMonitor(
       ? root.querySelector<HTMLElement>('[data-monitor-cam-title]') : stage;
     focus?.focus({ preventScroll: true });
     screenNode?.scrollIntoView({ block: 'nearest' });
-  });
+  }, () => overviewNode?.focus({ preventScroll: true }));
 
   const file = fileNode ? new MonitorFile(fileNode, world, navigate) : null;
   const vitals = vitalsNode ? new VitalsHud(vitalsNode, world) : null;
@@ -428,6 +428,7 @@ function bootMonitor(
         },
         highlights: () => input.highlights(),
         changed: () => {
+          finder?.setAvailable(!!overview?.active);
           viewport.refreshControls();
           cameras.refreshTitle();
         },
@@ -440,7 +441,6 @@ function bootMonitor(
     diagnostics.phase('world.populate');
     world.populate();
     cameras.updateCameraCounts();
-    finder?.enable();
     log(`A1oS camera link established: ${rooms.length} feed${rooms.length === 1 ? '' : 's'} online.`, 'ok');
     if (status) status.hidden = true;
     root.classList.add('is-live');

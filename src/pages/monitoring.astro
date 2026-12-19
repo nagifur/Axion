@@ -184,35 +184,67 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
           <time class="monitor-clock" data-monitor-clock>--:--:--</time>
         </div>
 
-        <div class="monitor-screen" data-monitor-screen style={`--feed-aspect:${screenAspect}`}>
-          <canvas class="monitor-backdrop" data-monitor-backdrop width="48" height="22" aria-hidden="true"></canvas>
-          <div class="monitor-stage" data-monitor-stage style={`--room-aspect:${roomAspect(initialRoom)}`} tabindex="0" aria-label="Camera view. When zoomed in, drag empty space or use arrow keys to pan.">
-            <canvas
-              data-monitor-canvas
-              width={initialRoom.width}
-              height={initialRoom.height}
-              style={`aspect-ratio:${initialRoom.width} / ${initialRoom.height}`}
-              role="img"
-              aria-label={`Live camera feed of the Level ${initialRoom.level} ${initialRoom.name}. Use the name tags to inspect personnel and entities.`}
-            ></canvas>
-            <div
-              class="monitor-door-nav" data-monitor-door-nav
-              style={[
-                `--door-arrow:url("${cameraArrow.src}")`,
-                `--door-arrow-width:${cameraArrow.width}`, `--door-arrow-height:${cameraArrow.height}`,
-                `--door-arrow-side:url("${cameraArrowSide.src}")`,
-                `--door-arrow-side-width:${cameraArrowSide.width}`, `--door-arrow-side-height:${cameraArrowSide.height}`,
-              ].join(';')}
-            ></div>
-            <div class="monitor-tags" data-monitor-tags></div>
-            <div class="monitor-fx" data-monitor-fx aria-hidden="true"></div>
+        <div class="monitor-overview-workspace" data-monitor-overview-workspace style={`--feed-aspect:${screenAspect}`}>
+          <div class="monitor-screen" data-monitor-screen>
+            <canvas class="monitor-backdrop" data-monitor-backdrop width="48" height="22" aria-hidden="true"></canvas>
+            <div class="monitor-stage" data-monitor-stage style={`--room-aspect:${roomAspect(initialRoom)}`} tabindex="0" aria-label="Camera view. When zoomed in, drag empty space or use arrow keys to pan.">
+              <canvas
+                data-monitor-canvas
+                width={initialRoom.width}
+                height={initialRoom.height}
+                style={`aspect-ratio:${initialRoom.width} / ${initialRoom.height}`}
+                role="img"
+                aria-label={`Live camera feed of the Level ${initialRoom.level} ${initialRoom.name}. Use the name tags to inspect personnel and entities.`}
+              ></canvas>
+              <div
+                class="monitor-door-nav" data-monitor-door-nav
+                style={[
+                  `--door-arrow:url("${cameraArrow.src}")`,
+                  `--door-arrow-width:${cameraArrow.width}`, `--door-arrow-height:${cameraArrow.height}`,
+                  `--door-arrow-side:url("${cameraArrowSide.src}")`,
+                  `--door-arrow-side-width:${cameraArrowSide.width}`, `--door-arrow-side-height:${cameraArrowSide.height}`,
+                ].join(';')}
+              ></div>
+              <div class="monitor-tags" data-monitor-tags></div>
+              <div class="monitor-fx" data-monitor-fx aria-hidden="true"></div>
+            </div>
+            <div class="monitor-overview" data-monitor-overview aria-label="Floor overview: every camera on this level, live" hidden></div>
+            <div class="monitor-crt" aria-hidden="true"></div>
+            <div class="monitor-vitals" data-monitor-vitals role="group" aria-label="Selected personnel or entity vitals"></div>
+            <p class="monitor-status" data-monitor-status>Connecting to feed…</p>
+            <noscript><p class="monitor-status">Feed requires JavaScript</p></noscript>
+            <p class="monitor-toast" data-monitor-toast role="status" hidden></p>
           </div>
-          <div class="monitor-overview" data-monitor-overview aria-label="Floor overview: every camera on this level, live" hidden></div>
-          <div class="monitor-crt" aria-hidden="true"></div>
-          <div class="monitor-vitals" data-monitor-vitals role="group" aria-label="Selected personnel or entity vitals"></div>
-          <p class="monitor-status" data-monitor-status>Connecting to feed…</p>
-          <noscript><p class="monitor-status">Feed requires JavaScript</p></noscript>
-          <p class="monitor-toast" data-monitor-toast role="status" hidden></p>
+          <section class="monitor-find monitor-overview-dock" data-monitor-find data-monitor-overview-dock aria-label="Facility finder">
+            <div class="monitor-find-bar">
+              <button type="button" class="btn secondary monitor-find-toggle" data-find-toggle aria-expanded="false"
+                aria-controls="monitor-find-panel" aria-keyshortcuts="F" disabled>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                  <circle cx="10.5" cy="10.5" r="6.5"></circle><path d="m16 16 4 4"></path>
+                </svg>
+                Find on map <kbd aria-hidden="true">F</kbd>
+              </button>
+              <span class="monitor-find-caption">Personnel, creatures, rooms &amp; levels</span>
+            </div>
+            <div class="monitor-find-panel" id="monitor-find-panel" data-find-panel hidden>
+              <label class="sr-only" for="monitor-find-query">Search the live facility</label>
+              <input id="monitor-find-query" data-find-query type="text" role="combobox" aria-autocomplete="list"
+                aria-expanded="false" aria-controls="monitor-find-results" aria-describedby="monitor-find-help"
+                placeholder="Name, badge ID, camera or level…" autocomplete="off" spellcheck="false" />
+              <div class="monitor-find-filters" role="group" aria-label="Result type">
+                <button type="button" data-find-kind value="all" aria-pressed="true">All</button>
+                <button type="button" data-find-kind value="personnel" aria-pressed="false">Personnel</button>
+                <button type="button" data-find-kind value="creature" aria-pressed="false">Creatures</button>
+                <button type="button" data-find-kind value="room" aria-pressed="false">Rooms</button>
+                <button type="button" data-find-kind value="floor" aria-pressed="false">Levels</button>
+              </div>
+              <p class="monitor-find-status" data-find-status role="status"></p>
+              <p class="monitor-find-notice" data-find-notice role="status"></p>
+              <ul class="monitor-find-results" id="monitor-find-results" data-find-results role="listbox" aria-label="Facility search results" hidden></ul>
+              <p class="monitor-find-help" id="monitor-find-help">↑ ↓ to choose · Enter to open · Esc to close. Personnel appear here while in the facility.</p>
+            </div>
+          </section>
         </div>
 
         <div class="monitor-controls">
@@ -260,36 +292,6 @@ const configJson = JSON.stringify(config).replace(/</g, '\\u003c');
         </div>
         <p class="monitor-carry" data-monitor-carry aria-hidden="true" hidden></p>
 
-        <section class="monitor-find" data-monitor-find aria-label="Facility finder">
-          <div class="monitor-find-bar">
-            <button type="button" class="btn secondary monitor-find-toggle" data-find-toggle aria-expanded="false"
-              aria-controls="monitor-find-panel" aria-keyshortcuts="/" disabled>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                <circle cx="10.5" cy="10.5" r="6.5"></circle><path d="m16 16 4 4"></path>
-              </svg>
-              Find on map <kbd aria-hidden="true">/</kbd>
-            </button>
-            <span class="monitor-find-caption">Personnel, creatures, rooms &amp; levels</span>
-          </div>
-          <div class="monitor-find-panel" id="monitor-find-panel" data-find-panel hidden>
-            <label class="sr-only" for="monitor-find-query">Search the live facility</label>
-            <input id="monitor-find-query" data-find-query type="text" role="combobox" aria-autocomplete="list"
-              aria-expanded="false" aria-controls="monitor-find-results" aria-describedby="monitor-find-help"
-              placeholder="Name, badge ID, camera or level…" autocomplete="off" spellcheck="false" />
-            <div class="monitor-find-filters" role="group" aria-label="Result type">
-              <button type="button" data-find-kind value="all" aria-pressed="true">All</button>
-              <button type="button" data-find-kind value="personnel" aria-pressed="false">Personnel</button>
-              <button type="button" data-find-kind value="creature" aria-pressed="false">Creatures</button>
-              <button type="button" data-find-kind value="room" aria-pressed="false">Rooms</button>
-              <button type="button" data-find-kind value="floor" aria-pressed="false">Levels</button>
-            </div>
-            <p class="monitor-find-status" data-find-status role="status"></p>
-            <p class="monitor-find-notice" data-find-notice role="status"></p>
-            <ul class="monitor-find-results" id="monitor-find-results" data-find-results role="listbox" aria-label="Facility search results" hidden></ul>
-            <p class="monitor-find-help" id="monitor-find-help">↑ ↓ to choose · Enter to open · Esc to close. Personnel appear here while in the facility.</p>
-          </div>
-        </section>
 
         <nav class="monitor-map" aria-label="Camera feeds">
           {levels.length > 1 && (

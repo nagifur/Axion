@@ -10,10 +10,11 @@ const ACTION_LABELS: Record<DirectoryKind, string> = {
   personnel: 'Follow', creature: 'Follow', room: 'Open feed', floor: 'View floor',
 };
 
-/** Mounts the in-flow map finder. Camera actions remain the monitor's responsibility. */
+/** Mounts the floor overview's search dock. Camera actions remain the monitor's responsibility. */
 export function bindFinder(
   root: HTMLElement, world: World, listeners: EventListeners,
   activate: (entry: DirectoryEntry) => string | undefined,
+  focusMap: () => void,
 ) {
   const finder = root.querySelector<HTMLElement>('[data-monitor-find]');
   const toggle = finder?.querySelector<HTMLButtonElement>('[data-find-toggle]');
@@ -90,6 +91,7 @@ export function bindFinder(
   };
 
   const open = () => {
+    if (toggle.disabled) return;
     panel.hidden = false;
     toggle.setAttribute('aria-expanded', 'true');
     setText(notice, '');
@@ -133,7 +135,8 @@ export function bindFinder(
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      close(true);
+      close(false);
+      focusMap();
       return;
     }
     if (event.target !== input || !results.length) return;
@@ -149,7 +152,7 @@ export function bindFinder(
     }
   });
   listeners.listen<KeyboardEvent>(window, 'keydown', (event) => {
-    if (toggle.disabled || event.defaultPrevented || event.isComposing || event.key !== '/' ||
+    if (toggle.disabled || event.defaultPrevented || event.isComposing || event.key.toLowerCase() !== 'f' ||
       event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
     if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable], [role="textbox"]')) return;
     event.preventDefault();
@@ -157,7 +160,11 @@ export function bindFinder(
   });
 
   return {
-    enable() { toggle.disabled = false; },
+    setAvailable(available: boolean) {
+      if (toggle.disabled === !available) return;
+      toggle.disabled = !available;
+      if (!available) close(false);
+    },
     refresh: () => refresh(),
     dispose() {
       close(false);

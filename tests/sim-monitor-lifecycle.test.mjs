@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EventListeners } from '../src/lib/sim/monitoring/monitorDom.ts';
 import { bindDebugPanel } from '../src/lib/sim/monitoring/monitorDebug.ts';
+import { bindFinder } from '../src/lib/sim/monitoring/monitorFinder.ts';
 import { Agent } from '../src/lib/sim/actors/agent.ts';
 import { Creature } from '../src/lib/sim/actors/creature.ts';
 import { Room } from '../src/lib/sim/rooms/room.ts';
@@ -25,6 +26,48 @@ test('disposing and remounting monitor listeners does not duplicate handlers', (
   dispatch();
   assert.equal(calls, 2);
   secondMount.dispose();
+});
+
+test('the finder closes on leaving the overview and Escape returns focus to the map', (t) => {
+  const makeNode = (fields = {}) => Object.assign(new EventTarget(), {
+    textContent: '', hidden: false, setAttribute() {}, removeAttribute() {}, querySelectorAll: () => [],
+  }, fields);
+  const toggle = makeNode({ disabled: true });
+  const panel = makeNode({ hidden: true });
+  const query = makeNode({ value: '', focus() {}, select() {} });
+  const nodes = {
+    '[data-find-toggle]': toggle, '[data-find-panel]': panel, '[data-find-query]': query,
+    '[data-find-results]': makeNode(), '[data-find-status]': makeNode(), '[data-find-notice]': makeNode(),
+  };
+  const finder = makeNode({ querySelector: (selector) => nodes[selector] });
+  panel.querySelector = finder.querySelector;
+  const listeners = new EventListeners();
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: new EventTarget() });
+  t.after(() => {
+    listeners.dispose();
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else delete globalThis.window;
+  });
+  let mapFocused = false;
+  const control = bindFinder({ querySelector: () => finder }, { rooms: [], creatures: [], everyone: () => [] },
+    listeners, () => assert.fail('an empty finder cannot navigate'), () => { mapFocused = true; });
+  const clickToggle = () => toggle.dispatchEvent(new Event('click'));
+
+  clickToggle();
+  assert.equal(panel.hidden, true, 'the finder is unavailable on a room feed');
+  control.setAvailable(true);
+  clickToggle();
+  assert.equal(panel.hidden, false);
+  finder.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key: 'Escape' }));
+  assert.equal(panel.hidden, true);
+  assert.equal(mapFocused, true);
+
+  clickToggle();
+  control.setAvailable(false);
+  assert.equal(panel.hidden, true, 'exiting with the finder open closes it');
+  clickToggle();
+  assert.equal(panel.hidden, true);
 });
 
 function debugPanel(selected) {

@@ -219,6 +219,11 @@ export class OverviewInput {
 
   private onWheel(event: WheelEvent) {
     if (!this.options.active()) return;
+    // Let the floor list scroll on short screens without zooming the map underneath it.
+    if (event.target instanceof Element) {
+      const floors = event.target.closest('.monitor-overview-rail-floors');
+      if (floors && floors.scrollHeight > floors.clientHeight) return;
+    }
     event.preventDefault();
     if (this.options.busy()) return;
     this.learned();
