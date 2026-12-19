@@ -121,7 +121,7 @@ export function planNext(agent: Agent, world: World): Task[] {
     agent.propTrip = undefined;
     return planSecurity(agent, world, agent.security);
   }
-  // Remains disposal is bodily upkeep and repairs are maintenance's own duty; both also preempt via planInterrupt.
+  // Bodily upkeep and maintenance jobs can also preempt ordinary tasks via planInterrupt.
   const voluntary = planVoluntaryTask(agent, world);
   if (voluntary) {
     agent.propTrip = undefined;

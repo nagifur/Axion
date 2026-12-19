@@ -103,6 +103,9 @@ export function dropTarget(
     if (prop.broken) {
       return { kind: 'prop', room, point: stand, prop, label: `Inspect broken ${prop.type} (shock risk)` };
     }
+    if (prop.empty && prop.operating) {
+      return { kind: 'invalid', label: `The ${prop.type.replaceAll('_', ' ')} is out of stock; maintenance needs to refill it` };
+    }
     if (prop.kind.occupancy) {
       return prop.occupant
         ? { kind: 'invalid', label: `The ${prop.type} is occupied` }

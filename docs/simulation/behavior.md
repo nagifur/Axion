@@ -15,7 +15,8 @@ from its `PROP_TYPES` entry, or automatically detected power-off and broken artw
 | `automaticPowerOff` | Opts a switchable prop into occupancy-controlled power: on when someone enters, off after the room has been empty for `LIGHTS_OFF_SECONDS` in [`room.ts`](../../src/lib/sim/rooms/room.ts). Defaults to false; only lights enable it currently. Set `automaticPowerOff: true` in the prop's `PROP_TYPES` entry to opt in another type. |
 | `breakable` | Can break. Nobody picks a seat on a broken prop, and anyone sitting on it or walking to it gives up. |
 | `impactArea` | Optional frame-relative rectangle used to measure distance from a tripping agent; defaults to the visible artwork's bounding box and is mirrored for flipped props. |
-| `dispenses` | Item type agents can get from the prop while it works and, if switchable, is on (see [Dispensers](assets.md#dispensers-vending-machines)). |
+| `dispenses` | Item type agents can get from the prop while it is stocked and working (see [Dispensers](assets.md#dispensers)). |
+| `stockCapacity` | Number of successful handoffs before a dispenser needs refilling. Defaults to 12. |
 | `occupancy` | Allows one actor inside, hiding them until they leave; defines an activity, duration range, optional `flushRemains`, and optional `statuses` to refresh during use. Stalls and bathtubs opt in. |
 | `standingUse` | Visible staff use: an activity, duration range, normalized `positions` along the interaction side, and optional `statuses` to refresh during use. Each position is one reserved slot. Set `purpose: 'work'` for scheduled workstation use rather than leisure. |
 | `breakParticles` | One or more particle sets and optional artwork-relative emission area to use when the prop breaks (see [Breakage Particles](assets.md#breakage-particles)). |
@@ -140,26 +141,28 @@ for differently oriented equipment, and set `electric: true` when power is requi
 Placed props retain the editor's interaction-side and mirroring support.
 
 Staff with the `Maintenance` job title (case-insensitive, at any clearance level)
-prioritize the nearest reachable broken prop, passage door, or door panel in their
+prioritize the nearest reachable empty dispenser, broken prop, passage door, or door panel in their
 current room, even outside work hours and in darkness. They can abandon interruptible
 activities, but not conversations, naps, transport, or recovery from a fall/trip.
 They walk to the equipment, then spend 12 simulation seconds repairing each component
-(`REPAIR_SECONDS` in [`repairs.ts`](../../src/lib/sim/facility/repairs.ts)). Each component is
-reserved while approached or repaired, including across both camera views of a
-passage; cancellation or removal releases the claim. With nothing to fix locally,
-they also travel facility-wide (outside cells) to critical damage: passages
-that are currently blocked and broken dispensers of food or drink. Damage whose repair
-would give someone a way to a need they currently cannot restore at all (even by prying
-jammed doors) comes first; floor distance only breaks ties. They route to
+or 8 simulation seconds refilling a dispenser (see [`repairs.ts`](../../src/lib/sim/facility/repairs.ts)).
+A dispenser that is both broken and empty is repaired first, then refilled as a
+separate job. Each target is reserved while approached or serviced, including across
+both camera views of a passage; cancellation or removal releases the claim.
+With no local jobs, workers travel facility-wide (outside cells) to empty dispensers,
+blocked passages, or broken dispensers of food or drink. Jobs that restore someone's
+only reachable source of food or drink (even counting routes through jammed doors)
+come first, then other critical jobs. Workers prefer closer floors within each group and route to
 whichever side of a passage they can reach. A trip is a work order
 (`agent.workOrderClearance`): it clears them for the damaged room's floor and the damaged
 door's own clearance, and stays in effect until they are back on a floor their own
-access level allows, which they head to once nothing critical remains. Like a guard's
+access level allows, which they head to once no reachable work orders remain. Like a guard's
 recapture `containmentClearance`, it is part of `agent.dutyClearance`, which routing and
 door authorization honour. Only fruitless searches are throttled
-(`REPAIR_DISPATCH_SECONDS`, 5 s), so cosmetic damage elsewhere never triggers a trip. Repairs stop if the target is
-removed, already fixed, or no longer within reach. They preserve power settings
-and exported starting state. Impostors do not repair equipment.
+(`REPAIR_DISPATCH_SECONDS`, 5 s), so cosmetic damage elsewhere never triggers a trip.
+Work stops if the target is removed, no longer needs the job, or moves out of reach.
+Repairs and refills preserve power settings and exported starting state.
+Impostors do not take maintenance jobs.
 
 ## Crowd Movement
 

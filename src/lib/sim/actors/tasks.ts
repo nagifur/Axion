@@ -167,6 +167,8 @@ export function rest(agent: Agent, spot: Spot, world: World, period: SchedulePer
   let attempted = false;
   let checkedShock = false;
   let started = false;
+  let usedProp: Prop | undefined;
+  const release = (actor: Agent) => usedProp?.setUser(actor, false);
   return {
     activity,
     interruptible: !sleeping,
@@ -180,6 +182,8 @@ export function rest(agent: Agent, spot: Spot, world: World, period: SchedulePer
       if (!spot.prop.broken) {
         if (!started) {
           started = true;
+          usedProp = spot.prop;
+          usedProp.setUser(agent, true);
           if (sleeping) {
             agent.facing = spot.facing;
             if (agent.statuses.apply('napping', duration)) {
@@ -202,12 +206,14 @@ export function rest(agent: Agent, spot: Spot, world: World, period: SchedulePer
       return sleeping ? !agent.statuses.has('napping') : task!.update(agent, world, dt);
     },
     end(agent, world) {
+      release(agent);
       if (started) {
         if (sleeping) agent.statuses.remove('napping');
         else task?.end?.(agent, world);
       }
       if (spot.prop.broken && agent.spot === spot) agent.spot = undefined;
     },
+    cancel: release,
   };
 }
 

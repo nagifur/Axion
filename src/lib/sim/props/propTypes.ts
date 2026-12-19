@@ -57,6 +57,8 @@ export interface PropType {
   impactArea?: Rect;
   /** Item type (src/sim_assets/items/) agents can get from it while it is working and on. */
   dispenses?: string;
+  /** Items per refill for a dispenser. Defaults to 12. */
+  stockCapacity?: number;
   /** One actor can enter this prop at a time; the actor is hidden until they leave. */
   occupancy?: PropActivity;
   /** Visible standing use; each fraction along the interaction side is one reservable slot. */

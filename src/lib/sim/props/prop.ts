@@ -9,6 +9,7 @@ import { StatusEffects } from '../actors/statusEffects.ts';
 import type { LevelPower } from '../events/levelState.ts';
 import type { VoreActor } from '../vore/vore.ts';
 import { mirrorArea, PROP_COLLISIONS } from './propCollisions.ts';
+import { Item } from '../items/item.ts';
 
 export interface PropState {
   /** Switched on. Only used by switchable props. */
@@ -25,6 +26,7 @@ export function isPropLayer(value: unknown): value is PropLayer {
 }
 
 export const PROP_BREAK_CHANCE = 0.01;
+const DEFAULT_STOCK_CAPACITY = 12;
 const INTERACTION_GAP = 4;
 const INTERACTION_SNAP_DISTANCE = 16;
 const FLIPPED_FACING: Record<Facing, Facing> = { left: 'right', right: 'left', front: 'front', back: 'back' };
@@ -141,7 +143,9 @@ export class Prop implements PlacedProp {
   private flickerPhaseLeft = 0;
   private flickerDark = false;
   private confirmationLeft = 0;
-  private readonly standingUsers = new Set<VoreActor>();
+  private readonly users = new Set<VoreActor>();
+  readonly stockCapacity: number;
+  private remainingStock: number;
 
   constructor(data: PlacedProp) {
     this.type = data.type;
@@ -158,6 +162,11 @@ export class Prop implements PlacedProp {
     if (data.brokenLook === true) this.brokenLook = true;
     if (data.start && Object.keys(data.start).length) this.start = { ...data.start };
     this.on = this.switchable ? data.start?.on ?? DEFAULT_PROP_STATE.on : DEFAULT_PROP_STATE.on;
+    this.stockCapacity = this.kind.dispenses ? this.kind.stockCapacity ?? DEFAULT_STOCK_CAPACITY : 0;
+    if (this.kind.dispenses && (!Number.isSafeInteger(this.stockCapacity) || this.stockCapacity <= 0)) {
+      throw new Error(`${this.type}: stock capacity must be a positive integer.`);
+    }
+    this.remainingStock = this.stockCapacity;
     if (data.start?.broken) this.statuses.apply('broken');
     this.pendingBreaks = 0;
   }
@@ -189,10 +198,10 @@ export class Prop implements PlacedProp {
     if (actor.insideProp === this) actor.insideProp = undefined;
   }
 
-  /** Active standing users drive in-use artwork without hiding actors or claiming hidden occupancy. */
-  setStandingUser(actor: VoreActor, active: boolean) {
-    if (active) this.standingUsers.add(actor);
-    else this.standingUsers.delete(actor);
+  /** Drives in-use artwork without hiding the actor or reserving an interaction slot. */
+  setUser(actor: VoreActor, active: boolean) {
+    if (active) this.users.add(actor);
+    else this.users.delete(actor);
   }
 
   get switchable() {
@@ -273,10 +282,34 @@ export class Prop implements PlacedProp {
     return this.powered && !this.broken && (!this.switchable || this.on);
   }
 
-  /** Item type this prop hands out right now, or null when it has none or is broken or switched off. */
+  get stock(): number {
+    return this.remainingStock;
+  }
+
+  get empty(): boolean {
+    return this.stockCapacity > 0 && this.stock === 0;
+  }
+
+  /** Item type currently available, without drawing from stock. */
   get dispensing(): string | null {
     const type = this.kind.dispenses;
-    return type && this.operating ? type : null;
+    return type && this.operating && !this.empty ? type : null;
+  }
+
+  /** Creates one item from available stock, rechecking availability at handoff. */
+  dispense(): Item | null {
+    const type = this.dispensing;
+    if (!type) return null;
+    const item = Item.create(type);
+    this.remainingStock--;
+    return item;
+  }
+
+  /** Restocks an empty, intact dispenser without changing its power setting. */
+  refill(): boolean {
+    if (!this.empty || this.broken) return false;
+    this.remainingStock = this.stockCapacity;
+    return true;
   }
 
   /** Shows the sheet's fourth row (its in-use look) for a while, e.g. after a successful check-in. */
@@ -420,8 +453,9 @@ export class Prop implements PlacedProp {
   /** Which state to draw, including states whose artwork has not been made yet. */
   get look(): PropLook | undefined {
     if (this.broken) return 'broken';
-    if (this.occupant || this.confirming || (this.standingUsers.size > 0 && this.operating)) return 'occupied';
     if (!this.powered || (this.switchable && !this.lit) || this.flickerOff) return 'off';
+    if (this.empty) return 'empty';
+    if (this.occupant || this.confirming || this.users.size > 0) return 'occupied';
     return undefined;
   }
 

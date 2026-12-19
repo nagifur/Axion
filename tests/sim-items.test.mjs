@@ -13,13 +13,67 @@ import { itemPreview, loadRoom } from '../src/lib/sim/rooms/roomLoader.ts';
 import { HOLD_ITEM_CYCLE, IDLE_CYCLES, ITEM_HAND_ANCHORS, SIT_CYCLES, TALK_RIGHT_CYCLE, TRIP_CYCLE, USE_ITEM_CYCLE, WALK_CYCLES, WALK_STRIDE, itemFrame } from '../src/lib/sim/rendering/sprites.ts';
 import { World } from '../src/lib/sim/world.ts';
 import { trip, wait, walkTo } from '../src/lib/sim/actors/tasks.ts';
-import { itemPickupPoint, pickUp, retrieveItem, setDownItem, storeItem, useItem } from '../src/lib/sim/items/itemTasks.ts';
+import { getFromDispenser, itemPickupPoint, pickUp, retrieveItem, setDownItem, storeItem, useItem } from '../src/lib/sim/items/itemTasks.ts';
+import { dropTarget } from '../src/lib/sim/monitoring/agentDrag.ts';
 import { ITEM_REACH } from '../src/lib/sim/items/item.ts';
 import { planNext } from '../src/lib/sim/actors/planning.ts';
 import { ITEM_TYPES, itemActions } from '../src/lib/sim/items/item.ts';
 
 const drink = ITEM_TYPES.can.actions.find((action) => action.id === 'drink');
 const logWorld = () => ({ lines: [], log(text) { this.lines.push(text); }, achieve() {} });
+
+test('dispenser use animates until completion or cancellation and only one customer gets the last item', (t) => {
+  t.mock.method(Math, 'random', () => 0.5);
+  const vending = {
+    type: 'vending_machine', asset: 'vending_machine', x: 20, y: 10, w: 96, h: 96, flip: false, switchable: true,
+  };
+  const room = new Room({
+    id: 'shop', name: 'Shop', level: 1, camera: 'shop', width: 220, height: 160,
+    nav: { floor: Array.from({ length: 160 }, () => [0, 220]), exits: [] },
+    props: [vending, { ...vending, x: 120 }],
+  });
+  const [prop, otherMachine] = room.props;
+  const placement = prop.toData();
+  const world = new World({ rooms: [room], roster: [] });
+  const first = world.spawn({ ...character, id: 'first' }, room, prop.standPoint(room));
+  const second = world.spawn({ ...character, id: 'second' }, room, prop.standPoint(room));
+  for (let i = 1; i < prop.stockCapacity; i++) assert.equal(prop.dispense().type, 'can');
+
+  first.setPlan(world, [getFromDispenser(prop)]);
+  first.update(world, 1);
+  assert.equal(prop.look, 'occupied');
+  assert.equal(prop.stock, 1, 'stock is not spent while the use is playing');
+  first.setPlan(world, []);
+  assert.equal(prop.look, undefined);
+  assert.equal(prop.stock, 1);
+
+  for (const agent of [first, second]) {
+    agent.setPlan(world, [getFromDispenser(prop)]);
+    agent.update(world, 1);
+  }
+  first.update(world, 1.5);
+  second.update(world, 1.5);
+  assert.equal(first.item.type, 'can');
+  assert.equal(second.item, null);
+  assert.equal(prop.stock, 0);
+  assert.equal(prop.look, 'empty');
+  assert.equal(otherMachine.stock, otherMachine.stockCapacity, 'each placement has its own stock');
+  const drop = dropTarget(world, second, { x: prop.x, y: prop.y }, null, prop);
+  assert.equal(drop.kind, 'invalid');
+  assert.match(drop.label, /out of stock/);
+
+  prop.setOn(false);
+  assert.equal(prop.look, 'off');
+  prop.break();
+  assert.equal(prop.look, 'broken');
+  assert.equal(prop.refill(), false, 'broken dispensers need a repair first');
+  prop.repair();
+  assert.equal(prop.stock, 0, 'repairs do not restock a dispenser');
+  assert.equal(prop.refill(), true, 'maintenance can refill while the machine is switched off');
+  assert.equal(prop.look, 'off', 'refilling does not change power');
+  assert.equal(prop.dispensing, null);
+  assert.deepEqual(prop.toData(), placement, 'stock and power changes do not alter the room layout');
+});
 
 test('glowsticks activate through item actions, last three minutes, and cannot be reused', async () => {
   const room = new Room(await loadRoom('level-1-offices'));

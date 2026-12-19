@@ -7,7 +7,8 @@ export interface PropAnimation {
 }
 
 /** Looks a prop can have besides its normal one. See Prop.look in prop.ts. */
-export type PropLook = 'off' | 'broken' | 'occupied';
+const PROP_STATE_ROWS = ['off', 'broken', 'occupied', 'empty'] as const;
+export type PropLook = (typeof PROP_STATE_ROWS)[number];
 
 export interface PropSprite extends PropAnimation {
   /** Frames for other looks, cropped to the same size and alignment as `frames`. */
@@ -118,22 +119,20 @@ function automaticPropSprite(asset: string, image: PropSheetImage): PropSprite {
     ? cells[row].flatMap((populated, column) => populated ? [{ x: column * w, y: row * h, w, h }] : [])
     : [];
   const frames = framesInRow(0);
-  const off = framesInRow(1);
-  const broken = framesInRow(2);
-  const occupied = framesInRow(3);
+  const states: PropSprite['states'] = {};
+  for (const [index, look] of PROP_STATE_ROWS.entries()) {
+    const frames = framesInRow(index + 1);
+    if (frames.length) states[look] = { frames: look === 'off' ? [frames[0]] : frames };
+  }
   return {
     frames: frames.length ? frames : [{ x: 0, y: 0, w, h }],
-    states: {
-      ...(off.length ? { off: { frames: [off[0]] } } : {}),
-      ...(broken.length ? { broken: { frames: broken } } : {}),
-      ...(occupied.length ? { occupied: { frames: occupied } } : {}),
-    },
+    states,
   };
 }
 
 /**
  * Frames for `look` (the normal look if unset or not drawn yet), after checking the whole sheet.
- * Undeclared sheets animate populated cells in rows one, three and four; row two is a still off look.
+ * Undeclared sheets animate populated cells in rows one, three, four and five; row two is still.
  */
 export function propFrames(asset: string, image: PropSheetImage, look?: PropLook): readonly Rect[] {
   const sprite = PROP_SPRITES[asset] ?? automaticPropSprite(asset, image);
@@ -174,7 +173,7 @@ export function propArtworkBounds(asset: string, image: PropSheetImage, rgba: Ar
   }
   const normal = propFrames(asset, image);
   const frames = [...normal];
-  for (const look of ['off', 'broken', 'occupied'] as const) {
+  for (const look of PROP_STATE_ROWS) {
     if (hasPropLook(asset, look, image)) frames.push(...propFrames(asset, image, look));
   }
   const { w, h } = normal[0];

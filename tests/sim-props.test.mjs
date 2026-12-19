@@ -16,9 +16,9 @@ const sheet = (propCells, w = 96, h = 96) => ({
   width: propCells[0].length * w, height: propCells.length * h, propCells,
 });
 
-async function inspectedImage(file) {
+async function inspectedImage(file, cellSize = 96) {
   const { data, info } = await sharp(file).toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  return { width: info.width, height: info.height, propCells: propCellOccupancy(info, data) };
+  return { width: info.width, height: info.height, propCells: propCellOccupancy(info, data, cellSize) };
 }
 
 test('prop crops contain all artwork in each 96x96 cell', async () => {
@@ -123,7 +123,7 @@ test('automatic sheets use only populated cells in their separate state rows', (
   assert.deepEqual(propFrame(asset, singleRow, 0.6, 'off'), propFrame(asset, singleRow, 0.6));
 });
 
-test('the real glass and vending sheets detect their populated frames', async () => {
+test('real glass and dispenser sheets detect their populated frames', async () => {
   for (const asset of ['glass', 'glass_angle', 'glass_half']) {
     const image = await inspectedImage(`src/sim_assets/props/${asset}.png`);
     assert.deepEqual(image.propCells, [[true, false], [false, false], [true, false]]);
@@ -132,11 +132,26 @@ test('the real glass and vending sheets detect their populated frames', async ()
     assert.deepEqual(propFrames(asset, image, 'broken'), [{ x: 0, y: 192, w: 96, h: 96 }]);
   }
   const vending = await inspectedImage('src/sim_assets/props/vending_machine.png');
-  assert.deepEqual(vending.propCells, [[true, true], [true, false], [true, true]]);
   assert.equal(propTypeOf('vending_machine', vending).switchable, true);
   assert.equal(propTypeOf('vending_machine', vending).breakable, true);
-  assert.equal(propFrame('vending_machine', vending, 0.6, 'broken').x, 96);
-  assert.equal(propFrame('vending_machine', vending, 0.6, 'broken').y, 192);
+  for (const [look, y] of [['broken', 192], ['occupied', 288], ['empty', 384]]) {
+    assert.deepEqual(propFrame('vending_machine', vending, 0, look), { x: 0, y, w: 96, h: 96 });
+    assert.deepEqual(propFrame('vending_machine', vending, 0.6, look), { x: 96, y, w: 96, h: 96 });
+  }
+  const lunch = 'big_lunch_deposit';
+  const deposit = await inspectedImage(`src/sim_assets/props/${lunch}.png`, 192);
+  assert.equal(hasPropLook(lunch, 'occupied', deposit), false);
+  assert.deepEqual(propFrames(lunch, deposit, 'empty'), [{ x: 0, y: 768, w: 192, h: 192 }]);
+});
+
+test('all cafeteria lunch deposits remain reachable with their empty artwork included in the bounds', async () => {
+  const room = new Room(await loadRoom('level-1-cafeteria'));
+  const deposits = room.props.filter((prop) => prop.type === 'big_lunch_deposit');
+  assert.equal(deposits.length, 3);
+  for (const prop of deposits) {
+    const stand = prop.standPoint(room);
+    assert.ok(stand && room.canReach(room.doors[0].inside, stand), `Cannot reach the lunch deposit at x=${prop.x}`);
+  }
 });
 
 test('automatic sheets report incomplete cells instead of clipping artwork', () => {
@@ -158,13 +173,13 @@ test('automatic sheets report incomplete cells instead of clipping artwork', () 
   assert.throws(() => propCellOccupancy({ width: 2, height: 2 }, new Uint8Array(15)), /RGBA data matching the image size/);
 });
 
-test('artwork bounds include every used frame and state, including occupied artwork', () => {
-  const image = sheet([[true, true], [true, false], [true, false], [true, false]]);
+test('artwork bounds include every used frame and state, including occupied and empty artwork', () => {
+  const image = sheet([[true, true], [true, false], [true, false], [true, false], [false, true]]);
   const rgba = new Uint8Array(image.width * image.height * 4);
-  for (const [x, y] of [[10, 15], [141, 25], [30, 136], [5, 227], [95, 368]]) {
+  for (const [x, y] of [[10, 15], [141, 25], [30, 136], [5, 227], [95, 368], [96, 479]]) {
     rgba[(y * image.width + x) * 4 + 3] = 255;
   }
-  assert.deepEqual(propArtworkBounds('decoration', image, rgba), { x: 5, y: 15, w: 91, h: 66 });
+  assert.deepEqual(propArtworkBounds('decoration', image, rgba), { x: 0, y: 15, w: 96, h: 81 });
 
   const single = { width: 96, height: 96 };
   const pixels = new Uint8Array(96 * 96 * 4);
@@ -648,6 +663,10 @@ test('missing prop states and blank declared frames use the placeholder at the p
   drawPropSprite(ctx, legacyImage, 'legacy_fixture', 10, 20, false, 0, 'broken', placeholder);
   assert.notEqual(draws[3][0], legacyImage, 'an absent state uses the placeholder');
   assert.deepEqual(draws[3].slice(1), [0, 0, 96, 96, 10, 20, 96, 96]);
+  for (const look of ['occupied', 'empty']) {
+    drawPropSprite(ctx, legacyImage, 'legacy_fixture', 10, 20, false, 0, look, placeholder);
+    assert.equal(draws.at(-1)[0], legacyImage, `an absent ${look} row uses normal artwork`);
+  }
   assert.deepEqual(propFrames('empty_normal', sheet([[false], [true]])), [{ x: 0, y: 0, w: 96, h: 96 }]);
 });
 

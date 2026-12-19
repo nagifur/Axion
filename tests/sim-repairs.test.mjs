@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { beforeEach } from 'node:test';
-import { planRepair, REPAIR_SECONDS } from '../src/lib/sim/facility/repairs.ts';
+import { planRepair, REFILL_SECONDS, REPAIR_SECONDS } from '../src/lib/sim/facility/repairs.ts';
 import { isTrespassing, reactToTrespassing } from '../src/lib/sim/facility/trespass.ts';
 import { planNext } from '../src/lib/sim/actors/planning.ts';
 import { Room } from '../src/lib/sim/rooms/room.ts';
@@ -8,6 +8,7 @@ import { wait, trip } from '../src/lib/sim/actors/tasks.ts';
 import { exitThroughDoor } from '../src/lib/sim/facility/transport.ts';
 import { World } from '../src/lib/sim/world.ts';
 import { PROP_TYPES } from '../src/lib/sim/rendering/sprites.ts';
+import { findNeedSource } from '../src/lib/sim/actors/needsPlanning.ts';
 
 beforeEach((t) => t.mock.method(Math, 'random', () => 0.5));
 
@@ -77,6 +78,38 @@ test('maintenance walks to any broken prop and repairs only after the full durat
     assert.deepEqual(prop.toData(), before, 'starting configuration is unchanged');
     assert.equal(logs.filter(({ tone }) => tone === 'ok').length, 1);
   }
+});
+
+test('maintenance dispatches to an empty remote dispenser, claims it, and restores provisions', () => {
+  const a = makeRoom('a', 1, [], true);
+  const b = makeRoom('b', 1, [
+    { type: 'big_lunch_deposit', asset: 'big_lunch_deposit', x: 20, y: 30, w: 48, h: 48, flip: false },
+  ], true);
+  const world = new World({ rooms: [a, b], roster: [] });
+  world.arrive = () => undefined;
+  const worker = world.spawn(staff('worker', 'Maintenance', '5'), a, { x: 30, y: 110 });
+  const other = world.spawn(staff('other', 'Maintenance', '5'), a, { x: 60, y: 110 });
+  const customer = world.spawn(staff('customer', 'Researcher', '5'), b, { x: 100, y: 110 });
+  const prop = b.props[0];
+  while (prop.dispense()) {}
+  assert.equal(findNeedSource(customer, world, 'hunger'), undefined);
+  assert.equal(planRepair(customer, world), undefined);
+  const plan = planRepair(worker, world);
+  assert.match(plan[0].activity, /Heading to refill the big lunch deposit in the b/);
+  worker.setPlan(world, plan);
+  assert.equal(planRepair(other, world), undefined, 'the remote work order reserves the dispenser');
+  for (const agent of [other, customer]) agent.setPlan(world, [{ ...wait(100, 'Waiting'), interruptible: false }]);
+  for (let i = 0; i < 300 && !worker.activity.startsWith('Refilling'); i++) world.update(0.1);
+  assert.equal(worker.room.id, b.id);
+  assert.match(worker.activity, /^Refilling/);
+  assert.equal(worker.repairTarget.prop, prop);
+  assert.equal(prop.look, 'empty', 'restocking leaves the empty look visible until completion');
+  worker.update(world, REFILL_SECONDS - 0.2);
+  assert.equal(prop.stock, 0);
+  worker.update(world, 0.2);
+  assert.equal(prop.stock, prop.stockCapacity);
+  assert.equal(worker.repairTarget, undefined);
+  assert.ok(findNeedSource(customer, world, 'hunger'));
 });
 
 test('maintenance approaches and faces a configured interaction side', (t) => {
@@ -304,7 +337,7 @@ test('a work order clears maintenance for critical damage on other floors until 
   const away = world.spawn(staff('away', 'Maintenance', '1'), b, { x: 110, y: 110 });
   away.workOrderClearance = 4;
   const [home] = planRepair(away, world);
-  assert.equal(home.activity, 'Returning from a repair');
+  assert.equal(home.activity, 'Returning from a work order');
   assert.equal(home.repairTarget, undefined);
 
   const back = world.spawn(staff('back', 'Maintenance', '1'), a, { x: 30, y: 110 });

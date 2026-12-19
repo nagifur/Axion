@@ -89,7 +89,8 @@ export function placeholderFrame(image: SizedImage, width: number, height: numbe
 
 export function visualPropFrame(asset: string, image: SizedImage & PropSheetImage, time: number, look: PropLook | undefined, placeholder?: SizedImage) {
   const frame = propFrame(asset, image, time, look);
-  if (placeholder && ((look && !hasPropLook(asset, look, image)) || !frameHasPixels(image, frame))) {
+  const missingRequiredLook = (look === 'off' || look === 'broken') && !hasPropLook(asset, look, image);
+  if (placeholder && (missingRequiredLook || !frameHasPixels(image, frame))) {
     return { image: placeholderFrame(placeholder, frame.w, frame.h), frame: { x: 0, y: 0, w: frame.w, h: frame.h } };
   }
   return { image, frame };

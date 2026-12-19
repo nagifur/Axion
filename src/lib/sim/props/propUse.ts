@@ -117,7 +117,7 @@ export function useStandingProp(prop: Prop): Task {
   const release = (agent: Agent, world: World) => {
     if (!using) walk?.end?.(agent, world);
     standingUsers.get(prop)?.delete(agent);
-    prop.setStandingUser(agent, false);
+    prop.setUser(agent, false);
   };
   return {
     activity: use.activity,
@@ -158,7 +158,7 @@ export function useStandingProp(prop: Prop): Task {
         using = true;
         agent.moving = false;
         agent.facing = prop.interactionFacing;
-        if (work) prop.setStandingUser(agent, true);
+        prop.setUser(agent, true);
         refreshStatuses(agent, use);
         return false;
       }

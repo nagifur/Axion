@@ -1,4 +1,4 @@
-import type { Task } from '../actors/agent.ts';
+import type { Agent, Task } from '../actors/agent.ts';
 import type { Point, Room } from '../rooms/room.ts';
 import type { Prop } from '../props/prop.ts';
 import { distance } from '../rooms/navMap.ts';
@@ -141,29 +141,45 @@ export function getFromDispenser(prop: Prop, seconds = 2.5): Task {
   let checkedShock = false;
   const type = prop.kind.dispenses;
   if (!type) throw new Error(`The ${prop.type} does not dispense anything.`);
+  const name = prop.type.replaceAll('_', ' ');
+  const atDispenser = (agent: Agent) => {
+    if (!agent.room.props.includes(prop)) return false;
+    const stand = prop.standPoint(agent.room);
+    return !!stand && distance(agent, stand) <= 4;
+  };
+  const release = (agent: Agent) => prop.setUser(agent, false);
   return {
-    activity: `Using the ${prop.type.replaceAll('_', ' ')}`,
+    activity: `Using the ${name}`,
     interruptible: false,
     start(agent) {
       agent.facing = prop.interactionFacing;
     },
     update(agent, world, dt) {
-      if (dt > 0 && prop.broken && !checkedShock) {
+      const reachable = atDispenser(agent);
+      if (reachable && prop.broken && !checkedShock) {
+        if (dt <= 0) return false;
         checkedShock = true;
         if (tryElectricalShock(agent, world, prop)) return false;
       }
+      const usable = reachable && !!prop.dispensing && !agent.item;
+      prop.setUser(agent, usable);
       left -= dt;
       if (left > 0) return false;
-      const name = prop.type.replaceAll('_', ' ');
-      if (agent.item || prop.dispensing !== type || !agent.room.props.includes(prop)) {
+      if (!usable) {
         agent.say('?', 2);
-        world.log(`${agent.character.name} couldn't get a ${type} from the ${name} in the ${agent.room.name}.`, 'muted');
+        const reason = prop.empty ? ' (out of stock)' : '';
+        world.log(`${agent.character.name} couldn't get a ${type} from the ${name} in the ${agent.room.name}${reason}.`, 'muted');
         return true;
       }
       if (breakPropOnUse(agent, world, prop)) return true;
-      agent.receiveItem(Item.create(type));
+      const item = prop.dispense();
+      if (!item) throw new Error(`${prop.type}: stock changed during dispensing.`);
+      agent.receiveItem(item);
       world.log(`${agent.character.name} got a ${type} from the ${name} in the ${agent.room.name}.`, 'muted');
+      if (prop.empty) world.log(`The ${name} in the ${agent.room.name} is out of stock and needs a refill.`, 'warn');
       return true;
     },
+    end: release,
+    cancel: release,
   };
 }

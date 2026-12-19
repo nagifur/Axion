@@ -18,8 +18,8 @@ type NeedSource = {
   build(): Task[];
 };
 
-/** Route options, plus a broken dispenser to treat as repaired. */
-export type NeedSearch = RouteOptions & { repairedProp?: Prop };
+/** Route options, plus a dispenser whose repair or refill is being evaluated. */
+export type NeedSearch = RouteOptions & { repairedProp?: Prop; refilledProp?: Prop };
 
 /**
  * Availability and planning use the same floor-area-aware source search.
@@ -52,7 +52,8 @@ export function findNeedSource(agent: Agent, world: World, need: Need, search: N
     }
     for (const prop of room.props) {
       const type = prop.kind.dispenses;
-      if ((prop.broken && prop !== search.repairedProp) || !prop.powered || !itemTypeRestores(type, need)) continue;
+      if ((prop.broken && prop !== search.repairedProp) || (prop.empty && prop !== search.refilledProp)
+        || !prop.powered || !itemTypeRestores(type, need)) continue;
       const point = prop.standPoint(room);
       if (!point) continue;
       candidates.push({
