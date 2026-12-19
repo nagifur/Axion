@@ -23,6 +23,11 @@
       "type": "work_panel",
       "x": 434,
       "y": 51
+    },
+    {
+      "type": "electrical_transformer",
+      "x": 75,
+      "y": 61
     }
   ],
   "items": []
