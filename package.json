@@ -8,7 +8,8 @@
     "preview": "astro preview",
     "astro": "astro",
     "benchmark:sim": "node scripts/benchmark-sim.mjs",
-    "import-submission": "node scripts/import-submission.mjs"
+    "import-submission": "node scripts/import-submission.mjs",
+    "palettes": "node scripts/room-palettes.mjs"
   },
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",

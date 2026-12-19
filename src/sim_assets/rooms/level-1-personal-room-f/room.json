@@ -2,6 +2,7 @@
   "name": "Personal Room",
   "roomType": "dorm",
   "level": 1,
+  "palette": "own",
   "cameraGroup": "Personal Rooms",
   "props": [],
   "items": [],

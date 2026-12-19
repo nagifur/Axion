@@ -17,6 +17,8 @@ import { SIM_ASSETS_DIR, checkDoorAssets, imageSize, listPropTypes, propImage } 
 import { isRoomType, ROOM_TYPES } from './roomTypes.ts';
 import { isPropLayer } from '../props/prop.ts';
 import { measureShape, type RoomShape } from './roomShape.ts';
+import { roomPaletteChoice } from './roomPalettes.ts';
+import { checkRoomPalette, paintableLayers } from './roomArt.ts';
 
 export { checkShafts, linkRooms, orderRooms, type LoadedRoom } from './facilityLayout.ts';
 export { SIM_ASSETS_DIR, itemPreview, listPropTypes, propPreview } from './roomAssets.ts';
@@ -37,6 +39,7 @@ interface RoomJson {
   restroom?: unknown;
   instances?: unknown;
   foregroundDepths?: unknown;
+  palette?: unknown;
 }
 
 export interface RoomLayoutJson {
@@ -284,6 +287,13 @@ async function readRoom(id: string, assetsDir: string, layout?: RoomLayoutJson):
       foregroundDepths[file] = depth;
     }
   }
+  let paletteChoice: string | null;
+  try {
+    paletteChoice = roomPaletteChoice(json.palette, json.level, `${label}/room.json`);
+  } catch (error) {
+    throw new NavMapError(error instanceof Error ? error.message : String(error));
+  }
+  const palette = await checkRoomPalette(folder, paintableLayers({ foregrounds }), paletteChoice, label);
   const { data, info } = await sharp(path.join(folder, 'nav_map.png')).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   if (info.width !== room.width || info.height !== room.height) {
     throw new NavMapError(
@@ -375,6 +385,7 @@ async function readRoom(id: string, assetsDir: string, layout?: RoomLayoutJson):
     data: {
       id, name: json.name, level: json.level, camera, width: room.width, height: room.height,
       ...(shape ? { shape } : {}),
+      ...(palette ? { palette } : {}),
       nav, props, items, links: {}, doors: readDoors(json.doors, id, nav), elevator: readElevator(json.elevators, id, nav),
       ...(foregrounds.length ? { foregrounds } : {}),
       ...(Object.keys(foregroundDepths).length ? { foregroundDepths } : {}),

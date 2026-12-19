@@ -2,6 +2,7 @@
   "name": "Dorms",
   "roomType": "recreation",
   "level": 1,
+  "palette": "own",
   "doors": {
     "west-1": { "clearance": 1, "artSide": "east" },
     "west-2": { "clearance": 1, "artSide": "east" },

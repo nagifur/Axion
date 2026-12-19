@@ -1,0 +1,19 @@
+{
+  "$about": "Paint level-coloured parts of room.png and fg_*.png in the exact \"keys\" colours; the build swaps each for the same slot of the room's palette (\"level-<n>\" unless room.json sets \"palette\"). Only \"base\" is required: missing slots are derived from it. Guide: docs/simulation/facility.md#level-palettes",
+  "keys": {
+    "highlight": "#e8e8e8",
+    "light": "#b8b8b8",
+    "base": "#888888",
+    "shade": "#606060",
+    "dark": "#383838",
+    "glow": "#ff00ff"
+  },
+  "palettes": {
+    "level-0": { "base": "#979797", "glow": "#03ffcd" },
+    "level-1": { "base": "#859098", "shade": "#717d86", "dark": "#4f565c" },
+    "level-2": { "base": "#005e79", "shade": "#004b60", "dark": "#002f3b" },
+    "level-3": { "base": "#6eb899", "shade": "#428166", "dark": "#386653", "glow": "#3dffd6" },
+    "level-4": { "base": "#ffb84c", "shade": "#bd8128", "dark": "#7a5217", "glow": "#ff9700" },
+    "level-5": { "base": "#ff3447", "dark": "#710a13" }
+  }
+}

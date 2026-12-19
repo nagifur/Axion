@@ -43,6 +43,8 @@ export interface RoomData {
   height: number;
   /** Outline of room.png's painted art inside its void, when it has any; docked rooms meet here. */
   shape?: RoomShape;
+  /** Palette (palettes.json) painted over the key colours of room.png and its foregrounds; absent when the art uses none. */
+  palette?: string;
   /** Room-sized foreground PNG filenames; unconfigured layers draw above occupants. */
   foregrounds?: string[];
   /** Optional floor Y per foreground filename, for layers that share scene depth sorting. */

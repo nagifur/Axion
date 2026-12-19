@@ -193,6 +193,14 @@ For example, from the repository root:
 node scripts/pixel-png-to-svg.mjs public/Level_0.png public/facility/level-0.svg
 ```
 
+### Room Level Palettes
+
+Room art is painted once in grey key colours and recoloured per level at build
+time from [`palettes.json`](../src/sim_assets/rooms/palettes.json). Rooms can opt
+out with `"palette": "own"`. See
+[Level Palettes](simulation/facility.md#level-palettes) for the painting guide and
+the `npm run palettes` tool (report, preview, convert).
+
 ## Monitoring Simulation
 
 Assemble rooms, door links, and elevator openings before creating a `World`, including
@@ -220,7 +228,7 @@ Keep that order explicit when adding mechanics.
 | Folder under [`src/lib/sim/`](../src/lib/sim/) | What lives there |
 | --- | --- |
 | [`actors/`](../src/lib/sim/actors/) | Agents, creatures, rosters, planning, schedules, needs, and status effects. |
-| [`rooms/`](../src/lib/sim/rooms/) | Room loading and layout, navigation geometry, pathfinding, and room effects. |
+| [`rooms/`](../src/lib/sim/rooms/) | Room loading and layout, level palettes for room art, navigation geometry, pathfinding, and room effects. |
 | [`facility/`](../src/lib/sim/facility/) | Doors, elevators, between-room travel, security, and maintenance. |
 | [`events/`](../src/lib/sim/events/) | Facility and floor events, incidents, and earthquakes. |
 | [`props/`](../src/lib/sim/props/) and [`items/`](../src/lib/sim/items/) | Prop definitions, collisions and interaction; item definitions and tasks. |

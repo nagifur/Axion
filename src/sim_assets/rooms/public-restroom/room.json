@@ -2,6 +2,7 @@
   "name": "Restroom",
   "roomType": "restroom",
   "level": 1,
+  "palette": "own",
   "doors": {
     "south": { "clearance": 0, "style": "public_restroom" }
   },

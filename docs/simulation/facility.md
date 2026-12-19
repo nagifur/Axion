@@ -411,11 +411,102 @@ by `exits` in `room.json`, so update those references when renaming a room:
 ```text
 rooms/level-1-offices/
 |-- room.png        # The room art. Leave the elevator opening transparent.
+|                   # Paint level-coloured parts in key colours (see Level Palettes).
 |-- nav_map.png      # Same size as room.png, painted with the colours below.
 |-- room.json       # Name, optional custom camera label, and where props are placed.
 |-- fg_ceiling.png  # Optional foreground layer; same canvas size as room.png.
 `-- prototype.png   # Optional mockup; not used by the site.
 ```
+
+## Level Palettes
+
+Every level has its own colour scheme, but room art does not need to be repainted
+per level. Paint the parts that follow the level colour in grey **key colours**;
+the build swaps each key for the matching slot of the room's palette. The keys and
+palettes live in [`palettes.json`](../../src/sim_assets/rooms/palettes.json):
+
+| Slot        | Key colour | Typical use                              |
+| ----------- | ---------- | ---------------------------------------- |
+| `highlight` | `#e8e8e8`  | Brightest edges, light strips            |
+| `light`     | `#b8b8b8`  | Lit wall faces                           |
+| `base`      | `#888888`  | Main wall and floor colour               |
+| `shade`     | `#606060`  | Floor bands, recessed panels             |
+| `dark`      | `#383838`  | Trims, deep shadow, wall bases           |
+| `glow`      | `#ff00ff`  | Emissive accents (glowing strips, signs) |
+
+Everything that is not exactly a key colour is left alone, so black outlines,
+screens, signs, windows, and pipes keep their hand-painted colours. Key colours
+work in `room.png` and every `fg_*.png` layer. Props are not recoloured.
+
+### Choosing a palette
+
+A room uses `level-<n>` for its `level` by default. Set `"palette"` in
+`room.json` to change that:
+
+```json
+{ "name": "Dorms", "level": 1, "palette": "own" }
+```
+
+- Omit `"palette"` to follow the room's level. This is the right choice for most rooms.
+- Use `"own"` for rooms with bespoke colours, such as dorms, personal rooms, and
+  restrooms. Their art is drawn as painted and is never checked for key colours.
+- Use a palette name such as `"level-4"` to borrow another level's scheme.
+
+Template instances share the template folder's art, so they share its palette.
+
+### Palettes
+
+Only `base` is required. Missing slots are derived from it on the OKLCH ramp
+the existing art uses: lighter tones drift toward warm hues, darker tones toward
+cool hues, and greys stay grey. Pin any slot to override derivation, for example
+when a level's floor shade was hand-picked:
+
+```json
+"level-6": { "base": "#7a5cff", "dark": "#2b1d66", "glow": "#ffe14d" }
+```
+
+To add a level, add a `level-<n>` palette. Rooms on a level with key colours but
+no palette fail to load with an error naming the missing palette.
+
+### Painting tips and checks
+
+- Pick key colours from the swatches with the colour picker. Never type them by eye.
+- Export plain sRGB PNGs without an embedded colour profile, and with no
+  anti-aliasing or blending on key-coloured edges. A profile shifts every colour
+  slightly, so keys stop matching.
+- Room loading rejects pixels within a few RGB steps of a key
+  (for example, `#898888` instead of `#888888`). Those would silently stay grey in
+  game. The error names the file, colour, and first pixel position. Repaint the
+  pixels, or set `"palette": "own"` if the colour is intentional.
+- Recolouring happens at build time in
+  [`roomArt.ts`](../../src/lib/sim/rooms/roomArt.ts). Pages request painted
+  layers from `/sim-art/<room>/<layer>.png` (served by
+  [`[layer].png.ts`](../../src/pages/sim-art/[room]/[layer].png.ts)), with a
+  content hash for caching. Rooms without key colours keep their original image
+  URL. The colour maths and `palettes.json` validation are in
+  [`roomPalettes.ts`](../../src/lib/sim/rooms/roomPalettes.ts) and have no
+  dependencies, so tools and browser code can share them.
+
+### Palette tool
+
+[`scripts/room-palettes.mjs`](../../scripts/room-palettes.mjs) (`npm run palettes -- <command>`)
+helps with migration and review:
+
+```sh
+npm run palettes -- report                       # palette per room, % key-coloured, convertible colours
+npm run palettes -- preview --out sheet.png      # every keyed room in every palette, side by side
+npm run palettes -- preview level-2-lobby        # specific rooms, keyed or not
+npm run palettes -- convert level-1-offices      # dry run: mapping + before/after image
+npm run palettes -- convert level-1-offices --write
+```
+
+`convert` maps a hand-painted colour to a key only when it is within
+`--max-delta` (OKLab ΔE, default 0.015, which is invisible) of the palette slot
+it would become. It never merges separately painted shades into one slot,
+because that would flatten the shading. Colours just outside the threshold are
+listed by `report` as "close". Repaint those, or retry with a larger
+`--max-delta` after checking the dry-run image. Use `--to level-4` to convert a
+room into another level's palette, then set `"palette"` to match.
 
 ## Reusing a Room as Multiple Cameras
 
