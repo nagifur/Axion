@@ -2,17 +2,43 @@
   "name": "Power Room",
   "roomType": "work",
   "level": 1,
-  "props": [],
-  "items": [],
+  "props": [
+  { "type": "light", "x": 297, "y": 34 },
+  { "type": "circuit_breaker", "x": 267, "y": 61 },
+  { "type": "electrical_transformer", "x": 125, "y": 89 },
+  { "type": "electrical_transformer", "x": 413, "y": 90 }
+],
+"items": [],
   "instances": [
     {
-      "id": "power-room",
+      "id": "level-0-power-room",
+      "level": 0,
+      "exits": { "east": { "room": "level-0-main-entrance", "door": "west-1" }}
+    },
+    
+    {
+      "id": "level-1-power-room",
       "exits": { "east": "level-1-offices" }
     },
     {
       "id": "level-2-power-room",
       "level": 2,
       "exits": { "west": "level-2-lobby" }
-    }
+    },
+    {
+      "id": "level-3-power-room",
+      "level": 3,
+      "exits": { "west": "level-3-main-entrance" }
+    },
+  {
+    "id": "level-4-power-room",
+    "level": 4,
+    "exits": { "west": "level-4-gallery" }
+  },
+  {
+    "id": "level-5-power-room",
+    "level": 5,
+    "exits": { "west": "level-5-side-entry" }
+  }
   ]
 }
