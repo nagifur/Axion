@@ -9,6 +9,7 @@ import { toSimCharacter, toSimCreature, toSimImpostor, type SimCharacter } from 
 import type { MonitorConfig } from '../lib/sim/monitoring/monitor';
 import { itemPreview, listPropTypes, loadFacility, propPreview, SIM_ASSETS_DIR } from '../lib/sim/rooms/roomLoader';
 import { paintedLayers, paintedLayerVersion } from '../lib/sim/rooms/roomArt';
+import { roomArtId, type RoomData } from '../lib/sim/rooms/room';
 import { particleAsset } from '../lib/sim/rooms/particles';
 import { propTypeOf } from '../lib/sim/rendering/sprites';
 import { COLLISIONS_FILE } from '../lib/sim/props/propCollisions';
@@ -48,20 +49,23 @@ const screenAspect = feedAspect(rooms);
 const roomAspect = (room: { width: number; height: number }) => room.width / room.height;
 // Rooms whose art uses palette key colours load a painted copy (src/pages/sim-art/); see roomArt.ts.
 const paintedArt = new Map(await Promise.all(paintedLayers(rooms).map(async (layer) =>
-  [`${layer.room}/${layer.file}`, `${base}/${layer.route}?v=${await paintedLayerVersion(layer, SIM_ASSETS_DIR)}`] as const)));
-const roomArt = (id: string, file: string) => {
-  const painted = paintedArt.get(`${id}/${file}`);
-  if (painted) return painted;
+  [layer.route, `${base}/${layer.route}?v=${await paintedLayerVersion(layer, SIM_ASSETS_DIR)}`] as const)));
+const roomArt = (room: RoomData, file: string) => {
+  if (room.palette) {
+    const route = `sim-art/${roomArtId(room)}/${file}`;
+    const painted = paintedArt.get(route);
+    if (!painted) throw new Error(`Missing painted art: ${route}`);
+    return painted;
+  }
+  const id = room.templateId ?? room.id;
   const image = (file === 'room.png' ? roomImages : foregroundImages)[`../sim_assets/rooms/${id}/${file}`]?.default;
   if (!image) throw new Error(`Missing src/sim_assets/rooms/${id}/${file}`);
   return image.src;
 };
-const roomAssets = Object.fromEntries([...new Set(rooms.map((room) => room.templateId ?? room.id))].map((id) =>
-  [`room:${id}`, roomArt(id, 'room.png')]));
-const foregroundAssets = Object.fromEntries(rooms.flatMap((room) => {
-  const id = room.templateId ?? room.id;
-  return (room.foregrounds ?? []).map((file) => [`foreground:${id}:${file}`, roomArt(id, file)]);
-}));
+const artSources = [...new Map(rooms.map((room) => [roomArtId(room), room])).entries()];
+const roomAssets = Object.fromEntries(artSources.map(([id, room]) => [`room:${id}`, roomArt(room, 'room.png')]));
+const foregroundAssets = Object.fromEntries(artSources.flatMap(([id, room]) =>
+  (room.foregrounds ?? []).map((file) => [`foreground:${id}:${file}`, roomArt(room, file)])));
 
 // Camera buttons are laid out like a floor plan per level: west/east are columns, north is up.
 // Grid tracks alternate between rooms and thin corridor tracks that show which rooms connect.

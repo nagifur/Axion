@@ -405,8 +405,9 @@ happen. Rendering lives in [`monitorIncidents.ts`](../../src/lib/sim/monitoring/
 ## Adding a Room
 
 Each room is a folder in [`src/sim_assets/rooms/`](../../src/sim_assets/rooms/).
-Name room folders with lowercase kebab-case; the folder name is the room ID used
-by `exits` in `room.json`, so update those references when renaming a room:
+Name room folders with lowercase kebab-case. The folder name is the room ID used
+by `exits` unless the folder defines [room instances](#reusing-a-room-on-multiple-floors).
+In that case, use the individual instance IDs in `exits`.
 
 ```text
 rooms/level-1-offices/
@@ -452,7 +453,9 @@ A room uses `level-<n>` for its `level` by default. Set `"palette"` in
   restrooms. Their art is drawn as painted and is never checked for key colours.
 - Use a palette name such as `"level-4"` to borrow another level's scheme.
 
-Template instances share the template folder's art, so they share its palette.
+Instances share the source art, not necessarily the colours. By default, keyed art
+takes each instance's floor colours. If the template explicitly sets `"palette"`,
+that choice applies to every instance, including `"own"`.
 
 ### Palettes
 
@@ -480,8 +483,8 @@ no palette fail to load with an error naming the missing palette.
   pixels, or set `"palette": "own"` if the colour is intentional.
 - Recolouring happens at build time in
   [`roomArt.ts`](../../src/lib/sim/rooms/roomArt.ts). Pages request painted
-  layers from `/sim-art/<room>/<layer>.png` (served by
-  [`[layer].png.ts`](../../src/pages/sim-art/[room]/[layer].png.ts)), with a
+  layers from `/sim-art/<room>/<palette>/<layer>.png` (served by
+  [`[layer].png.ts`](../../src/pages/sim-art/[room]/[palette]/[layer].png.ts)), with a
   content hash for caching. Rooms without key colours keep their original image
   URL. The colour maths and `palettes.json` validation are in
   [`roomPalettes.ts`](../../src/lib/sim/rooms/roomPalettes.ts) and have no
@@ -508,15 +511,44 @@ listed by `report` as "close". Repaint those, or retry with a larger
 `--max-delta` after checking the dry-run image. Use `--to level-4` to convert a
 room into another level's palette, then set `"palette"` to match.
 
-## Reusing a Room as Multiple Cameras
+## Reusing a Room on Multiple Floors
 
-When rooms have the same layout, artwork and starting props, one folder can define
-multiple independent room instances. Add `cameraGroup` and an `instances` array to
-the template's `room.json`, with a unique ID, name and exits for each instance.
-Camera labels are automatic; an instance can optionally set `camera` to a custom
-label. The template's own name is still required, but the template itself is not
-a camera and its `camera` label is not inherited. Put exits on the instances, not the template.
-For example:
+Use `instances` when rooms share artwork, a nav map, and starting props and items.
+The folder becomes a template: only the entries in `instances` are placed. Leave
+out `cameraGroup` for ordinary floor-plan rooms such as restrooms, utility rooms,
+or corridors. For example, [Power Room](../../src/sim_assets/rooms/power-room/room.json)
+keeps its Level 1 placement and adds a room east of the Level 2 lobby:
+
+```json
+{
+  "name": "Power Room",
+  "level": 1,
+  "roomType": "work",
+  "instances": [
+    { "id": "power-room", "exits": { "east": "level-1-offices" } },
+    { "id": "level-2-power-room", "level": 2, "exits": { "west": "level-2-lobby" } }
+  ]
+}
+```
+
+- Give each placement a unique kebab-case `id`. An existing room can keep its
+  original ID, as the Level 1 Power Room does, so links to it still work.
+- An instance inherits the template's `name` and `level` unless it overrides them.
+  Camera labels are automatic by floor unless the instance sets `camera`; the
+  template's `camera` label is not inherited.
+- Put `exits` on the instances, not the template. A room's `west` exit linking
+  to the lobby's `east` door puts the room to the right of the lobby on the map.
+  The link is two-way even though it's only written once. Leave a door unlinked
+  only if it should lead off camera.
+
+Each instance has independent runtime props, items, and doors. The prop editor
+saves placements to the shared template, so its changes apply to every instance
+on reload.
+
+### Grouping cameras
+
+Add `cameraGroup` only when you want the instance feeds listed separately below the
+floor plan, as with dorm rooms and containment cells:
 
 ```json
 {
@@ -536,11 +568,7 @@ For example:
 }
 ```
 
-The shared image, nav map, props and items come from the template folder. Each
-instance has its own runtime props, items, doors and ID; the prop editor points
-back to the shared template, so saved placement changes apply to all instances.
-Their cameras appear in a responsive group below the normal floor-plan map,
-shown only while its connecting room or one of its own feeds is being watched.
+The group appears while its connecting room or one of its own feeds is being watched.
 Each group shows its feed count and clickable **Connected to** room labels:
 Personal Rooms connect to Dorms, and Heavy Containment Cells connect to Heavy
 Containment. Matching group labels and feed counts appear on those floor-plan

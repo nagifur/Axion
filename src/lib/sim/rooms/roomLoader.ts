@@ -17,8 +17,8 @@ import { SIM_ASSETS_DIR, checkDoorAssets, imageSize, listPropTypes, propImage } 
 import { isRoomType, ROOM_TYPES } from './roomTypes.ts';
 import { isPropLayer } from '../props/prop.ts';
 import { measureShape, type RoomShape } from './roomShape.ts';
-import { roomPaletteChoice } from './roomPalettes.ts';
-import { checkRoomPalette, paintableLayers } from './roomArt.ts';
+import { levelPaletteName, roomPaletteChoice } from './roomPalettes.ts';
+import { hasKeyedArt, paintableLayers, requireRoomPalette } from './roomArt.ts';
 
 export { checkShafts, linkRooms, orderRooms, type LoadedRoom } from './facilityLayout.ts';
 export { SIM_ASSETS_DIR, itemPreview, listPropTypes, propPreview } from './roomAssets.ts';
@@ -50,6 +50,17 @@ export interface RoomLayoutJson {
 type UnlabelledRoom = Omit<LoadedRoom, 'data'> & {
   data: Omit<RoomData, 'camera'> & { camera?: string };
 };
+
+interface RoomInstance {
+  id: string;
+  name: string;
+  level: number;
+  camera?: string;
+  palette?: string;
+  exits: Map<string, DeclaredExit>;
+}
+
+type RoomSource = UnlabelledRoom & { instances?: RoomInstance[] };
 
 function readCamera(raw: unknown, label: string): string | undefined {
   if (raw === undefined) return undefined;
@@ -88,18 +99,18 @@ function labelCameras(rooms: UnlabelledRoom[]): LoadedRoom[] {
   });
 }
 
-function readExits(raw: unknown, id: string): Map<string, DeclaredExit> {
+function readExits(raw: unknown, label: string): Map<string, DeclaredExit> {
   const exits = new Map<string, DeclaredExit>();
   if (raw === undefined) return exits;
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    throw new NavMapError(`${roomJsonPath(id)}: "exits" should look like { "west": "other-room-folder" }.`);
+    throw new NavMapError(`${label}: "exits" should look like { "west": "other-room-id" }.`);
   }
   for (const [door, value] of Object.entries(raw)) {
     if (typeof value === 'string') exits.set(door, { room: value });
     else if (value && typeof value === 'object' && typeof value.room === 'string' && (value.door === undefined || typeof value.door === 'string')) {
       exits.set(door, { room: value.room, door: value.door });
     } else {
-      throw new NavMapError(`${roomJsonPath(id)}: exit "${door}" should be a room folder name, or { "room": "...", "door": "..." }.`);
+      throw new NavMapError(`${label}: exit "${door}" should be a room ID, or { "room": "...", "door": "..." }.`);
     }
   }
   return exits;
@@ -208,14 +219,45 @@ function readElevator(raw: unknown, id: string, nav: RoomData['nav']): RoomData[
   return { shaft, big: big ?? false };
 }
 
-async function readRoom(id: string, assetsDir: string, layout?: RoomLayoutJson): Promise<UnlabelledRoom> {
+function readInstances(raw: unknown, label: string, defaults: { name: string; level: number }): RoomInstance[] {
+  if (!Array.isArray(raw) || !raw.length) {
+    throw new NavMapError(`${label}: "instances" needs a non-empty array.`);
+  }
+  return raw.map((entry: unknown, index) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry) ||
+      !('id' in entry) || typeof entry.id !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(entry.id)) {
+      throw new NavMapError(`${label}: instance ${index + 1} needs a kebab-case "id".`);
+    }
+    const where = `${label}: instance ${index + 1}`;
+    for (const key of Object.keys(entry)) {
+      if (!['id', 'name', 'level', 'camera', 'exits'].includes(key)) {
+        throw new NavMapError(`${where} has unknown property "${key}".`);
+      }
+    }
+    const name = 'name' in entry ? entry.name : defaults.name;
+    const level = 'level' in entry ? entry.level : defaults.level;
+    if (typeof name !== 'string' || !name.trim()) {
+      throw new NavMapError(`${where}: "name" must be non-empty text, or omit it to use the template name.`);
+    }
+    if (typeof level !== 'number' || !Number.isSafeInteger(level)) {
+      throw new NavMapError(`${where}: "level" must be a whole number, or omit it to use the template level.`);
+    }
+    return {
+      id: entry.id, name, level,
+      camera: readCamera('camera' in entry ? entry.camera : undefined, where),
+      exits: readExits('exits' in entry ? entry.exits : undefined, where),
+    };
+  });
+}
+
+async function readRoom(id: string, assetsDir: string, layout?: RoomLayoutJson): Promise<RoomSource> {
   const folder = path.join(assetsDir, 'rooms', id);
   const label = `sim_assets/rooms/${id}`;
   const json = JSON.parse(await readFile(path.join(folder, 'room.json'), 'utf8')) as RoomJson;
   if (layout) Object.assign(json, layout);
 
-  if (typeof json.name !== 'string' || typeof json.level !== 'number') {
-    throw new NavMapError(`${label}/room.json: needs "name" (text) and "level" (number).`);
+  if (typeof json.name !== 'string' || !json.name.trim() || typeof json.level !== 'number' || !Number.isSafeInteger(json.level)) {
+    throw new NavMapError(`${label}/room.json: needs "name" (non-empty text) and "level" (whole number).`);
   }
   const camera = readCamera(json.camera, `${label}/room.json`);
   if (json.cameraGroup !== undefined && (typeof json.cameraGroup !== 'string' || !json.cameraGroup.trim())) {
@@ -230,31 +272,12 @@ async function readRoom(id: string, assetsDir: string, layout?: RoomLayoutJson):
       throw new NavMapError(`${label}/room.json: "${flag}" must be true or false.`);
     }
   }
-  let instances: LoadedRoom['instances'];
+  let instances: RoomInstance[] | undefined;
   if (json.instances !== undefined) {
-    if (!Array.isArray(json.instances) || !json.instances.length || typeof json.cameraGroup !== 'string') {
-      throw new NavMapError(`${label}/room.json: "instances" needs a non-empty array and a "cameraGroup".`);
-    }
     if (json.exits !== undefined) {
       throw new NavMapError(`${label}/room.json: put "exits" on each instance, not on the template.`);
     }
-    instances = json.instances.map((entry, index) => {
-      if (!entry || typeof entry !== 'object' || Array.isArray(entry) ||
-        typeof entry.id !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(entry.id) ||
-        typeof entry.name !== 'string' || !entry.name.trim()) {
-        throw new NavMapError(`${label}/room.json: instance ${index + 1} needs a kebab-case "id" and non-empty "name".`);
-      }
-      for (const key of Object.keys(entry)) {
-        if (!['id', 'name', 'camera', 'exits'].includes(key)) {
-          throw new NavMapError(`${label}/room.json: instance ${index + 1} has unknown property "${key}".`);
-        }
-      }
-      return {
-        id: entry.id, name: entry.name,
-        camera: readCamera(entry.camera, `${label}/room.json: instance ${index + 1}`),
-        exits: readExits(entry.exits, id),
-      };
-    });
+    instances = readInstances(json.instances, `${label}/room.json`, { name: json.name, level: json.level });
   } else if (json.cameraGroup !== undefined) {
     throw new NavMapError(`${label}/room.json: "cameraGroup" requires "instances".`);
   }
@@ -293,7 +316,14 @@ async function readRoom(id: string, assetsDir: string, layout?: RoomLayoutJson):
   } catch (error) {
     throw new NavMapError(error instanceof Error ? error.message : String(error));
   }
-  const palette = await checkRoomPalette(folder, paintableLayers({ foregrounds }), paletteChoice, label);
+  let palette: string | undefined;
+  if (paletteChoice !== null && await hasKeyedArt(folder, paintableLayers({ foregrounds }), label)) {
+    palette = requireRoomPalette(paletteChoice, `${label}/room.json`);
+    for (const instance of instances ?? []) {
+      const choice = json.palette === undefined ? levelPaletteName(instance.level) : palette;
+      instance.palette = requireRoomPalette(choice, `${label}/room.json: instance "${instance.id}"`);
+    }
+  }
   const { data, info } = await sharp(path.join(folder, 'nav_map.png')).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   if (info.width !== room.width || info.height !== room.height) {
     throw new NavMapError(
@@ -394,7 +424,7 @@ async function readRoom(id: string, assetsDir: string, layout?: RoomLayoutJson):
       ...(json.restroom ? { restroom: true } : {}),
       ...(json.roomType !== undefined ? { roomType: json.roomType } : {}),
     },
-    exits: readExits(json.exits, id),
+    exits: readExits(json.exits, `${label}/room.json`),
     instances,
   };
 }
@@ -404,7 +434,7 @@ export async function validateRoomLayout(id: string, layout: RoomLayoutJson, ass
   await readRoom(id, assetsDir, layout);
 }
 
-/** Loads a single room on its own, without connecting its doors to other rooms. */
+/** Loads a room folder on its own, using template defaults and without linking doors. */
 export async function loadRoom(id: string, assetsDir = SIM_ASSETS_DIR): Promise<RoomData> {
   const [{ data }] = labelCameras([await readRoom(id, assetsDir)]);
   await checkDoorAssets([data], assetsDir);
@@ -417,12 +447,9 @@ export async function loadFacility(assetsDir = SIM_ASSETS_DIR): Promise<RoomData
   const ids = folders.filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
   const templates = await Promise.all(ids.map((id) => readRoom(id, assetsDir)));
   const expanded = templates.flatMap((template): UnlabelledRoom[] => template.instances
-    ? template.instances.map((instance) => ({
-      data: {
-        ...structuredClone(template.data),
-        id: instance.id, templateId: template.data.id, name: instance.name, camera: instance.camera,
-      },
-      exits: instance.exits,
+    ? template.instances.map(({ exits, ...placement }) => ({
+      data: { ...structuredClone(template.data), ...placement, templateId: template.data.id },
+      exits,
     }))
     : [template]);
   const seen = new Set<string>();

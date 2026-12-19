@@ -1,0 +1,18 @@
+{
+  "name": "Power Room",
+  "roomType": "work",
+  "level": 1,
+  "props": [],
+  "items": [],
+  "instances": [
+    {
+      "id": "power-room",
+      "exits": { "east": "level-1-offices" }
+    },
+    {
+      "id": "level-2-power-room",
+      "level": 2,
+      "exits": { "west": "level-2-lobby" }
+    }
+  ]
+}

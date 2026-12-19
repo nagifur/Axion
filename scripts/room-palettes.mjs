@@ -101,6 +101,14 @@ async function report() {
       : !keyed ? `${room.paletteName}, not converted`
         : `${room.paletteName}, ${percent(keyed, total)} painted by palette`;
     console.log(`${pad(id, 32)} L${room.json.level}  ${status}${palette || room.own ? '' : '  (no such palette!)'}`);
+    if (room.json.instances && room.json.palette === undefined) {
+      const levels = new Set(room.json.instances.map((instance) => instance.level ?? room.json.level));
+      levels.delete(room.json.level);
+      for (const level of levels) {
+        const name = levelPaletteName(level);
+        console.log(`    L${level} instances: ${name}${keyed && !ROOM_PALETTES.has(name) ? '  (no such palette!)' : ''}`);
+      }
+    }
     for (const layer of room.layers) {
       for (const miss of scanKeyColors(layer.rgba, layer.width).nearMisses) {
         console.log(`    ! ${layer.file}: ${hex(miss.color)} ×${miss.count} at (${miss.x}, ${miss.y}) is almost key "${miss.slot}"`);

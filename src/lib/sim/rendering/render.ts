@@ -1,5 +1,5 @@
 import { Creature } from '../actors/creature.ts';
-import type { Point, Room } from '../rooms/room.ts';
+import { roomArtId, type Point, type Room } from '../rooms/room.ts';
 import { propDepth, propDepthAt, type Prop } from '../props/prop.ts';
 import type { Item } from '../items/item.ts';
 import type { Remains } from '../vore/remains.ts';
@@ -275,7 +275,7 @@ export class Renderer extends ActorRenderer {
   }
 
   private drawForeground(file: string, world: World, reveal: ForegroundReveal, depth?: number) {
-    const asset = `foreground:${this.room.templateId ?? this.room.id}:${file}`;
+    const asset = `foreground:${roomArtId(this.room)}:${file}`;
     const image = requireAsset(this.assets, asset);
     const mask = this.foregroundMasks.get(asset, image, { x: 0, y: 0, w: image.width, h: image.height });
     const px = reveal.pointer ? Math.floor(reveal.pointer.x) : -1;
@@ -299,7 +299,7 @@ export class Renderer extends ActorRenderer {
 
     // Everything visible through openings in the room art is drawn first, then the room covers it.
     this.drawElevator(world, highlights);
-    ctx.drawImage(requireAsset(assets, `room:${room.templateId ?? room.id}`), 0, 0);
+    ctx.drawImage(requireAsset(assets, `room:${roomArtId(room)}`), 0, 0);
     this.drawPassageDoors(world);
     if (this.underlay) {
       ctx.save();

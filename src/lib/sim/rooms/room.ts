@@ -24,6 +24,12 @@ export interface ExitLink {
   door: string;
 }
 
+/** Shared art is keyed by source folder and, for painted art, the palette applied to it. */
+export function roomArtId({ id, templateId, palette }: Pick<RoomData, 'id' | 'templateId' | 'palette'>): string {
+  const folder = templateId ?? id;
+  return palette ? `${folder}/${palette}` : folder;
+}
+
 /** Everything the browser needs to rebuild a room. Produced at build time by roomLoader.ts. */
 export interface RoomData {
   id: string;
@@ -131,6 +137,7 @@ export class Room {
   power: LevelPower = 'normal';
   readonly id: string;
   readonly templateId?: string;
+  readonly palette?: string;
   /** Assigned per session; stays reserved while a shapeshifter is away. */
   readonly cell?: { creatureId: string | null };
   readonly restroom: boolean;
@@ -166,6 +173,7 @@ export class Room {
   constructor(data: RoomData) {
     this.id = data.id;
     this.templateId = data.templateId;
+    this.palette = data.palette;
     if (data.containmentCell) this.cell = { creatureId: null };
     this.roomType = data.roomType ?? (data.restroom ? 'restroom' : 'corridor');
     this.personal = roomTypeDefinition(this).personal === true;

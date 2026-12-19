@@ -7,7 +7,8 @@ import test from 'node:test';
 import sharp from 'sharp';
 import { roomLayoutDevSave } from '../src/lib/sim/editor/server/roomLayoutDevSave.ts';
 import { ROOM_LAYOUT_SAVE_PATH } from '../src/lib/sim/editor/propEditor.ts';
-import { loadRoom } from '../src/lib/sim/rooms/roomLoader.ts';
+import { loadFacility } from '../src/lib/sim/rooms/roomLoader.ts';
+import { Room } from '../src/lib/sim/rooms/room.ts';
 
 async function setup(t) {
   const root = await realpath(await mkdtemp(path.join(tmpdir(), 'axion-room-save-')));
@@ -26,8 +27,8 @@ async function setup(t) {
     png(path.join(assets, 'items', 'can.png'), 96, 96, '#ffffff'),
   ]);
   const original = {
-    name: 'Test', level: 1, roomType: 'work', cameraGroup: 'shared',
-    instances: [{ id: 'test-instance', name: 'Instance', exits: {} }],
+    name: 'Test', level: 1, roomType: 'work',
+    instances: [{ id: 'test-instance' }, { id: 'test-other-floor', level: 2 }],
     doors: {}, customMetadata: { keep: [1, 2, 3] },
     props: [{ type: 'fixture', x: 0, y: 0 }],
     items: [{ type: 'can', x: 10, y: 20 }],
@@ -60,11 +61,17 @@ test('room saves replace only props/items, reload correctly, and suppress only t
   assert.deepEqual(await request({ room: 'test-room', layout }), { status: 204, text: '' });
   const text = await readFile(file, 'utf8');
   assert.deepEqual(JSON.parse(text), { ...original, ...layout });
-  const loaded = await loadRoom('test-room', assets);
-  assert.equal(loaded.props[0].x, -3);
-  assert.equal(loaded.props[0].layer, 'foreground');
-  assert.equal(loaded.props[0].interactionSide, 'left');
-  assert.equal(loaded.items[0].flip, true);
+  const rooms = await loadFacility(assets);
+  assert.deepEqual(rooms.map(({ level }) => level), [1, 2]);
+  for (const loaded of rooms) {
+    assert.equal(loaded.props[0].x, -3);
+    assert.equal(loaded.props[0].layer, 'foreground');
+    assert.equal(loaded.props[0].interactionSide, 'left');
+    assert.equal(loaded.items[0].flip, true);
+  }
+  const [first, second] = rooms.map((data) => new Room(data));
+  assert.notEqual(first.props[0], second.props[0]);
+  assert.notEqual(first.items[0], second.items[0]);
   assert.deepEqual(await plugin.handleHotUpdate({ file, read: async () => text }), []);
   assert.equal(await plugin.handleHotUpdate({ file, read: async () => `${text}\n` }), undefined);
   assert.deepEqual(await request({ room: 'test-room', layout: { props: [], items: [] } }), { status: 204, text: '' });

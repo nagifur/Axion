@@ -147,7 +147,10 @@ test('instance configuration rejects duplicates and misplaced exits', async (t) 
   await write();
   await assert.rejects(loadFacility(assets), /put "exits" on each instance/);
   delete json.exits;
-  delete json.cameraGroup;
+  json.instances = [];
   await write();
-  await assert.rejects(loadFacility(assets), /non-empty array and a "cameraGroup"/);
+  await assert.rejects(loadFacility(assets), /"instances" needs a non-empty array/);
+  delete json.instances;
+  await write();
+  await assert.rejects(loadFacility(assets), /"cameraGroup" requires "instances"/);
 });

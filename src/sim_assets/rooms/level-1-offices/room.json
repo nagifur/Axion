@@ -8,7 +8,6 @@
     "east": { "clearance": 1 }
   },
   "exits": {
-    "west": "level-1-pipe-room",
     "east": "level-1-rec-room"
   },
   "props": [

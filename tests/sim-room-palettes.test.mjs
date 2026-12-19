@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import { loadFacility, loadRoom } from '../src/lib/sim/rooms/roomLoader.ts';
-import { paintedLayers } from '../src/lib/sim/rooms/roomArt.ts';
+import { paintArtLayer, paintedLayers } from '../src/lib/sim/rooms/roomArt.ts';
 import {
   KEY_COLORS, paintPixels, paletteSwap, parsePalettes, roomPaletteChoice, ROOM_PALETTES, scanKeyColors, toOklch,
 } from '../src/lib/sim/rooms/roomPalettes.ts';
@@ -102,10 +102,42 @@ test('loading rejects art that would silently stay grey', async (t) => {
   await assert.rejects(loadRoom('painted', await paletteRoom(t, { level: 42 }, paintKey)), /no "level-42" palette/);
 });
 
-test('painted art is served once per room folder, foreground layers included', async () => {
+test('painted art is served once per source and palette, foreground layers included', async () => {
   const rooms = await loadFacility();
   const layers = paintedLayers(rooms);
   assert.equal(new Set(layers.map((layer) => layer.route)).size, layers.length);
-  assert.ok(layers.some((layer) => layer.route === 'sim-art/level-1-cafeteria/fg_counter.png' && layer.palette === 'level-1'));
+  assert.ok(layers.some((layer) => layer.route === 'sim-art/level-1-cafeteria/level-1/fg_counter.png' && layer.palette === 'level-1'));
   assert.ok(rooms.filter((room) => room.palette).every((room) => room.palette === `level-${room.level}`));
+});
+
+test('placements of keyed templates get distinct floor colours and share assets when palettes match', async (t) => {
+  const instances = [{ id: 'one' }, { id: 'two', level: 2 }, { id: 'three', level: 2 }];
+  const assets = await paletteRoom(t, { instances }, paintKey);
+  const folder = path.join(assets, 'rooms', 'painted');
+  await copyFile(path.join(folder, 'room.png'), path.join(folder, 'fg_wall.png'));
+  const rooms = await loadFacility(assets);
+  assert.deepEqual(Object.fromEntries(rooms.map(({ id, palette }) => [id, palette])), {
+    one: 'level-3', two: 'level-2', three: 'level-2',
+  });
+  const layers = paintedLayers(rooms);
+  assert.deepEqual(layers.map(({ route }) => route).sort(), [
+    'sim-art/painted/level-2/fg_wall.png', 'sim-art/painted/level-2/room.png',
+    'sim-art/painted/level-3/fg_wall.png', 'sim-art/painted/level-3/room.png',
+  ]);
+  for (const { file, palette } of layers) {
+    const colours = ROOM_PALETTES.get(palette);
+    const { rgba: pixels } = await paintArtLayer(folder, file, colours);
+    assert.deepEqual([...pixels.subarray(0, 4)], [...channelsOf(colours.base), 255]);
+  }
+
+  const write = (overrides) => writeFile(path.join(folder, 'room.json'), JSON.stringify({
+    name: 'Painted', level: 3, instances, ...overrides,
+  }));
+  instances[1].level = 42;
+  await write({});
+  await assert.rejects(loadFacility(assets), /instance "two".*no "level-42" palette/);
+  await write({ palette: 'level-4' });
+  assert.equal(paintedLayers(await loadFacility(assets)).length, 2, 'a fixed palette is shared across floors');
+  await write({ palette: 'own' });
+  assert.deepEqual(paintedLayers(await loadFacility(assets)), []);
 });

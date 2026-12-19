@@ -1,13 +1,13 @@
 // Build-time only: checks room art against its level palette and paints the key colours.
 // The browser never recolours anything; painted layers are served as plain sRGB PNGs from
-// src/pages/sim-art/[room]/[layer].png.ts, so every renderer draws them like any other image.
+// src/pages/sim-art/[room]/[palette]/[layer].png.ts, so every renderer draws them like any other image.
 
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
 import { NavMapError } from './navMap.ts';
-import type { RoomData } from './room.ts';
+import { roomArtId, type RoomData } from './room.ts';
 import {
   hex, KEY_COLORS, paintPixels, PALETTE_SLOTS, PALETTES_FILE, paletteSwap, ROOM_PALETTES, scanKeyColors,
   type RoomPalette,
@@ -34,14 +34,9 @@ export async function readArtLayer(folder: string, file: string): Promise<ArtLay
 /** Every layer of a room folder that a palette applies to. */
 export const paintableLayers = (room: Pick<RoomData, 'foregrounds'>) => ['room.png', ...(room.foregrounds ?? [])];
 
-/**
- * Decides which palette paints a room's art, given its room.json choice (null = "own").
- * Returns undefined when nothing needs painting. Throws for near-miss key colours, which would
- * otherwise silently stay grey, and for key colours on a level without a palette.
- */
-export async function checkRoomPalette(folder: string, files: string[], choice: string | null, label: string): Promise<string | undefined> {
-  if (choice === null) return undefined;
-  let keyed = 0;
+/** Scan the source art once, regardless of how many palettes are applied to it. */
+export async function hasKeyedArt(folder: string, files: string[], label: string): Promise<boolean> {
+  let keyed = false;
   for (const file of files) {
     const layer = await readArtLayer(folder, file);
     const scan = scanKeyColors(layer.rgba, layer.width);
@@ -58,9 +53,12 @@ export async function checkRoomPalette(folder: string, files: string[], choice: 
         ` Or add "palette": "own" to room.json to keep this room's colours as painted.`,
       );
     }
-    keyed += PALETTE_SLOTS.reduce((sum, slot) => sum + scan.keyed[slot], 0);
+    keyed ||= PALETTE_SLOTS.some((slot) => scan.keyed[slot] > 0);
   }
-  if (!keyed) return undefined;
+  return keyed;
+}
+
+export function requireRoomPalette(choice: string, label: string): string {
   if (!ROOM_PALETTES.has(choice)) {
     throw new NavMapError(
       `${label}: the art uses palette key colours, but ${PALETTES_FILE} has no "${choice}" palette. ` +
@@ -82,22 +80,22 @@ export async function encodePng({ rgba, width, height }: Pick<ArtLayer, 'rgba' |
 }
 
 export interface PaintedLayer {
-  /** Room folder (the template's, for camera groups). */
+  /** Source room folder. */
   room: string;
   file: string;
   palette: string;
-  /** Site path, without base or version: sim-art/<room>/<layer>.png. */
+  /** Site path, without base or version: sim-art/<room>/<palette>/<layer>.png. */
   route: string;
 }
 
-/** The painted art layers needed by a facility, once per room folder. */
+/** The painted art layers needed by a facility, once per folder and palette. */
 export function paintedLayers(rooms: RoomData[]): PaintedLayer[] {
   const layers = new Map<string, PaintedLayer>();
   for (const room of rooms) {
     if (!room.palette) continue;
     const folder = room.templateId ?? room.id;
     for (const file of paintableLayers(room)) {
-      const route = `sim-art/${folder}/${file}`;
+      const route = `sim-art/${roomArtId(room)}/${file}`;
       layers.set(route, { room: folder, file, palette: room.palette, route });
     }
   }

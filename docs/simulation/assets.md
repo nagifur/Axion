@@ -455,7 +455,9 @@ enter and leave on the room side: right of `west`, left of `east`, below `north`
 above `south`. That floor must still connect to the rest of the room with standing
 room, not just a one-pixel seam. When one wall has several doors
 they are numbered left to right as they appear in the image: `west-1`, `west-2`. In
-`room.json`, `exits` says which room each door leads to:
+`room.json`, `exits` says which room each door leads to. For
+[room instances](facility.md#reusing-a-room-on-multiple-floors), put `exits` on
+each placement and use instance IDs as targets:
 
 ```json
 "exits": {

@@ -11,7 +11,7 @@
     }
   },
   "exits": {
-    "east": "level-1-offices"
+    "east": "power-room"
   },
   "props": [
     {

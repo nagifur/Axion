@@ -10,7 +10,6 @@ export interface DeclaredExit {
 export interface LoadedRoom {
   data: RoomData;
   exits: Map<string, DeclaredExit>;
-  instances?: { id: string; name: string; camera?: string; exits: Map<string, DeclaredExit> }[];
 }
 
 export const roomJsonPath = (id: string) => `sim_assets/rooms/${id}/room.json`;
@@ -157,7 +156,7 @@ export function checkShafts(rooms: RoomData[]) {
       const other = stops.get(key);
       if (other) {
         throw new NavMapError(
-          `${roomJsonPath(room.id)}: elevator shaft "${shaft}" already stops on level ${room.level} in ${other.id}. ` +
+          `${roomJsonPath(room.templateId ?? room.id)}: elevator shaft "${shaft}" already stops on level ${room.level} in ${other.id}, so it cannot also stop in ${room.id}. ` +
           'Give one of them a different shaft name.',
         );
       }

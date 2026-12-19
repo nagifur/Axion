@@ -64,14 +64,14 @@ test('foreground layers reveal only painted pixels on hover or over selected and
   const right = layer(150);
   const backdrop = {};
   const room = {
-    id: 'dorm-01', templateId: 'dorm-template', width: 200, height: 160, props: [], doors: [],
+    id: 'dorm-01', templateId: 'dorm-template', palette: 'level-1', width: 200, height: 160, props: [], doors: [],
     foregrounds: ['fg_ceiling.png', 'fg_wall.png'],
   };
   const canvas = document.createElement('canvas');
   const renderer = new Renderer(canvas, {
     character: { width: 576, height: 1152 },
-    'room:dorm-template': backdrop, 'room:other': {},
-    'foreground:dorm-template:fg_ceiling.png': left, 'foreground:dorm-template:fg_wall.png': right,
+    'room:dorm-template/level-1': backdrop, 'room:other': {},
+    'foreground:dorm-template/level-1:fg_ceiling.png': left, 'foreground:dorm-template/level-1:fg_wall.png': right,
   }, room);
   const agent = new Agent({ scale: 0.5, behavior: { speed: 1, ghost: false } }, room, { x: 100, y: 120 });
   agent.facing = 'right';

@@ -171,6 +171,17 @@ test('invalid and duplicate custom camera labels give actionable errors', async 
   await assert.rejects(loadFacility(assets), /duplicate camera label "reception" on rooms "custom" and "second"/);
 });
 
+test('instance overrides reject invalid names and floor numbers with source context', async (t) => {
+  const template = { name: 'Utility Room', level: 1, instances: [{ id: 'utility' }] };
+  const assets = await cameraAssets(t, { template });
+  const file = path.join(assets, 'rooms/template/room.json');
+  for (const [key, value] of [['name', ' '], ['level', '2'], ['level', 1.5], ['level', null]]) {
+    template.instances[0] = { id: 'utility', [key]: value };
+    await writeFile(file, JSON.stringify(template));
+    await assert.rejects(loadFacility(assets), new RegExp(`rooms/template/room.json: instance 1: "${key}" must be`));
+  }
+});
+
 const character = (id, behavior = {}) => ({
   id, name: id, href: `/Personnel/${id}`, tint: '#fff', scale: 1, position: 'Test', species: 'Test',
   accessLevel: '5', employeeID: id, traits: [], weight: 1,
@@ -220,27 +231,49 @@ test('loads the rooms in floor-plan order, level by level', async () => {
   assert.deepEqual(rooms.map((room) => room.id), [
     'level-0-main-entrance', 'level-0-lookout', 'public-restroom',
     'level-1-main-entrance', 'level-1-east-corridor', 'level-1-dorms',
-    'level-1-pipe-room', 'level-1-offices', 'level-1-rec-room', 'level-1-cafeteria',
+    'level-1-pipe-room', 'power-room', 'level-1-offices', 'level-1-rec-room', 'level-1-cafeteria',
     ...Array.from({ length: 10 }, (_, i) => `level-1-personal-room-${String(i + 1).padStart(2, '0')}`),
-    'level-2-lobby', 'level-3-checkpoint', 'level-3-heavy-containment-room', 'level-3-main-entrance',
+    'level-2-lobby', 'level-2-power-room',
+    'level-3-checkpoint', 'level-3-heavy-containment-room', 'level-3-main-entrance', 'level-3-lab-corridor',
     ...Array.from({ length: 10 }, (_, i) => `level-3-heavy-cell-${String(i + 1).padStart(2, '0')}`),
+    ...Array.from({ length: 5 }, (_, i) => `level-3-lab-${String(i + 1).padStart(2, '0')}`),
     'level-4-trophy-room', 'level-4-gallery', 'level-5-side-entry',
   ]);
   const offices = rooms.find((room) => room.id === 'level-1-offices');
-  assert.deepEqual(offices.linkedDoors.map((door) => door.to.room), ['level-1-pipe-room', 'level-1-rec-room']);
+  assert.deepEqual(offices.linkedDoors.map((door) => door.to.room), ['power-room', 'level-1-rec-room']);
   assert.equal(offices.outerDoors.length, 0);
   const pipe = rooms.find((room) => room.id === 'level-1-pipe-room');
   assert.equal(pipe.linkedDoors.find((door) => door.id === 'west').to.room, 'level-1-dorms');
   assert.equal(pipe.outerDoors.length, 0);
 });
 
+test('Power Room instances use the same source but have independent links and normal floor-plan feeds', async () => {
+  const rooms = await loadFacility();
+  const first = rooms.find(({ id }) => id === 'power-room');
+  const second = rooms.find(({ id }) => id === 'level-2-power-room');
+  const lobby = rooms.find(({ id }) => id === 'level-2-lobby');
+  for (const [room, level] of [[first, 1], [second, 2]]) {
+    assert.equal(room.templateId, 'power-room');
+    assert.equal(room.name, 'Power Room');
+    assert.equal(room.level, level);
+    assert.match(room.camera, new RegExp(`^CAM ${level}-`));
+    assert.equal(room.cameraGroup, undefined);
+  }
+  assert.deepEqual(second.map, { col: lobby.map.col + 1, row: lobby.map.row });
+  assert.deepEqual(lobby.links.east, { room: second.id, door: 'west' });
+  assert.deepEqual(second.links, { west: { room: lobby.id, door: 'east' } });
+  assert.deepEqual(first.links.west, { room: 'level-1-pipe-room', door: 'east' });
+  assert.equal(first.doors.west.clearance, 1);
+  assert.equal(second.doors.west.clearance, 2, 'each placement inherits clearance only from its own neighbor');
+});
+
 test('finds the way out from rooms without an exit', async () => {
   const rooms = await facility();
   const world = new World({ roster, rooms, now: noon });
-  const [pipe, offices, rec] = ['level-1-pipe-room', 'level-1-offices', 'level-1-rec-room'].map((id) => world.room(id));
+  const [power, offices, rec] = ['power-room', 'level-1-offices', 'level-1-rec-room'].map((id) => world.room(id));
   assert.equal(world.doorTowardExit(rec).to.room, offices.id, 'rec room leads to the elevator in the offices');
   assert.equal(world.doorTowardExit(offices), null, 'offices has the elevator');
-  assert.equal(world.doorTowardExit(offices, true).to.room, pipe.id, 'without the elevator, run for the pipe room door');
+  assert.equal(world.doorTowardExit(offices, true).to.room, power.id, 'without the elevator, run toward the Power Room');
 });
 
 test('people walk between rooms and come and go across multiple seeds', async () => {
