@@ -326,8 +326,8 @@ behavior, including existing damage, power outages, and doorway occupancy safety
 
 ### Blackout and backup power
 
-The shared **Blackout** event immediately cuts power to all lights, door panels,
-and electrical props (currently lights and vending machines) on that floor.
+The shared **Blackout** event trips the floor's `circuit_breaker` to **OFF**,
+immediately cutting mains power to lights, door panels and electrical equipment.
 After **10 simulation seconds**, backup generation restores door panels and
 forces working lights on in red emergency mode, including empty rooms. Rooms
 with emergency lights keep the dark-room dimming and get a red `color`-blend
@@ -337,23 +337,38 @@ emergency lights are then redrawn above the tint at full brightness with a red
 halo (`EMERGENCY_GLOW`), and door panel glows draw on top. This is visual only: emergency-lit rooms count
 as lit for gameplay darkness. Vending
 machines stay unusable. Pausing freezes the delay; debug speed accelerates it.
-The blackout remains active until ended manually; there is no random trigger.
 
-`room.power` is `'normal'`, `'off'`, or `'backup'`. Props derive effective power
-from their room, including props added or replaced in the editor mid-event.
-An outage does not overwrite prop switches or damage: ending it returns to normal
-power and motion-sensor behavior without repairing broken equipment.
-Ending a blackout restores the floor's mains (and door panels) immediately, but
-each electric prop comes back to life at its own random moment within the next
-`BLACKOUT_RESTORE_SECONDS` (5 simulation seconds), going dark until then — a
-deliberate "coming to life" effect rather than everything snapping on at once.
-Replacing a room's props in the editor resets their power sources and skips any
-pending restore delay.
+There is no random blackout trigger. On a floor with a breaker, neither the
+event timer nor **End event** can restore mains. Maintenance or security takes a
+work order, walks to the breaker and resets it to **ON**. Posted guards respond
+after containment calls. A broken breaker cuts mains even if its switch reads
+**ON**; only maintenance can repair it. Repair preserves the switch position,
+so a broken and tripped breaker needs both actions. Every installed breaker
+must be intact and on. Floors without breaker props support manual blackout
+testing via the event controls.
+
+Each `electrical_transformer` feeds a fixed share of the rooms on its own floor,
+including the power room. [`FloorPower`](../../src/lib/sim/facility/floorPower.ts)
+assigns rooms in room ID order, round-robin across transformers in room/prop order.
+Branch sizes differ by at most one room. One of two transformers supplies about
+half the floor; one of three supplies about a third. A broken or switched-off
+transformer puts only its branch on emergency power immediately. Maintenance repairs
+broken units but leaves intact, intentionally switched-off units alone. A full
+blackout takes precedence, and resetting the breaker does not restore branches
+whose transformers are still offline. Floors without transformers use direct mains.
+
+`room.power` is `'normal'`, `'off'`, or `'backup'`. Ordinary electrical props
+inherit their room's supply, including props edited mid-event, without changing
+their switches or damage. When a room regains mains, door panels recover
+immediately and each electrical load returns at its own moment within
+`BLACKOUT_RESTORE_SECONDS` (5 simulation seconds). Supply equipment is upstream
+of these room loads: its switches remain operable in a dark room, and broken
+units can still spark or shock.
 Emergency lights cannot be manually switched, and a vending interaction already
 in progress cannot dispense while its supply is down. Unpowered electrical props
 do not spark or shock. Unpowered door panels cannot open doors; doors freeze in
 place, so doors at least half open remain passable. Linked camera views share the same
-door power state (a blackout on either endpoint cuts its supply). Backup power
+door power state (an unpowered endpoint cuts its supply). Backup power
 does not bypass clearance or repair broken doors/panels.
 
 ## Incident Feed

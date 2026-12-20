@@ -9,6 +9,7 @@ import { wait, walkTo } from '../actors/tasks.ts';
 import { exitThroughDoor, leaveFacility, rideElevatorOut } from './transport.ts';
 import type { World } from '../world.ts';
 import { planRemainsDisposal } from '../vore/remainsDisposal.ts';
+import { planRepair } from './repairs.ts';
 
 export interface SecurityDuty {
   readonly post: Room;
@@ -85,6 +86,9 @@ export function planSecurity(agent: Agent, world: World, duty: SecurityDuty): Ta
   // Open calls outrank the walk back and the shift change: guards take the next loose creature wherever they are.
   const call = dispatch(agent, world, duty);
   if (call) return [call];
+
+  const power = planRepair(agent, world);
+  if (power) return power;
 
   const disposal = planRemainsDisposal(agent, world);
   if (disposal) return disposal;

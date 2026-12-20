@@ -153,6 +153,7 @@ export class Room {
   readonly foregrounds: readonly string[];
   readonly foregroundDepths: Readonly<Record<string, number>>;
   props: Prop[] = [];
+  onPropsChanged?: () => void;
   items: Item[] = [];
   /** Items placed by room data, kept separate from runtime drops and inventory changes. */
   readonly authoredItems = new Set<Item>();
@@ -282,6 +283,7 @@ export class Room {
     this.grid = new NavGrid(this.width, this.height, GRID_CELL, (point) => this.isWalkable(point),
       (from, to) => this.sameFloorArea(from, to) && this.lineClear(from, to));
     this.openCells = this.grid.openCells();
+    this.onPropsChanged?.();
   }
 
   /** Floor areas under props that people walk around. */

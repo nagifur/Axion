@@ -131,9 +131,12 @@ export class Prop implements PlacedProp {
   interactionSide?: PropSide;
   start?: Partial<PropState>;
   on: boolean;
+  onGridChange?: () => void;
   occupant?: VoreActor;
   readonly statuses = new StatusEffects({ kind: 'prop', entity: this }, (id, active) => {
-    if (id === 'broken' && active) this.pendingBreaks++;
+    if (id !== 'broken') return;
+    if (active) this.pendingBreaks++;
+    this.onGridChange?.();
   });
   readonly brokenLook?: boolean;
   private readonly sheetSwitchable: boolean;
@@ -221,7 +224,7 @@ export class Prop implements PlacedProp {
   }
 
   get powered(): boolean {
-    return !this.electric || this.powerSource() === 'normal'
+    return !this.electric || !!this.kind.gridRole || this.powerSource() === 'normal'
       || (this.type === 'light' && this.powerSource() === 'backup');
   }
 
@@ -426,6 +429,7 @@ export class Prop implements PlacedProp {
   setOn(on: boolean): boolean {
     if (!this.switchable || this.on === on) return false;
     this.on = on;
+    this.onGridChange?.();
     return true;
   }
 

@@ -76,8 +76,8 @@ function meow(agent: Agent, world: World) {
 }
 
 function planVoluntaryTask(agent: Agent, world: World): Task[] | undefined {
-  return (agent.security ? undefined : planRemainsDisposal(agent, world)) ??
-    (agent.repairTarget ? undefined : planRepair(agent, world));
+  if (agent.security) return undefined;
+  return planRemainsDisposal(agent, world) ?? (agent.repairTarget ? undefined : planRepair(agent, world));
 }
 
 function planPersonalLight(agent: Agent): Task[] | undefined {

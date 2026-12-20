@@ -14,23 +14,33 @@ import { tryElectricalShock } from '../props/electrical.ts';
 
 export const REPAIR_SECONDS = 12;
 export const REFILL_SECONDS = 8;
+export const BREAKER_RESET_SECONDS = 2;
 /** Simulation seconds between fruitless facility-wide maintenance searches. */
 export const REPAIR_DISPATCH_SECONDS = 5;
 
 export type RepairTarget =
-  | { kind: 'prop' | 'refill'; room: Room; prop: Prop }
+  | { kind: 'prop' | 'refill' | 'reset'; room: Room; prop: Prop }
   | { kind: 'passage'; room: Room; door: Door; state: PassageDoor; part: PassagePart };
+
+const role = (agent: Agent) => agent.character.position?.trim().toLowerCase();
+const isMaintenance = (agent: Agent) => !agent.impostor && role(agent) === 'maintenance';
+
+export function canResetBreaker(agent: Agent): boolean {
+  return !agent.impostor && (isMaintenance(agent) || !!agent.security ||
+    role(agent) === 'security' || role(agent) === 'security guard');
+}
 
 function sameTarget(a: RepairTarget, b: RepairTarget): boolean {
   return a.kind !== 'passage' ? b.kind !== 'passage' && a.prop === b.prop
     : b.kind === 'passage' && a.state === b.state && a.part === b.part;
 }
 
-function needsService(target: RepairTarget): boolean {
-  return target.kind !== 'passage'
-    ? target.room.props.includes(target.prop) &&
-      (target.kind === 'refill' ? target.prop.empty && !target.prop.broken : target.prop.broken)
-    : target.room.doors.includes(target.door) && target.state.isBroken(target.part);
+function needsService(target: RepairTarget, world: World): boolean {
+  if (target.kind === 'passage') return target.room.doors.includes(target.door) && target.state.isBroken(target.part);
+  if (!target.room.props.includes(target.prop)) return false;
+  if (target.kind === 'reset') return !target.prop.broken && !target.prop.on &&
+    world.level(target.room.level)?.hasEvent('blackout') === true;
+  return target.kind === 'refill' ? target.prop.empty && !target.prop.broken : target.prop.broken;
 }
 
 function standPoint(target: RepairTarget): Point | null {
@@ -45,22 +55,23 @@ function targetName(target: RepairTarget): string {
     : `${target.door.id} door${target.part === 'panel' ? ' panel' : ''}`;
 }
 
-const serviceVerb = (target: RepairTarget) => target.kind === 'refill' ? 'refill' : 'repair';
+const serviceVerb = (target: RepairTarget) =>
+  target.kind === 'reset' ? 'reset' : target.kind === 'refill' ? 'refill' : 'repair';
 
 function service(target: RepairTarget): Task {
-  const refill = target.kind === 'refill';
   const verb = serviceVerb(target);
+  const action = target.kind === 'reset' ? 'Resetting' : target.kind === 'refill' ? 'Refilling' : 'Repairing';
   const name = targetName(target);
-  let left = refill ? REFILL_SECONDS : REPAIR_SECONDS;
+  let left = target.kind === 'reset' ? BREAKER_RESET_SECONDS : target.kind === 'refill' ? REFILL_SECONDS : REPAIR_SECONDS;
   let started = false;
   let checkedShock = false;
   return {
-    activity: `${refill ? 'Refilling' : 'Repairing'} the ${name}`,
+    activity: `${action} the ${name}`,
     interruptible: false,
     exertion: 'working',
     repairTarget: target,
     update(agent, world, dt) {
-      if (agent.room !== target.room || !needsService(target)) return true;
+      if (agent.room !== target.room || !needsService(target, world)) return true;
       const stand = standPoint(target);
       if (!stand || Math.hypot(agent.x - stand.x, agent.y - stand.y) > 4) return true;
       if (!started) {
@@ -71,7 +82,7 @@ function service(target: RepairTarget): Task {
           agent.facing = 'back';
           agent.face(target.door.outside);
         }
-        world.log(`${agent.character.name} started ${verb}ing the ${name} in the ${target.room.name}.`, 'muted');
+        world.log(`${agent.character.name} started ${action.toLowerCase()} the ${name} in the ${target.room.name}.`, 'muted');
       }
       if (dt > 0 && !checkedShock) {
         checkedShock = true;
@@ -80,16 +91,24 @@ function service(target: RepairTarget): Task {
       left -= Math.max(0, dt);
       if (left > 0) return false;
       const done = target.kind === 'passage' ? target.state.setBroken(target.part, false)
-        : refill ? target.prop.refill() : target.prop.repair();
-      if (done) world.log(`${agent.character.name} ${verb}ed the ${name} in the ${target.room.name}.`, 'ok');
+        : target.kind === 'reset' ? target.prop.setOn(true)
+          : target.kind === 'refill' ? target.prop.refill() : target.prop.repair();
+      if (done) world.log(`${agent.character.name} ${target.kind === 'reset' ? 'reset' : `${verb}ed`} the ${name} in the ${target.room.name}.`, 'ok');
       return true;
     },
   };
 }
 
-function jobsIn(room: Room, world: World): RepairTarget[] {
-  const targets: RepairTarget[] = room.props.filter((prop) => prop.broken || prop.empty)
-    .map((prop) => ({ kind: prop.broken ? 'prop' : 'refill', room, prop }));
+function jobsIn(room: Room, world: World, maintenance: boolean): RepairTarget[] {
+  const targets: RepairTarget[] = [];
+  for (const prop of room.props) {
+    if (prop.kind.gridRole === 'breaker' && !prop.on && !prop.broken && world.level(room.level)?.hasEvent('blackout')) {
+      targets.push({ kind: 'reset', room, prop });
+    } else if (maintenance && (prop.broken || prop.empty)) {
+      targets.push({ kind: prop.broken ? 'prop' : 'refill', room, prop });
+    }
+  }
+  if (!maintenance) return targets;
   for (const door of room.doors) {
     const state = world.passageDoorFor(door);
     if (!state || !door.appearance) continue;
@@ -98,6 +117,12 @@ function jobsIn(room: Room, world: World): RepairTarget[] {
     }
   }
   return targets;
+}
+
+function powerPriority(target: RepairTarget): number {
+  if (target.kind === 'passage') return 0;
+  const role = target.prop.kind.gridRole;
+  return role === 'breaker' ? 2 : role === 'transformer' ? 1 : 0;
 }
 
 /** Jobs that may restore a route or a source of food and drink. */
@@ -130,23 +155,25 @@ function orderClearance(target: RepairTarget): number {
 }
 
 /**
- * One hop toward an unclaimed refill or critical repair outside cells, under a work order.
- * Jobs that reconnect someone to food or drink come first, then other critical jobs.
+ * One hop toward an unclaimed power job, refill or critical repair outside cells, under a work order.
+ * Power comes first, then jobs that reconnect someone to food or drink, then other critical jobs.
  * Only fruitless searches are throttled, so multi-room trips continue without pauses.
  */
-function dispatchRepair(agent: Agent, world: World, claimed: (target: RepairTarget) => boolean): Task[] | undefined {
+function dispatchRepair(agent: Agent, world: World, maintenance: boolean, claimed: (target: RepairTarget) => boolean): Task[] | undefined {
   if (world.time < (nextDispatch.get(agent) ?? -Infinity)) return undefined;
   const reachable = world.rooms.filter((room) => room !== agent.room && !room.cell)
     .sort((a, b) => Math.abs(a.level - agent.room.level) - Math.abs(b.level - agent.room.level))
-    .flatMap((room) => jobsIn(room, world).map((target) => {
-      const stand = (target.kind === 'refill' || critical(target)) && !claimed(target) && standPoint(target);
+    .flatMap((room) => jobsIn(room, world, maintenance).map((target) => {
+      const stand = (powerPriority(target) > 0 || target.kind === 'refill' || critical(target)) && !claimed(target) && standPoint(target);
       const step = stand ? stepTowardRoom(world, agent, room, stand, { clearance: orderClearance(target) }) : undefined;
       return step && { target, step };
     }))
     .filter((found) => found !== undefined);
-  const criticalJobs = reachable.filter(({ target }) => critical(target));
+  const power = reachable.find(({ target }) => powerPriority(target) === 2) ??
+    reachable.find(({ target }) => powerPriority(target) === 1);
+  const criticalJobs = power ? [] : reachable.filter(({ target }) => critical(target));
   const cutOff = criticalJobs.length ? cutOffFromProvisions(world) : [];
-  const found = (cutOff.length && criticalJobs.find(({ target }) => reconnects(target, cutOff, world))) ||
+  const found = power || (cutOff.length && criticalJobs.find(({ target }) => reconnects(target, cutOff, world))) ||
     criticalJobs[0] || reachable[0];
   if (!found) {
     nextDispatch.set(agent, world.time + REPAIR_DISPATCH_SECONDS);
@@ -171,23 +198,33 @@ function returnFromWorkOrder(agent: Agent, world: World): Task[] | undefined {
     { activity: 'Returning from a work order' })];
 }
 
-/** Maintenance staff handle local repairs and refills, then dispatch to remote work orders. */
+/** Maintenance repairs and refills equipment; security can take breaker reset orders only. */
 export function planRepair(agent: Agent, world: World): Task[] | undefined {
-  if (agent.impostor || agent.character.position?.trim().toLowerCase() !== 'maintenance'
+  if (!canResetBreaker(agent)
     || agent.statuses.blocksActions || agent.held || agent.removed || agent.leaving || agent.conversation
     || agent.layer !== 'room' || agent.alpha < 1) return undefined;
   const { room } = agent;
-  const claims = world.agents.filter((other) => other !== agent && !other.removed)
+  const maintenance = isMaintenance(agent);
+  const claims = world.agents.filter((other) => other !== agent && !other.removed && !other.dead)
     .map((other) => other.repairTarget).filter((target) => target !== undefined);
   const claimed = (target: RepairTarget) => claims.some((claim) => sameTarget(target, claim));
-  const candidates = jobsIn(room, world).filter((target) => !claimed(target))
+  const candidates = jobsIn(room, world, maintenance).filter((target) => !claimed(target))
     .map((target) => ({ target, stand: standPoint(target) }))
     .filter((found): found is { target: RepairTarget; stand: Point } =>
       !!found.stand && room.canReach(agent, found.stand, agent.ghost))
-    .sort((a, b) => Math.hypot(a.stand.x - agent.x, a.stand.y - agent.y)
+    .sort((a, b) => powerPriority(b.target) - powerPriority(a.target) ||
+      Math.hypot(a.stand.x - agent.x, a.stand.y - agent.y)
       - Math.hypot(b.stand.x - agent.x, b.stand.y - agent.y));
   const found = candidates[0];
-  if (!found) return dispatchRepair(agent, world, claimed) ?? returnFromWorkOrder(agent, world);
+  if (!found) {
+    const dispatch = dispatchRepair(agent, world, maintenance, claimed);
+    if (dispatch) return dispatch;
+    if (agent.security) {
+      if (canVisitLevel(agent.character, room.level)) agent.workOrderClearance = undefined;
+      return undefined; // Posted guards return via their security plan.
+    }
+    return returnFromWorkOrder(agent, world);
+  }
   return [
     { ...walkTo(found.stand, `Going to ${serviceVerb(found.target)} the ${targetName(found.target)}`), repairTarget: found.target },
     service(found.target),

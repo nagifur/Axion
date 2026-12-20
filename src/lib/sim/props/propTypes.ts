@@ -49,6 +49,8 @@ export interface PropType {
   switchable?: boolean;
   /** Electrical equipment emits sparks while broken, independently of its power switch. */
   electric?: boolean;
+  /** Supply-side equipment, not a load on the room's circuit. */
+  gridRole?: 'breaker' | 'transformer';
   /** Occupancy turns power on when someone enters and off after the room has been empty. */
   automaticPowerOff?: boolean;
   /** Can break. Nobody sits on a broken prop. */
@@ -98,6 +100,8 @@ const workstation = (activity: string): StandingUse => ({
 
 export const PROP_TYPES: Record<string, PropType> = {
   light: { asset: 'light', electric: true, switchable: true, automaticPowerOff: true, breakable: true },
+  circuit_breaker: { asset: 'circuit_breaker', gridRole: 'breaker', electric: true, switchable: true, breakable: true },
+  electrical_transformer: { asset: 'electrical_transformer', gridRole: 'transformer', electric: true, switchable: true, breakable: true },
   bench: {
     asset: 'bench',
     breakable: true,

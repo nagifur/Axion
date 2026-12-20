@@ -57,10 +57,12 @@ export function bindDebugPanel(panel: HTMLElement, controls: DebugControls, list
   const idleAgent = () => controls.onCamera().filter((agent) => !agent.busy)[0];
   const eventSelect = panel.querySelector<HTMLSelectElement>('[data-debug-event]');
   const eventFloor = panel.querySelector<HTMLElement>('[data-debug-event-floor]');
+  let eventOptions = '';
   const refreshEvents = () => {
     const level = world.level(controls.currentRoom().level);
     if (!level) throw new Error('Debug camera has no floor state.');
-    if (eventFloor) eventFloor.textContent = `Level ${level.number}`;
+    const floorLabel = `Level ${level.number}`;
+    if (eventFloor && eventFloor.textContent !== floorLabel) eventFloor.textContent = floorLabel;
     if (!eventSelect) return;
     const selected = eventSelect.value;
     const available = [
@@ -69,6 +71,9 @@ export function bindDebugPanel(panel: HTMLElement, controls: DebugControls, list
         id: `facility:${id}`, label: `${label} (facility-wide)`, active: world.events.hasEvent(id),
       })),
     ];
+    const options = JSON.stringify(available);
+    if (eventOptions === options) return;
+    eventOptions = options;
     eventSelect.replaceChildren(...available.map(({ id, label, active }) => {
       const option = document.createElement('option');
       option.value = id;
@@ -85,6 +90,10 @@ export function bindDebugPanel(panel: HTMLElement, controls: DebugControls, list
     }
     const facility = eventSelect.value.startsWith('facility:');
     const id = facility ? eventSelect.value.slice('facility:'.length) : eventSelect.value;
+    if (!start && !facility && id === 'blackout' && level.hasEvent(id) && !level.power.breakersReady) {
+      log('Debug: the blackout ends when maintenance or security resets the circuit breaker.', 'warn');
+      return;
+    }
     const events = facility ? world.events : level;
     const changed = start ? events.startEvent(id) : events.stopEvent(id);
     log(`Debug: ${facility ? 'Facility' : `Level ${level.number}`} event "${id}" ${changed

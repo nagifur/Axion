@@ -12,6 +12,7 @@ import { passagePartBounds } from '../facility/door.ts';
 import { openPassageDoor } from '../facility/transport.ts';
 import { checkInRefusal, freeStandingSlots, isWorkstation, onWorkDuty, standingUseOf, useProp, useStandingProp } from '../props/propUse.ts';
 import { range } from '../random.ts';
+import { canResetBreaker } from '../facility/repairs.ts';
 
 export type DropTarget =
   | { kind: 'invalid'; label: string }
@@ -76,6 +77,10 @@ export function dropTarget(
   }
   if (prop) {
     if (!room.props.includes(prop)) return { kind: 'invalid', label: 'That prop is not in this room' };
+    if (prop.kind.gridRole === 'breaker') {
+      if (prop.broken) return { kind: 'invalid', label: 'Maintenance must repair the circuit breaker' };
+      if (!canResetBreaker(agent)) return { kind: 'invalid', label: 'Only maintenance and security can operate the circuit breaker' };
+    }
     if (!prop.powered) return { kind: 'invalid', label: `The ${prop.type} has no power` };
     if (prop.emergency) return { kind: 'invalid', label: 'Emergency lights cannot be switched manually' };
     if (prop.broken && !prop.electric) return { kind: 'invalid', label: `The ${prop.type} is broken` };
@@ -199,6 +204,7 @@ export function placeActor(world: World, agent: CameraActor, target: DropTarget)
       start() {
         if (attempted) return;
         attempted = true;
+        if (target.prop.kind.gridRole === 'breaker' && !canResetBreaker(agent)) return;
         if (!target.prop.powered || target.prop.emergency || target.prop.broken || breakPropOnUse(agent, world, target.prop)) return;
         if (target.prop.switchable) target.prop.setOn(switchOn);
         else agent.say('?', 2);

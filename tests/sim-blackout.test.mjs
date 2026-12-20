@@ -8,6 +8,7 @@ import { bindDebugPanel } from '../src/lib/sim/monitoring/monitorDebug.ts';
 import { Room } from '../src/lib/sim/rooms/room.ts';
 import { wait } from '../src/lib/sim/actors/tasks.ts';
 import { World } from '../src/lib/sim/world.ts';
+import { BREAKER_RESET_SECONDS, planRepair, REPAIR_SECONDS } from '../src/lib/sim/facility/repairs.ts';
 
 const placed = (type, start) => ({
   type, asset: type, x: 40, y: 10, w: 40, h: 17, flip: false, switchable: true, start,
@@ -16,14 +17,16 @@ const character = {
   id: 'staff', name: 'Staff', scale: 1, species: 'Human', accessLevel: '5',
   behavior: { speed: 1, napChance: 0, clumsy: false, social: 0, ghost: false },
 };
-const makeRoom = (id, level, to) => new Room({
+const makeRoom = (id, level, to, elevator = false) => new Room({
   id, level, name: id, camera: id, width: 160, height: 100,
   nav: {
     floor: Array.from({ length: 100 }, () => [0, 160]),
     exits: [{
       id: 'east', kind: 'door', side: 'east', bounds: { x: 100, y: 0, w: 26, h: 96 },
       threshold: { x: 110, y: 80 }, base: { x: 130, y: 80 },
-    }],
+    }, ...(elevator ? [{
+      id: 'lift', kind: 'elevator', bounds: { x: 10, y: 10, w: 28, h: 60 }, threshold: { x: 24, y: 80 },
+    }] : [])],
   },
   doors: { east: { clearance: 2 } },
   links: to ? { east: { room: to, door: 'east' } } : {},
@@ -175,6 +178,111 @@ test('power returns to equipment one piece at a time after a blackout ends', (t)
   assert.equal(a.props[3].dispensing, null, 'the vending machine is still waiting its turn');
   world.update(0.6 * BLACKOUT_RESTORE_SECONDS);
   assert.equal(a.props[3].dispensing, 'can', 'the last machine comes back within the restore window');
+});
+
+test('a posted guard navigates to the tripped breaker once backup restores the route', (t) => {
+  t.mock.method(Math, 'random', () => 0.5);
+  const lobby = makeRoom('lobby', 2, 'power', true);
+  const power = makeRoom('power', 2, 'lobby');
+  power.setProps([...power.props, placed('circuit_breaker')]);
+  const breaker = power.props.at(-1);
+  const world = new World({ rooms: [lobby, power], roster: [], now: () => new Date(2026, 0, 1, 9) });
+  const level = world.level(2);
+  const guard = world.spawn({ ...character, position: 'Security guard' }, lobby, { x: 50, y: 82 });
+  guard.security = { post: lobby, relieved: false };
+  const civilian = world.spawn(character, power, { x: 35, y: 75 });
+  civilian.setPlan(world, [{ ...wait(100, 'Waiting'), interruptible: false }]);
+  level.startEvent('blackout');
+  assert.equal(breaker.on, false);
+  assert.equal(breaker.look, 'off');
+  assert.equal(level.stopEvent('blackout'), false, 'event controls cannot bypass the breaker');
+  assert.match(dropTarget(world, civilian, breaker, null, breaker).label, /Only maintenance and security/);
+  assert.equal(planRepair(civilian, world), undefined);
+  world.update(BLACKOUT_BACKUP_SECONDS - 0.1);
+  assert.equal(guard.room, lobby);
+  assert.equal(guard.repairTarget, undefined);
+  for (let i = 0; i < 250 && !guard.activity.startsWith('Resetting'); i++) world.update(0.1);
+  assert.equal(guard.room, power);
+  assert.equal(guard.repairTarget?.prop, breaker);
+  assert.match(guard.activity, /^Resetting/);
+  assert.equal(level.hasEvent('blackout'), true);
+  for (let i = 0; i < (BREAKER_RESET_SECONDS + 1) * 10 && level.hasEvent('blackout'); i++) world.update(0.1);
+  assert.equal(breaker.on, true);
+  assert.equal(level.hasEvent('blackout'), false);
+  assert.equal(lobby.power, 'normal');
+});
+
+test('a broken breaker cuts mains without moving its switch, and a tripped breaker must be repaired before reset', (t) => {
+  t.mock.method(Math, 'random', () => 0.5);
+  const { world, a, b, level } = setup();
+  a.setProps([placed('circuit_breaker')]);
+  const breaker = a.props[0];
+  breaker.break();
+  assert.equal(breaker.on, true);
+  assert.equal(a.power, 'off');
+  assert.equal(b.power, 'off');
+  level.startEvent('blackout');
+  const point = breaker.standPoint(a);
+  const guard = world.spawn({ ...character, id: 'guard', position: 'Security' }, a, point);
+  assert.equal(planRepair(guard, world), undefined, 'security cannot repair hardware');
+  const maintenance = world.spawn({ ...character, position: 'Maintenance' }, a, point);
+  maintenance.setPlan(world, planRepair(maintenance, world));
+  maintenance.update(world, 0);
+  maintenance.update(world, REPAIR_SECONDS);
+  assert.equal(breaker.broken, false);
+  assert.equal(breaker.on, false, 'repair does not move the tripped switch');
+  assert.equal(level.hasEvent('blackout'), true);
+  maintenance.update(world, 0);
+  maintenance.update(world, BREAKER_RESET_SECONDS);
+  assert.equal(level.hasEvent('blackout'), false);
+  assert.equal(b.power, 'normal');
+});
+
+test('transformer branches are balanced, stay fixed through overlapping failures, and do not affect other floors', () => {
+  for (const transformerCount of [2, 3]) {
+    const rooms = Array.from({ length: 6 }, (_, index) => makeRoom(`branch-${index}`, 2));
+    const elsewhere = makeRoom('other', 3);
+    rooms[0].setProps([...rooms[0].props, placed('circuit_breaker'),
+      ...Array.from({ length: transformerCount }, () => placed('electrical_transformer'))]);
+    const [breaker, first, second] = rooms[0].props.slice(4);
+    const world = new World({ rooms: [elsewhere, ...rooms.toReversed()], roster: [] });
+    const level = world.level(2);
+    const onBackup = () => rooms.filter((room) => room.power === 'backup');
+    first.break();
+    const firstBranch = onBackup();
+    assert.equal(firstBranch.length, 6 / transformerCount);
+    assert.ok(firstBranch.every((room) => room.props[0].emergency && !room.props[3].dispensing));
+    assert.equal(elsewhere.power, 'normal');
+    second.setOn(false);
+    const secondBranch = onBackup().filter((room) => !firstBranch.includes(room));
+    assert.equal(secondBranch.length, 6 / transformerCount);
+    level.startEvent('blackout');
+    assert.ok(rooms.every((room) => room.power === 'off'));
+    breaker.setOn(true);
+    assert.equal(level.hasEvent('blackout'), false);
+    assert.deepEqual(onBackup(), rooms.filter((room) => firstBranch.includes(room) || secondBranch.includes(room)));
+    first.repair();
+    assert.deepEqual(onBackup(), secondBranch, 'repair restores only the failed transformer’s branch');
+    second.setOn(true);
+    assert.equal(onBackup().length, 0);
+  }
+});
+
+test('maintenance repairs a remote transformer and leaves intact switched-off transformers alone', (t) => {
+  t.mock.method(Math, 'random', () => 0.5);
+  const { world, a, b } = setup();
+  a.setProps([]);
+  b.setProps([placed('electrical_transformer', { broken: true }), placed('electrical_transformer', { on: false })]);
+  const [broken, switchedOff] = b.props;
+  const worker = world.spawn({ ...character, position: 'Maintenance' }, a, { x: 50, y: 80 });
+  assert.equal(a.power, 'backup');
+  assert.equal(b.power, 'backup');
+  for (let i = 0; i < 300 && broken.broken; i++) world.update(0.1);
+  assert.equal(worker.room, b);
+  assert.equal(broken.broken, false);
+  assert.equal(a.power, 'normal');
+  assert.equal(b.power, 'backup');
+  assert.equal(switchedOff.on, false);
 });
 
 test('the debug event picker triggers and ends the selected event on the currently viewed floor', (t) => {

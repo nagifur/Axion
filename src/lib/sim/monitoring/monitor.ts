@@ -307,7 +307,10 @@ function bootMonitor(
   // --- Boot ----------------------------------------------------------------
 
   world.hooks = {
-    log,
+    log(text, tone) {
+      log(text, tone);
+      refreshDebugEvents?.();
+    },
     achieve,
     removed: (agent) => {
       input.removed(agent);
