@@ -352,7 +352,9 @@ including the power room. [`FloorPower`](../../src/lib/sim/facility/floorPower.t
 assigns rooms in room ID order, round-robin across transformers in room/prop order.
 Branch sizes differ by at most one room. One of two transformers supplies about
 half the floor; one of three supplies about a third. A broken or switched-off
-transformer puts only its branch on emergency power immediately. Maintenance repairs
+transformer immediately cuts power to its branch. After the same **10 simulation
+seconds** as a full blackout, backup power comes online for that branch if the
+transformer is still offline. Maintenance repairs
 broken units but leaves intact, intentionally switched-off units alone. A full
 blackout takes precedence, and resetting the breaker does not restore branches
 whose transformers are still offline. Floors without transformers use direct mains.

@@ -251,13 +251,19 @@ test('transformer branches are balanced, stay fixed through overlapping failures
     const level = world.level(2);
     const onBackup = () => rooms.filter((room) => room.power === 'backup');
     first.break();
-    const firstBranch = onBackup();
+    const firstBranch = rooms.filter((room) => room.power === 'off');
     assert.equal(firstBranch.length, 6 / transformerCount);
+    assert.ok(firstBranch.every((room) => room.darkness === 1 && !room.props[0].emergency));
+    world.update(BLACKOUT_BACKUP_SECONDS - 1);
+    second.setOn(false);
+    const secondBranch = rooms.filter((room) => room.power === 'off' && !firstBranch.includes(room));
+    assert.equal(secondBranch.length, 6 / transformerCount);
+    assert.deepEqual(onBackup(), [], 'neither branch has finished its delay');
+    world.update(1);
+    assert.deepEqual(onBackup(), firstBranch, 'only the branch whose delay elapsed gets backup');
     assert.ok(firstBranch.every((room) => room.props[0].emergency && !room.props[3].dispensing));
     assert.equal(elsewhere.power, 'normal');
-    second.setOn(false);
-    const secondBranch = onBackup().filter((room) => !firstBranch.includes(room));
-    assert.equal(secondBranch.length, 6 / transformerCount);
+    world.update(BLACKOUT_BACKUP_SECONDS - 1);
     level.startEvent('blackout');
     assert.ok(rooms.every((room) => room.power === 'off'));
     breaker.setOn(true);
@@ -270,12 +276,29 @@ test('transformer branches are balanced, stay fixed through overlapping failures
   }
 });
 
+test('restoring a transformer before backup cancels the delay and a later outage starts fresh', () => {
+  const { world, a, b } = setup();
+  a.setProps([placed('electrical_transformer')]);
+  const [transformer] = a.props;
+  transformer.break();
+  world.update(BLACKOUT_BACKUP_SECONDS - 1);
+  transformer.repair();
+  assert.equal(a.power, 'normal');
+  transformer.setOn(false);
+  world.update(1);
+  assert.equal(a.power, 'off', 'the first outage cannot activate backup for the second');
+  assert.equal(b.power, 'off');
+  world.update(BLACKOUT_BACKUP_SECONDS - 1);
+  assert.equal(a.power, 'backup');
+});
+
 test('transformers lose power during a full blackout, even on backup, without changing their switches', () => {
   const { world, a, b, level } = setup();
   a.setProps([placed('circuit_breaker'), placed('electrical_transformer', { on: false }),
     placed('electrical_transformer')]);
   const [breaker, switchedOff, running] = a.props;
   switchedOff.break();
+  world.update(BLACKOUT_BACKUP_SECONDS);
   assert.equal(a.power, 'backup');
   assert.equal(running.operating, true, 'a transformer stays supplied even when its room is on backup');
   assert.notEqual(switchedOff.sparkArea, null);
@@ -305,9 +328,9 @@ test('maintenance repairs a remote transformer and leaves intact switched-off tr
   b.setProps([placed('electrical_transformer', { broken: true }), placed('electrical_transformer', { on: false })]);
   const [broken, switchedOff] = b.props;
   const worker = world.spawn({ ...character, position: 'Maintenance' }, a, { x: 50, y: 80 });
-  assert.equal(a.power, 'backup');
-  assert.equal(b.power, 'backup');
-  for (let i = 0; i < 300 && broken.broken; i++) world.update(0.1);
+  assert.equal(a.power, 'off');
+  assert.equal(b.power, 'off');
+  for (let i = 0; i < 400 && broken.broken; i++) world.update(0.1);
   assert.equal(worker.room, b);
   assert.equal(broken.broken, false);
   assert.equal(a.power, 'normal');

@@ -18,6 +18,8 @@ export class FloorPower {
   private tripped = false;
   private gridMode: LevelPower = 'normal';
   private backupAt: number | undefined;
+  private readonly branchBackupAt = new Map<Prop, number>();
+  private nextBranchBackupAt = Infinity;
 
   constructor(world: World, level: number, rooms: readonly Room[], finishBlackout: () => void) {
     this.world = world;
@@ -56,6 +58,9 @@ export class FloorPower {
         prop.onGridChange = () => this.refresh();
       }
     }
+    for (const prop of this.branchBackupAt.keys()) {
+      if (!this.transformers.includes(prop)) this.branchBackupAt.delete(prop);
+    }
     this.refresh();
   }
 
@@ -71,7 +76,8 @@ export class FloorPower {
   }
 
   update() {
-    if (this.backupAt !== undefined && this.world.time >= this.backupAt) this.refresh();
+    if (this.world.time >= (this.backupAt ?? Infinity) ||
+      this.world.time >= this.nextBranchBackupAt) this.refresh();
   }
 
   private refresh() {
@@ -91,12 +97,24 @@ export class FloorPower {
       this.gridMode = 'backup';
       this.backupAt = undefined;
     }
+    // Track hardware faults separately from loss of upstream mains; a breaker trip is not a transformer fault.
+    this.nextBranchBackupAt = Infinity;
+    for (const transformer of this.transformers) {
+      if (transformer.on && !transformer.broken) {
+        this.branchBackupAt.delete(transformer);
+        continue;
+      }
+      const at = this.branchBackupAt.get(transformer) ?? this.world.time + BLACKOUT_BACKUP_SECONDS;
+      this.branchBackupAt.set(transformer, at);
+      if (at > this.world.time) this.nextBranchBackupAt = Math.min(this.nextBranchBackupAt, at);
+    }
     let restored = 0;
     for (const [index, room] of this.rooms.entries()) {
       // Round-robin in room ID order: fixed branches whose sizes differ by at most one.
       const transformer = this.transformers.length ? this.transformers[index % this.transformers.length] : undefined;
+      const branchAt = transformer && this.branchBackupAt.get(transformer);
       const power: LevelPower = this.gridMode !== 'normal' ? this.gridMode
-        : transformer && !transformer.operating ? 'backup' : 'normal';
+        : branchAt === undefined ? 'normal' : this.world.time < branchAt ? 'off' : 'backup';
       if (room.power === power) continue;
       room.power = power;
       if (power !== 'normal') continue;
