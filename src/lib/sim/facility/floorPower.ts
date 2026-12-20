@@ -44,9 +44,13 @@ export class FloorPower {
     for (const room of this.rooms) {
       for (const prop of room.props) {
         if (prop.kind.gridRole === 'breaker') {
+          // The breaker is upstream of the mains it disconnects.
+          prop.setPowerSource(() => 'normal');
           if (this.tripped && !previousBreakers.has(prop)) prop.setOn(false);
           this.breakers.push(prop);
         } else if (prop.kind.gridRole === 'transformer') {
+          // A transformer draws from floor mains, never from the room or branch it feeds.
+          prop.setPowerSource(() => this.gridMode);
           this.transformers.push(prop);
         } else continue;
         prop.onGridChange = () => this.refresh();

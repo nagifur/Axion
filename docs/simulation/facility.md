@@ -361,9 +361,12 @@ whose transformers are still offline. Floors without transformers use direct mai
 inherit their room's supply, including props edited mid-event, without changing
 their switches or damage. When a room regains mains, door panels recover
 immediately and each electrical load returns at its own moment within
-`BLACKOUT_RESTORE_SECONDS` (5 simulation seconds). Supply equipment is upstream
-of these room loads: its switches remain operable in a dark room, and broken
-units can still spark or shock.
+`BLACKOUT_RESTORE_SECONDS` (5 simulation seconds). Transformers draw from floor
+mains, not from their own room: they shut down during a full blackout and stay
+off on backup power. Resetting the breaker brings intact, switched-on
+transformers back online without changing their switch settings. The floor grid
+wires the breaker upstream of the mains it disconnects, so the breaker remains
+operable in the dark.
 Emergency lights cannot be manually switched, and a vending interaction already
 in progress cannot dispense while its supply is down. Unpowered electrical props
 do not spark or shock. Unpowered door panels cannot open doors; doors freeze in

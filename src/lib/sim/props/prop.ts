@@ -224,7 +224,7 @@ export class Prop implements PlacedProp {
   }
 
   get powered(): boolean {
-    return !this.electric || !!this.kind.gridRole || this.powerSource() === 'normal'
+    return !this.electric || this.powerSource() === 'normal'
       || (this.type === 'light' && this.powerSource() === 'backup');
   }
 

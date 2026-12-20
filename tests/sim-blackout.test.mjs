@@ -195,6 +195,7 @@ test('a posted guard navigates to the tripped breaker once backup restores the r
   level.startEvent('blackout');
   assert.equal(breaker.on, false);
   assert.equal(breaker.look, 'off');
+  assert.equal(breaker.powered, true, 'the breaker stays supplied upstream of the outage');
   assert.equal(level.stopEvent('blackout'), false, 'event controls cannot bypass the breaker');
   assert.match(dropTarget(world, civilian, breaker, null, breaker).label, /Only maintenance and security/);
   assert.equal(planRepair(civilian, world), undefined);
@@ -206,6 +207,7 @@ test('a posted guard navigates to the tripped breaker once backup restores the r
   assert.equal(guard.repairTarget?.prop, breaker);
   assert.match(guard.activity, /^Resetting/);
   assert.equal(level.hasEvent('blackout'), true);
+  assert.equal(breaker.powered, true, 'the breaker stays supplied while the room is on backup');
   for (let i = 0; i < (BREAKER_RESET_SECONDS + 1) * 10 && level.hasEvent('blackout'); i++) world.update(0.1);
   assert.equal(breaker.on, true);
   assert.equal(level.hasEvent('blackout'), false);
@@ -266,6 +268,34 @@ test('transformer branches are balanced, stay fixed through overlapping failures
     second.setOn(true);
     assert.equal(onBackup().length, 0);
   }
+});
+
+test('transformers lose power during a full blackout, even on backup, without changing their switches', () => {
+  const { world, a, b, level } = setup();
+  a.setProps([placed('circuit_breaker'), placed('electrical_transformer', { on: false }),
+    placed('electrical_transformer')]);
+  const [breaker, switchedOff, running] = a.props;
+  switchedOff.break();
+  assert.equal(a.power, 'backup');
+  assert.equal(running.operating, true, 'a transformer stays supplied even when its room is on backup');
+  assert.notEqual(switchedOff.sparkArea, null);
+  level.startEvent('blackout');
+  assert.equal(running.look, 'off');
+  assert.equal(running.operating, false);
+  assert.equal(running.on, true);
+  assert.equal(switchedOff.sparkArea, null);
+  world.update(BLACKOUT_BACKUP_SECONDS);
+  assert.equal(a.power, 'backup');
+  assert.equal(b.power, 'backup');
+  assert.equal(running.powered, false, 'the backup generator does not feed transformers');
+  assert.equal(switchedOff.sparkArea, null);
+  breaker.setOn(true);
+  assert.equal(level.hasEvent('blackout'), false);
+  assert.equal(running.operating, true);
+  assert.equal(a.power, 'backup');
+  assert.equal(b.power, 'normal');
+  switchedOff.repair();
+  assert.equal(switchedOff.look, 'off', 'repair and reset leave a manually switched-off transformer off');
 });
 
 test('maintenance repairs a remote transformer and leaves intact switched-off transformers alone', (t) => {
