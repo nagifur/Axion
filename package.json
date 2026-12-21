@@ -9,7 +9,7 @@
     "astro": "astro",
     "test:sim": "node --test \"tests/sim-*.test.mjs\"",
     "test:sim:unit": "node --test tests/sim-random.test.mjs tests/sim-stats.test.mjs",
-    "typecheck": "node node_modules/typescript/bin/tsc --noEmit --pretty false",
+    "typecheck": "astro sync && node node_modules/typescript/bin/tsc --noEmit --pretty false",
     "check:sim": "npm run test:sim && npm run typecheck",
     "benchmark:sim": "node scripts/benchmark-sim.mjs",
     "import-submission": "node scripts/import-submission.mjs",

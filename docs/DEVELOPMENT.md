@@ -279,7 +279,8 @@ npm run build
 Run one test file directly with `node --test tests/sim-navmap.test.mjs`, or pass
 several test file paths to the same command. `test:sim:unit` currently covers the
 randomness and live-stats unit tests; the full suite includes integration and
-real-facility validation.
+real-facility validation. `typecheck` runs `astro sync` before TypeScript so a
+fresh checkout does not need a prior build or dev-server run.
 
 Test individual mechanics with minimal synthetic rooms and controlled actors.
 Use small connected synthetic facilities when a test needs multiple systems to

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { FacilityEventDirector } from '../src/lib/sim/events/facilityEvents.ts';
 import { Item } from '../src/lib/sim/items/item.ts';
 import { findNeedSource } from '../src/lib/sim/actors/needsPlanning.ts';
+import { stepTowardRoom } from '../src/lib/sim/facility/routing.ts';
 import { exitThroughDoor, leaveFacility, rideElevatorOut } from '../src/lib/sim/facility/transport.ts';
 import { AGENT_ACTIVITIES, planNext } from '../src/lib/sim/actors/planning.ts';
 import { Room } from '../src/lib/sim/rooms/room.ts';
@@ -295,6 +296,36 @@ test('finds the way out from rooms without an exit', async () => {
   assert.equal(world.doorTowardExit(offices, true).to.room, power.id, 'without the elevator, run toward the Power Room');
 });
 
+test('staff rooms have walkable routes from the main entrance or a designated separate entrance', async () => {
+  const rooms = await facility();
+  const world = new World({ roster: [], rooms, now: noon });
+  const main = world.room('level-0-main-entrance');
+  const staff = character('facility-route-check');
+  const entrance = main?.outerDoors.find((door) => world.canUsePassage(staff, door));
+  assert.ok(entrance, 'the main entrance has a usable exterior door');
+  assert.ok(main.isWalkable(entrance.inside), 'staff can stand inside the main entrance door');
+  const agent = world.spawn(staff, main, entrance.inside);
+
+  for (const room of rooms) {
+    // Dedicated tests cover cell connections and owner-only dorm access.
+    if (room.cell || room.personal) continue;
+    const points = room.doors.filter((door) => !door.cell).map((door) => [door.id, door.inside]);
+    if (room.elevator) points.push(['elevator', room.elevator.front]);
+    assert.ok(points.length, `${room.id}: expected a staff door or elevator`);
+    for (const [id, point] of points) {
+      // The isolated Heavy Containment platform is served from off camera by its south door.
+      if (room.id === 'level-3-heavy-containment-room' && id === 'south') {
+        assert.ok(room.outerDoors.some((door) => door.id === id && world.canUsePassage(staff, door)),
+          `${room.id}/${id}: expected a usable separate exterior entrance`);
+        assert.ok(room.isWalkable(point), `${room.id}/${id}: exterior entrance must reach walkable floor`);
+        continue;
+      }
+      const reachable = (room === main && room.canReach(agent, point)) || stepTowardRoom(world, agent, room, point);
+      assert.ok(reachable, `${room.id}/${id}: no walkable route from ${main.id} for clearance ${staff.accessLevel}`);
+    }
+  }
+});
+
 test('people walk between rooms and come and go across multiple seeds', async () => {
   for (const seed of [0xc0ffee, 42, 314159]) {
     setRandomSource(seededRandom(seed));
@@ -355,21 +386,50 @@ test('controlled arrivals respect clearance and use the available entrance', () 
   assert.equal(elevatorArrival.room, lift);
   assert.equal(elevatorArrival.layer, 'inside');
 
-  const noEntrance = arrivalRoom('no-entrance', 2);
-  const wallWorld = new World({ roster: [], rooms: [noEntrance], now: noon });
-  const ghost = { ...limited, behavior: { ...limited.behavior, ghost: true } };
-  const wallArrival = wallWorld.arrive(ghost);
-  assert.equal(wallArrival.room, noEntrance);
-  assert.equal(wallArrival.alpha, 0);
-  wallArrival.update(wallWorld, 0.1);
-  assert.equal(wallArrival.activity, 'Phasing in', 'ghost phases through a wall instead of using the door');
-
   const impostorRoom = arrivalRoom('restricted-impostor', 5, 'door');
   const impostorWorld = new World({ roster: [], rooms: [impostorRoom], now: noon });
   const impostorArrival = impostorWorld.arrive(limited, {
     id: 'fake', name: 'Fake', nickname: '', href: '', weight: 1,
   });
   assert.equal(impostorArrival.room, impostorRoom, 'impostors ignore their disguise clearance');
+});
+
+test('a ghost can phase in even when a normal employee can use the exterior door', (t) => {
+  t.mock.method(Math, 'random', () => 0.2); // Below the ghost wall-arrival probability.
+  const staff = character('employee');
+  const ghost = character('ghost', { ghost: true });
+  const room = arrivalRoom('door-only', 2, 'door');
+  const world = new World({ roster: [], rooms: [room], now: noon });
+  const arriveByDoor = t.mock.method(world, 'arriveByDoor');
+  const arriveThroughWall = t.mock.method(world, 'arriveThroughWall');
+  const door = room.outerDoors.find(({ id }) => id === 'outside');
+  assert.ok(door && world.canUsePassage(staff, door) && world.canUsePassage(ghost, door));
+
+  const employee = world.arrive(staff);
+  assert.equal(employee, arriveByDoor.mock.calls[0]?.result);
+  assert.deepEqual(arriveByDoor.mock.calls[0].arguments.slice(0, 3), [staff, room, door]);
+  assert.equal(arriveThroughWall.mock.callCount(), 0);
+
+  const arrival = world.arrive(ghost);
+  assert.equal(arriveByDoor.mock.callCount(), 1, 'only the ordinary employee uses the door');
+  assert.equal(arriveThroughWall.mock.callCount(), 1, 'the ghost chooses the wall despite the usable door');
+  assert.equal(arrival, arriveThroughWall.mock.calls[0].result);
+  assert.equal(arrival.room, room);
+  arrival.update(world, 0.1);
+  assert.equal(arrival.activity, 'Phasing in');
+});
+
+test('ordinary employees fall back to wall arrival only in a room within clearance', (t) => {
+  t.mock.method(Math, 'random', () => 0);
+  const staff = { ...character('limited'), accessLevel: '3' };
+  const eligible = arrivalRoom('no-entrance', 2);
+  const restricted = arrivalRoom('restricted-no-entrance', 4);
+  const world = new World({ roster: [], rooms: [restricted, eligible], now: noon });
+  const arrival = world.arrive(staff);
+  assert.equal(arrival.room, eligible);
+  assert.equal(arrival.alpha, 0);
+  arrival.update(world, 0.1);
+  assert.equal(arrival.activity, 'Phasing in');
 });
 
 test('reports when no room is within clearance instead of spawning on a restricted floor', async () => {
