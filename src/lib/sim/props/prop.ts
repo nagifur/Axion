@@ -12,8 +12,6 @@ import type { LevelPower } from '../events/levelState.ts';
 import type { VoreActor } from '../vore/vore.ts';
 import { mirrorArea, PROP_COLLISIONS } from './propCollisions.ts';
 import { Item } from '../items/item.ts';
-import { PROP_BREAK_CHANCE } from './propBreakage.ts';
-export { PROP_BREAK_CHANCE } from './propBreakage.ts';
 
 export interface PropState {
   /** Switched on. Only used by switchable props. */
@@ -449,7 +447,7 @@ export class Prop implements PlacedProp {
   }
 
   breakOnUse(): boolean {
-    return this.breakable && !this.broken && chance(PROP_BREAK_CHANCE) && this.break();
+    return this.breakable && this.statuses.breakOnUse();
   }
 
   /** Returns whether anything changed. */

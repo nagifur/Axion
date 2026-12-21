@@ -1,6 +1,4 @@
 import type { DoorSide, Point, Rect } from '../rooms/navMap.ts';
-import { PROP_BREAK_CHANCE } from '../props/propBreakage.ts';
-import { chance } from '../random.ts';
 import type { PropSheetImage } from '../props/propSprites.ts';
 import { StatusEffects } from '../actors/statusEffects.ts';
 
@@ -297,8 +295,8 @@ export class PassageDoor {
   breakOnUse(): ('door' | 'panel')[] {
     if (this.forcedOpen || !this.powered || this.broken || this.panelBroken) return [];
     const broken: ('door' | 'panel')[] = [];
-    if (chance(PROP_BREAK_CHANCE) && this.breakPanel()) broken.push('panel');
-    if (chance(PROP_BREAK_CHANCE) && this.break()) broken.push('door');
+    if (this.panelStatuses.breakOnUse()) broken.push('panel');
+    if (this.statuses.breakOnUse()) broken.push('door');
     return broken;
   }
 

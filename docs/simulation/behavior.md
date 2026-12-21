@@ -30,8 +30,9 @@ from its `PROP_TYPES` entry, or automatically detected power-off and broken artw
 
 Code changes state with `prop.setOn()`, `prop.break()` and `prop.repair()`.
 
-Breakable props have a 1% chance to break per use (`PROP_BREAK_CHANCE` in
-[`prop.ts`](../../src/lib/sim/props/prop.ts)), shared by autonomous and drag-and-drop interactions.
+Breakable props have a 1% chance to break per use in both autonomous and drag-and-drop
+interactions. [`StatusEffects.breakOnUse()`](../../src/lib/sim/actors/statusEffects.ts)
+handles the same roll for props, passage doors, and their panels.
 The roll happens when seated use starts, when a valid dispenser attempt finishes,
 or when a manual switch/inspection starts, never on every simulation tick or preview.
 When an agent trips or lands after a fall, there is also a 10% chance to break the

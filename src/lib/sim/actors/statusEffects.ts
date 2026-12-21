@@ -1,4 +1,5 @@
 import type { World } from '../world.ts';
+import { chance } from '../random.ts';
 import { STATUS_EFFECTS, type StatusEffectDefinition, type StatusPolarity, type StatusRemovalReason, type StatusTarget } from './statusDefinitions.ts';
 
 export * from './statusDefinitions.ts';
@@ -126,6 +127,11 @@ export class StatusEffects {
       if (definition.wakeable && this.remove(id)) woke = true;
     }
     return woke;
+  }
+
+  /** Rolls for use damage on an intact component whose caller has checked eligibility. */
+  breakOnUse(): boolean {
+    return !this.has('broken') && chance(0.01) && this.apply('broken');
   }
 
   get(id: string): ActiveStatusEffect | undefined {

@@ -5,7 +5,7 @@ import { getFromDispenser } from '../src/lib/sim/items/itemTasks.ts';
 import { planNext } from '../src/lib/sim/actors/planning.ts';
 import { dropTarget, placeAgent } from '../src/lib/sim/monitoring/agentDrag.ts';
 import { Item } from '../src/lib/sim/items/item.ts';
-import { Prop, PROP_BREAK_CHANCE } from '../src/lib/sim/props/prop.ts';
+import { Prop } from '../src/lib/sim/props/prop.ts';
 import { Room } from '../src/lib/sim/rooms/room.ts';
 import { loadRoom } from '../src/lib/sim/rooms/roomLoader.ts';
 import { World } from '../src/lib/sim/world.ts';
@@ -28,7 +28,6 @@ async function setup(id = 'level-1-offices', napChance = 0, spawn = undefined) {
 }
 
 test('exactly 1% of use rolls break each breakable type, without changing starting state', (t) => {
-  assert.equal(PROP_BREAK_CHANCE, 0.01);
   let roll = 0;
   t.mock.method(Math, 'random', () => roll);
   for (const type of ['chair', 'bench', 'table', 'light', 'vending_machine', 'glass']) {
@@ -40,7 +39,7 @@ test('exactly 1% of use rolls break each breakable type, without changing starti
       prop.repair();
     }
     assert.equal(breaks, 100, type);
-    roll = PROP_BREAK_CHANCE;
+    roll = 0.01;
     assert.equal(prop.breakOnUse(), false, 'threshold is exclusive');
     roll = 0;
     assert.equal(prop.breakOnUse(), true);
