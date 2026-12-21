@@ -190,19 +190,19 @@ const character = (id, behavior = {}) => ({
 const roster = Array.from({ length: 14 }, (_, i) => character(`staff-${i}`));
 const noon = () => new Date(2026, 0, 1, 12);
 
-test('camera groups connect personal rooms to Dorms and cells to Heavy Containment', async () => {
+test('camera groups connect personal rooms, cells and labs to their floor-plan rooms', async () => {
   const rooms = await loadFacility();
-  for (const [level, name, connectingRoom] of [
-    [1, 'Personal Rooms', 'level-1-dorms'],
-    [3, 'Heavy Containment Cells', 'level-3-heavy-containment-room'],
-  ]) {
-    const groups = cameraGroupsOnLevel(rooms, level);
-    assert.equal(groups.length, 1);
-    assert.equal(groups[0].name, name);
-    assert.equal(groups[0].rooms.length, 10, 'shared groups combine template variants');
-    assert.deepEqual(groups[0].connections.map((room) => room.id), [connectingRoom]);
-  }
-  assert.deepEqual(cameraGroupsOnLevel(rooms, 0), []);
+  const groups = (level) => cameraGroupsOnLevel(rooms, level).map(({ name, rooms, connections }) => ({
+    name, count: rooms.length, connections: connections.map(({ id }) => id),
+  }));
+  assert.deepEqual(groups(1), [
+    { name: 'Personal Rooms', count: 10, connections: ['level-1-dorms'] },
+  ]);
+  assert.deepEqual(groups(3), [
+    { name: 'Heavy Containment Cells', count: 10, connections: ['level-3-heavy-containment-room'] },
+    { name: 'Level 3 Labs', count: 5, connections: ['level-3-lab-corridor'] },
+  ]);
+  assert.deepEqual(groups(0), []);
 });
 
 test('camera group connections are deduplicated, floor-local and based on links, not names', () => {
@@ -229,18 +229,19 @@ test('camera group connections are deduplicated, floor-local and based on links,
 test('loads the rooms in floor-plan order, level by level', async () => {
   const rooms = await facility();
   assert.deepEqual(rooms.map((room) => room.id), [
-    'level-0-main-entrance', 'level-0-lookout', 'public-restroom',
+    'level-0-power-room', 'level-0-main-entrance', 'level-0-lookout', 'public-restroom',
     'level-1-main-entrance', 'level-1-east-corridor', 'level-1-dorms',
-    'level-1-pipe-room', 'power-room', 'level-1-offices', 'level-1-rec-room', 'level-1-cafeteria',
+    'level-1-pipe-room', 'level-1-power-room', 'level-1-offices', 'level-1-rec-room', 'level-1-cafeteria',
     ...Array.from({ length: 10 }, (_, i) => `level-1-personal-room-${String(i + 1).padStart(2, '0')}`),
     'level-2-lobby', 'level-2-power-room',
-    'level-3-checkpoint', 'level-3-heavy-containment-room', 'level-3-main-entrance', 'level-3-lab-corridor',
+    'level-3-checkpoint', 'level-3-heavy-containment-room', 'level-3-main-entrance', 'level-3-power-room', 'level-3-lab-corridor',
     ...Array.from({ length: 10 }, (_, i) => `level-3-heavy-cell-${String(i + 1).padStart(2, '0')}`),
     ...Array.from({ length: 5 }, (_, i) => `level-3-lab-${String(i + 1).padStart(2, '0')}`),
-    'level-4-trophy-room', 'level-4-gallery', 'level-5-side-entry',
+    'level-4-trophy-room', 'level-4-gallery', 'level-4-power-room',
+    'level-5-side-entry', 'level-5-power-room',
   ]);
   const offices = rooms.find((room) => room.id === 'level-1-offices');
-  assert.deepEqual(offices.linkedDoors.map((door) => door.to.room), ['power-room', 'level-1-rec-room']);
+  assert.deepEqual(offices.linkedDoors.map((door) => door.to.room), ['level-1-power-room', 'level-1-rec-room']);
   assert.equal(offices.outerDoors.length, 0);
   const pipe = rooms.find((room) => room.id === 'level-1-pipe-room');
   assert.equal(pipe.linkedDoors.find((door) => door.id === 'west').to.room, 'level-1-dorms');
@@ -249,15 +250,16 @@ test('loads the rooms in floor-plan order, level by level', async () => {
 
 test('Power Room instances use the same source but have independent links and normal floor-plan feeds', async () => {
   const rooms = await loadFacility();
-  const first = rooms.find(({ id }) => id === 'power-room');
-  const second = rooms.find(({ id }) => id === 'level-2-power-room');
+  const powerRooms = rooms.filter(({ templateId }) => templateId === 'power-room');
+  assert.deepEqual(powerRooms.map(({ id }) => id), Array.from({ length: 6 }, (_, level) => `level-${level}-power-room`));
+  const [, first, second] = powerRooms;
   const lobby = rooms.find(({ id }) => id === 'level-2-lobby');
-  for (const [room, level] of [[first, 1], [second, 2]]) {
-    assert.equal(room.templateId, 'power-room');
+  for (const [level, room] of powerRooms.entries()) {
     assert.equal(room.name, 'Power Room');
     assert.equal(room.level, level);
     assert.match(room.camera, new RegExp(`^CAM ${level}-`));
     assert.equal(room.cameraGroup, undefined);
+    assert.ok(room.map, `${room.id} is on the floor plan`);
   }
   assert.deepEqual(second.map, { col: lobby.map.col + 1, row: lobby.map.row });
   assert.deepEqual(lobby.links.east, { room: second.id, door: 'west' });
@@ -270,7 +272,7 @@ test('Power Room instances use the same source but have independent links and no
 test('finds the way out from rooms without an exit', async () => {
   const rooms = await facility();
   const world = new World({ roster, rooms, now: noon });
-  const [power, offices, rec] = ['power-room', 'level-1-offices', 'level-1-rec-room'].map((id) => world.room(id));
+  const [power, offices, rec] = ['level-1-power-room', 'level-1-offices', 'level-1-rec-room'].map((id) => world.room(id));
   assert.equal(world.doorTowardExit(rec).to.room, offices.id, 'rec room leads to the elevator in the offices');
   assert.equal(world.doorTowardExit(offices), null, 'offices has the elevator');
   assert.equal(world.doorTowardExit(offices, true).to.room, power.id, 'without the elevator, run toward the Power Room');
@@ -279,12 +281,13 @@ test('finds the way out from rooms without an exit', async () => {
 test('people walk between rooms and come and go across multiple seeds', async () => {
   const visitedRooms = new Set();
   let rooms = [];
-  for (const seed of [1, 20261121, 0xc0ffee]) {
+  for (const seed of [0xc0ffee, 42, 314159]) {
     setRandomSource(seededRandom(seed));
     try {
       rooms = await facility();
       const world = new World({ roster, rooms, now: noon });
       world.populate();
+      const initialAgents = new Set(world.everyone());
       const visited = new Map();
       for (let t = 0; t < 900; t += 0.1) {
         world.update(0.1);
@@ -302,6 +305,8 @@ test('people walk between rooms and come and go across multiple seeds', async ()
       }
       const movers = [...visited.values()].filter((roomIds) => roomIds.size > 1).length;
       assert.ok(movers > 0, 'someone moved to another room');
+      assert.ok([...visited.keys()].some((agent) => !initialAgents.has(agent)), 'someone arrived after population');
+      assert.ok([...visited.keys()].some((agent) => agent.removed), 'someone left the facility');
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       throw new Error(`Facility scenario failed with seed ${seed}: ${detail}`, { cause: error });
@@ -327,15 +332,19 @@ test('population and arrivals stay within clearance, including ghosts', async (t
   assert.ok(doorArrival.room.level <= 3);
   assert.equal(doorArrival.alpha, 0, 'arrives through a door');
 
-  Math.random.mock.mockImplementation(() => 0);
+  // The first entrance is now the Level 0 Power Room's exterior door.
+  Math.random.mock.mockImplementation(() => 0.05);
   const elevatorArrival = world.arrive(staff[0]);
   assert.ok(elevatorArrival.room.level <= 3);
   assert.equal(elevatorArrival.layer, 'inside');
 
+  Math.random.mock.mockImplementation(() => 0);
   const ghost = { ...staff[0], behavior: { ...staff[0].behavior, ghost: true } };
   const wallArrival = world.arrive(ghost);
   assert.ok(wallArrival.room.level <= 3);
-  assert.equal(wallArrival.alpha, 0, 'ghost phases through a wall');
+  assert.equal(wallArrival.alpha, 0);
+  wallArrival.update(world, 0.1);
+  assert.equal(wallArrival.activity, 'Phasing in', 'ghost phases through a wall instead of using the door');
 
   const isolated = new World({ roster: staff, rooms: [world.room('level-1-rec-room')], now: noon });
   assert.equal(isolated.arrive(staff[0]).room.level, 1, 'no-entrance fallback stays within clearance');

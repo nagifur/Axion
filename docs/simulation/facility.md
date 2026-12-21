@@ -539,7 +539,7 @@ Use `instances` when rooms share artwork, a nav map, and starting props and item
 The folder becomes a template: only the entries in `instances` are placed. Leave
 out `cameraGroup` for ordinary floor-plan rooms such as restrooms, utility rooms,
 or corridors. For example, [Power Room](../../src/sim_assets/rooms/power-room/room.json)
-keeps its Level 1 placement and adds a room east of the Level 2 lobby:
+has one placement per floor. Here are the Level 1 and Level 2 entries:
 
 ```json
 {
@@ -547,14 +547,14 @@ keeps its Level 1 placement and adds a room east of the Level 2 lobby:
   "level": 1,
   "roomType": "work",
   "instances": [
-    { "id": "power-room", "exits": { "east": "level-1-offices" } },
+    { "id": "level-1-power-room", "exits": { "east": "level-1-offices" } },
     { "id": "level-2-power-room", "level": 2, "exits": { "west": "level-2-lobby" } }
   ]
 }
 ```
 
-- Give each placement a unique kebab-case `id`. An existing room can keep its
-  original ID, as the Level 1 Power Room does, so links to it still work.
+- Give each placement a unique kebab-case `id`. If you change an existing room's
+  ID when converting it to an instance, update links to use the new ID.
 - An instance inherits the template's `name` and `level` unless it overrides them.
   Camera labels are automatic by floor unless the instance sets `camera`; the
   template's `camera` label is not inherited.
