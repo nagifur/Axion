@@ -312,7 +312,29 @@ population, creature, and facility event implementations. It does not construct
 a renderer or browser DOM. The production frame order is kept: `world.update(dt)`
 then `FacilityEventDirector.update(world, dt)`. The default scenario uses a
 deterministic representative roster converted with the production roster
-converters; it is not the website's Astro-loaded content collection.
+converters; it is not the website's Astro-loaded content collection. Its
+positions and traits must match what production rules recognize: repairs need
+the exact position `Maintenance`, breaker resets also accept `Security` or
+`Security guard`, and traits are parsed by `BEHAVIOR_RULES` in `roster.ts`.
+`tests/stress/runner.test.mjs` checks that the roster's maintenance staff can
+complete a repair.
+
+##### Stress test execution policy
+
+These rules apply to developers and coding agents:
+
+- Regular automated tests (`test:sim`, `test:sim:unit`, `check:sim`, and
+  `test:sim:stress:unit`) can run during development.
+- Use `npm run benchmark:sim` for performance comparisons, not soak runs.
+- Run `test:sim:stress:quick` only when the change is relevant to long-running
+  simulation stability, the soak runner, or its invariants.
+- Run the standard (`test:sim:stress`) and `test:sim:stress:extended` presets
+  only when a developer explicitly requests them.
+- Never run long-running stress tests automatically after ordinary edits,
+  commits, pushes, or builds.
+- Keep stress tests out of the normal GitHub Actions workflows.
+- Do not silently weaken, remove, or downgrade invariants to make a run pass;
+  fix the simulation or explain and document the change.
 
 Soak tests are separate from `test:sim`, `test:sim:unit`, `check:sim`, and the
 website build. They are also not part of the normal GitHub Actions workflow.
@@ -368,12 +390,22 @@ npm run test:sim:stress -- --scenario=disruptions --seed=42 --hours=4 --report=t
 
 Full relationship checks default to every 300 simulated seconds and can be
 adjusted with `--invariant-interval=N`; finite actor state is still checked
-every update. The 24-hour three-seed preset completed in 541 seconds (9 minutes
+every update. A run that completes without failures always ends with a full
+check, including durations shorter than, or not a multiple of, the interval; it
+is not repeated when the last update already ran a periodic check. Runs that
+fail early keep their original diagnostic and skip the final check. Its time is
+included in the reported invariant-check total. The 24-hour three-seed preset completed in 541 seconds (9 minutes
 1 second) with the default 300-second full-check interval.
 
 `normal` is the default autonomous scenario. `disruptions` makes deterministic,
 scheduled calls to existing event, prop, impostor, and containment-door APIs;
-the report distinguishes triggered and skipped actions with reasons. Select
+the report distinguishes triggered and skipped actions with reasons. The
+containment-door failure breaks the intact passage door of a containment cell,
+preferring a cell whose creature is inside. Cell rooms reach the corridor
+through a linked door whose corridor side carries the `cell` flag, so the
+lookup follows the link and uses `world.passageDoorFor()`. A broken door does
+not imply an escape; existing door and creature mechanics decide what follows.
+Select
 one scenario per invocation, so a requested duration is never multiplied by
 scenario count. The soak runner has cheap actor state checks every update and
 checks seats, prop occupancy, item/remains ownership, swallowing and escort

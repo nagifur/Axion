@@ -56,7 +56,7 @@ function parseTimestep(value) {
   return parsed;
 }
 
-function parseArgs(args) {
+export function parseArgs(args) {
   const options = { preset: 'standard', scenario: 'normal', strict: false, help: false };
   const durationOverrides = [];
   for (const arg of args) {
@@ -128,12 +128,14 @@ function parseArgs(args) {
   return options;
 }
 
-function personnelRoster() {
+// Positions and traits must match production rules: repairs.ts recognizes the exact roles
+// "Maintenance", "Security" and "Security guard"; BEHAVIOR_RULES in roster.ts parses the traits.
+export function personnelRoster() {
   const roles = [
     ['Researcher', '3', ['friendly'], 'Human'],
     ['Researcher', '5', ['fast', 'clumsy'], 'Human'],
     ['Intern', '1', ['shy'], 'Human'],
-    ['Maintenance technician', '3', ['slow'], 'Human'],
+    ['Maintenance', '3', ['slow'], 'Human'],
     ['Security guard', '5', ['phase through walls'], 'Ghost'],
     ['Medical officer', '4', ['sleepy'], 'Human'],
     ['Custodian', '2', [], 'Human'],
@@ -258,11 +260,31 @@ function resourceTrendWarnings(run, strict) {
   }
 }
 
-function interventionResult(run, name, status, attempted, reason = '') {
-  const entry = { at: run.world.time, name, status, attempted, ...(reason ? { reason } : {}) };
+function interventionResult(run, name, status, attempted, reason = '', detail = '') {
+  const entry = { at: run.world.time, name, status, attempted, ...(reason ? { reason } : {}), ...(detail ? { detail } : {}) };
   run.interventions.push(entry);
-  run.recentEvents.push({ time: run.world.time, tone: status === 'triggered' ? 'warn' : 'muted', text: `Intervention ${status}: ${name}${reason ? ` (${reason})` : ''}` });
+  run.recentEvents.push({ time: run.world.time, tone: status === 'triggered' ? 'warn' : 'muted', text: `Intervention ${status}: ${name}${reason || detail ? ` (${reason || detail})` : ''}` });
   if (run.recentEvents.length > MAX_DIAGNOSTICS) run.recentEvents.shift();
+}
+
+/**
+ * The intact passage door of a containment cell, preferring cells whose creature is inside.
+ * The cell flag sits on the corridor-side door linked to the cell, so both sides are checked.
+ */
+export function findContainmentDoor(world) {
+  const candidates = [];
+  for (const room of world.rooms.filter((candidate) => candidate.cell)) {
+    for (const door of room.doors) {
+      const link = door.to;
+      const linked = link && world.room(link.room)?.doors.find((other) => other.id === link.door);
+      if (!door.cell && !linked?.cell) continue;
+      const state = world.passageDoorFor(door);
+      if (!state || state.broken) continue;
+      const occupant = world.creatures.find((creature) => creature.home === room && creature.contained);
+      candidates.push({ room, door, state, occupant });
+    }
+  }
+  return candidates.find(({ occupant }) => occupant) ?? candidates[0];
 }
 
 function disruptionPlan(world, director, run, interval) {
@@ -299,11 +321,13 @@ function disruptionPlan(world, director, run, interval) {
       return { ok, reason: ok ? '' : 'Transformer break operation was rejected.' };
     }),
     action('containment-door failure', interval * 6, () => {
-      const cell = world.rooms.find((room) => room.cell && room.doors.some((door) => door.cell));
-      const door = cell?.doors.find((candidate) => candidate.cell);
-      const state = door && world.passageDoorFor(door);
-      if (!state) return { ok: false, reason: 'No modeled cell passage door is available.' };
-      return { ok: state.break(), reason: 'Cell door break operation was rejected.' };
+      const found = findContainmentDoor(world);
+      if (!found) return { ok: false, reason: 'No intact containment-cell passage door is available.' };
+      const ok = found.state.break();
+      const occupant = found.occupant ? `occupied by ${found.occupant.character.name}` : 'unoccupied';
+      return ok
+        ? { ok, detail: `Broke ${found.room.id} ${found.door.id} door (${occupant}).` }
+        : { ok, reason: `${found.room.id} cell door break operation was rejected.` };
     }),
   ];
 }
@@ -326,7 +350,7 @@ function diagnostic(run, failure) {
   };
 }
 
-function runScenario(roomData, options, seed) {
+export function runScenario(roomData, options, seed) {
   const clock = { value: Date.parse(options.initialTime) };
   const initialTime = new Date(clock.value).toISOString();
   const run = {
@@ -342,6 +366,8 @@ function runScenario(roomData, options, seed) {
     interventions: [],
     snapshots: [],
     updateNumber: 0,
+    fullChecks: 0,
+    finalFullCheck: 'skipped',
     strict: options.strict,
     reproduce: `npm run test:sim:stress -- --scenario=${options.scenario} --seed=${seed} --seconds=${options.durationSeconds} --timestep=${options.timestep === 1 / 60 ? '1/60' : options.timestep} --initial-time=${options.initialTime}${options.strict ? ' --strict' : ''}${options.scenario === 'disruptions' && options.disruptionInterval !== 60 ? ` --disruption-interval=${options.disruptionInterval}` : ''}${options.invariantInterval !== DEFAULT_INVARIANT_INTERVAL_SECONDS ? ` --invariant-interval=${options.invariantInterval}` : ''}`,
   };
@@ -353,6 +379,23 @@ function runScenario(roomData, options, seed) {
   let nextFullCheck = options.invariantInterval;
   let updateMs = 0;
   let checkMs = 0;
+  let lastFullCheckUpdate = -1;
+  const fullCheck = (world) => {
+    const fullStart = performance.now();
+    const findings = inspectWorld(world);
+    checkMs += performance.now() - fullStart;
+    run.fullChecks++;
+    lastFullCheckUpdate = run.updateNumber;
+    const failures = findings.filter(({ severity }) => severity === 'failure');
+    if (failures.length) {
+      run.failures.push(...failures);
+      return false;
+    }
+    for (const warning of findings.filter(({ severity }) => severity === 'warning')) {
+      addWarning(run, warning.code, warning.message, warning);
+    }
+    return true;
+  };
   withRandomSource(seededRandom(seed), () => {
     const { world, director, recentEvents } = makeWorld(roomData, clock);
     run.world = world;
@@ -400,7 +443,7 @@ function runScenario(roomData, options, seed) {
         intervention.done = true;
         try {
           const result = intervention.callback();
-          interventionResult(run, intervention.name, result.ok ? 'triggered' : 'skipped', true, result.reason);
+          interventionResult(run, intervention.name, result.ok ? 'triggered' : 'skipped', true, result.ok ? '' : result.reason, result.detail);
         } catch (error) {
           run.failures.push({
             code: 'intervention-exception',
@@ -413,16 +456,7 @@ function runScenario(roomData, options, seed) {
       if (run.failures.length) break;
 
       if (world.time + 1e-9 >= nextFullCheck) {
-        const fullStart = performance.now();
-        const findings = inspectWorld(world);
-        checkMs += performance.now() - fullStart;
-        const failures = findings.filter(({ severity }) => severity === 'failure');
-        const warnings = findings.filter(({ severity }) => severity === 'warning');
-        if (failures.length) {
-          run.failures.push(...failures);
-          break;
-        }
-        for (const warning of warnings) addWarning(run, warning.code, warning.message, warning);
+        if (!fullCheck(world)) break;
         nextFullCheck += options.invariantInterval;
       }
 
@@ -441,6 +475,14 @@ function runScenario(roomData, options, seed) {
         }
         resourceTrendWarnings(run, options.strict);
         nextSample += SAMPLE_INTERVAL_SECONDS;
+      }
+    }
+    // A run that finished cleanly always ends with a full check, unless its last update just had one.
+    if (!run.failures.length && run.updateNumber === updates) {
+      if (lastFullCheckUpdate === run.updateNumber) run.finalFullCheck = 'periodic';
+      else {
+        fullCheck(world);
+        run.finalFullCheck = 'final';
       }
     }
     for (const intervention of interventions) {
@@ -484,7 +526,8 @@ function printRun(run) {
     `${perf.realSeconds.toFixed(2)}s real; ${perf.simulatedSecondsPerRealSecond.toFixed(1)} sim s/s.`);
   console.log(`  Updates: ${run.updateNumber}; avg ${perf.updateAverageMs.toFixed(3)}ms, ` +
     `recent p95 ${perf.updateP95Ms.toFixed(3)}ms, slowest ${perf.slowestRecentUpdateMs.toFixed(3)}ms; ` +
-    `invariant checks ${perf.invariantCheckTotalMs.toFixed(2)}ms total.`);
+    `invariant checks ${perf.invariantCheckTotalMs.toFixed(2)}ms total ` +
+    `(${run.fullChecks} full; final check: ${run.finalFullCheck}).`);
   console.log(`  Memory: heap ${(perf.heapUsedBytes / 1024 / 1024).toFixed(1)} MiB, RSS ${(perf.rssBytes / 1024 / 1024).toFixed(1)} MiB.`);
   console.log(`  Resources: ${JSON.stringify(run.finalResources)}.`);
   if (run.interventions.length) {
@@ -547,10 +590,12 @@ async function main() {
   }
 }
 
-try {
-  process.exitCode = await main();
-} catch (error) {
-  console.error(error instanceof Error ? error.message : String(error));
-  console.error(usage());
-  process.exitCode = 2;
+if (import.meta.main) {
+  try {
+    process.exitCode = await main();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    console.error(usage());
+    process.exitCode = 2;
+  }
 }
