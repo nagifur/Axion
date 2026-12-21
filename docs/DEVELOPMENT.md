@@ -263,14 +263,45 @@ Runtime modules must use erasable TypeScript because tests import them directly
 with Node's type stripping (for example, declare constructor fields explicitly
 instead of using parameter properties).
 
-From the repository root, with a Node runtime that supports TypeScript stripping:
+#### Simulation testing
+
+Run the full simulation suite, the focused unit subset, or TypeScript validation
+from the repository root with Node.js 24:
 
 ```sh
-node --test tests/*.test.mjs
-./node_modules/.bin/tsc --noEmit --allowImportingTsExtensions --noUnusedLocals --noUnusedParameters
+npm run test:sim
+npm run test:sim:unit
+npm run typecheck
+npm run check:sim
 npm run build
 ```
 
-For focused work, pass the relevant test files to the same test runner. The build
-checks site integration and assets; the separate TypeScript command checks types
-and unused declarations.
+Run one test file directly with `node --test tests/sim-navmap.test.mjs`, or pass
+several test file paths to the same command. `test:sim:unit` currently covers the
+randomness and live-stats unit tests; the full suite includes integration and
+real-facility validation.
+
+Test individual mechanics with minimal synthetic rooms and controlled actors.
+Use small connected synthetic facilities when a test needs multiple systems to
+interact, such as room transitions or elevators. Use `loadFacility()` and
+production assets for real-facility checks: room configuration, authored assets,
+connectivity, and intended facility-wide behavior. Keep the scenario setup
+visible; add a small helper under `tests/helpers/` only when it removes repeated
+setup without hiding the mechanic under test.
+
+Use `seededRandom(seed)` with `setRandomSource()` for reproducible simulation
+randomness, and restore the source with a test cleanup hook such as
+`t.after(() => setRandomSource(null))`. Prefer Node's test-context mocks
+(`t.mock.method`) for other globals; they restore automatically. Restore any
+mutable registries or shared definitions in cleanup hooks too. Advance
+simulation time with `world.update(dt)` instead of waiting in real time, and
+bound loops with useful failure context (for example, the seed, room, agent, or
+simulated time).
+
+Avoid selecting production rooms or entrances by incidental array position,
+using arbitrary random values to force a target, or requiring autonomous agents
+to visit every eligible room within a fixed duration. Query by stable IDs or
+mechanics, and assert meaningful outcomes. Keep exact checks when they protect
+an intentional facility, camera-ordering, serialization, or asset contract.
+GitHub Actions runs `npm run check:sim` on pushes to `main` and `AxionSim` and on
+pull requests.

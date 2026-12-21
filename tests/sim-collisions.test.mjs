@@ -18,8 +18,10 @@ import { exitThroughDoor } from '../src/lib/sim/facility/transport.ts';
 import { setRandomSource } from '../src/lib/sim/random.ts';
 import { World } from '../src/lib/sim/world.ts';
 
+const normalizeNewlines = (text) => text.replace(/\r\n/g, '\n');
+
 test('collisions.json is in its saved layout, so saving it unchanged gives no diff', async () => {
-  const text = await readFile(COLLISIONS_FILE, 'utf8');
+  const text = normalizeNewlines(await readFile(COLLISIONS_FILE, 'utf8'));
   assert.equal(formatCollisions(parseCollisions(JSON.parse(text))), text);
   assert.equal(PROP_COLLISIONS.serialize(), text);
   assert.ok(PROP_COLLISIONS.of('chair').length, 'chairs and tables keep their migrated collision');

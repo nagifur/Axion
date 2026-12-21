@@ -190,6 +190,23 @@ const character = (id, behavior = {}) => ({
 const roster = Array.from({ length: 14 }, (_, i) => character(`staff-${i}`));
 const noon = () => new Date(2026, 0, 1, 12);
 
+function arrivalRoom(id, level, entrance) {
+  const exits = entrance === 'door'
+    ? [{
+      id: 'outside', kind: 'door', side: 'east',
+      bounds: { x: 130, y: 20, w: 20, h: 60 }, threshold: { x: 130, y: 50 }, base: { x: 150, y: 50 },
+    }]
+    : entrance === 'elevator'
+      ? [{ id: 'lift', kind: 'elevator', bounds: { x: 10, y: 10, w: 28, h: 60 }, threshold: { x: 24, y: 80 } }]
+      : [];
+  return new Room({
+    id, name: id, level, camera: id, width: 160, height: 100,
+    nav: { floor: Array.from({ length: 100 }, () => [0, 160]), exits },
+    ...(entrance === 'door' ? { doors: { outside: { clearance: 2 } } } : {}),
+    props: [], links: {},
+  });
+}
+
 test('camera groups connect personal rooms, cells and labs to their floor-plan rooms', async () => {
   const rooms = await loadFacility();
   const groups = (level) => cameraGroupsOnLevel(rooms, level).map(({ name, rooms, connections }) => ({
@@ -279,12 +296,10 @@ test('finds the way out from rooms without an exit', async () => {
 });
 
 test('people walk between rooms and come and go across multiple seeds', async () => {
-  const visitedRooms = new Set();
-  let rooms = [];
   for (const seed of [0xc0ffee, 42, 314159]) {
     setRandomSource(seededRandom(seed));
     try {
-      rooms = await facility();
+      const rooms = await facility();
       const world = new World({ roster, rooms, now: noon });
       world.populate();
       const initialAgents = new Set(world.everyone());
@@ -296,7 +311,6 @@ test('people walk between rooms and come and go across multiple seeds', async ()
         for (const agent of agents) {
           if (!visited.has(agent)) visited.set(agent, new Set());
           visited.get(agent).add(agent.room.id);
-          visitedRooms.add(agent.room.id);
           if (agent.room.personal) {
             assert.notEqual(agent.room.ownerId, null, `nobody enters unassigned ${agent.room.id}`);
           }
@@ -304,9 +318,9 @@ test('people walk between rooms and come and go across multiple seeds', async ()
         }
       }
       const movers = [...visited.values()].filter((roomIds) => roomIds.size > 1).length;
-      assert.ok(movers > 0, 'someone moved to another room');
-      assert.ok([...visited.keys()].some((agent) => !initialAgents.has(agent)), 'someone arrived after population');
-      assert.ok([...visited.keys()].some((agent) => agent.removed), 'someone left the facility');
+      assert.ok(movers > 0, `seed ${seed}: someone moved to another room`);
+      assert.ok([...visited.keys()].some((agent) => !initialAgents.has(agent)), `seed ${seed}: someone arrived after population`);
+      assert.ok([...visited.keys()].some((agent) => agent.removed), `seed ${seed}: someone left the facility`);
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       throw new Error(`Facility scenario failed with seed ${seed}: ${detail}`, { cause: error });
@@ -314,12 +328,9 @@ test('people walk between rooms and come and go across multiple seeds', async ()
       setRandomSource(null);
     }
   }
-  for (const room of rooms.filter((room) => !room.cell && !room.personal)) {
-    assert.ok(visitedRooms.has(room.id), `someone visited ${room.id}`);
-  }
 });
 
-test('population and arrivals stay within clearance, including ghosts', async (t) => {
+test('real facility population stays within personnel clearance', async (t) => {
   const rooms = await facility();
   const staff = Array.from({ length: 14 }, (_, i) => ({ ...character(`limited-${i}`), accessLevel: '3' }));
   const world = new World({ roster: staff, rooms, now: noon });
@@ -327,31 +338,38 @@ test('population and arrivals stay within clearance, including ghosts', async (t
   world.populate();
   assert.ok(world.presentCount() > 0);
   assert.ok(world.agents.filter((agent) => !agent.security).every((agent) => agent.room.level <= 3));
+});
 
-  const doorArrival = world.arrive(staff[0]);
-  assert.ok(doorArrival.room.level <= 3);
-  assert.equal(doorArrival.alpha, 0, 'arrives through a door');
+test('controlled arrivals respect clearance and use the available entrance', () => {
+  const limited = { ...character('limited'), accessLevel: '3' };
+  const eligible = arrivalRoom('eligible-door', 2, 'door');
+  const restricted = arrivalRoom('restricted-lift', 4, 'elevator');
+  const world = new World({ roster: [], rooms: [restricted, eligible], now: noon });
+  const doorArrival = world.arrive(limited);
+  assert.equal(doorArrival.room, eligible, 'restricted-floor entrances are excluded before selection');
+  assert.equal(doorArrival.alpha, 0, 'door arrivals fade in');
 
-  // The first entrance is now the Level 0 Power Room's exterior door.
-  Math.random.mock.mockImplementation(() => 0.05);
-  const elevatorArrival = world.arrive(staff[0]);
-  assert.ok(elevatorArrival.room.level <= 3);
+  const lift = arrivalRoom('lift-only', 2, 'elevator');
+  const liftWorld = new World({ roster: [], rooms: [lift], now: noon });
+  const elevatorArrival = liftWorld.arrive(limited);
+  assert.equal(elevatorArrival.room, lift);
   assert.equal(elevatorArrival.layer, 'inside');
 
-  Math.random.mock.mockImplementation(() => 0);
-  const ghost = { ...staff[0], behavior: { ...staff[0].behavior, ghost: true } };
-  const wallArrival = world.arrive(ghost);
-  assert.ok(wallArrival.room.level <= 3);
+  const noEntrance = arrivalRoom('no-entrance', 2);
+  const wallWorld = new World({ roster: [], rooms: [noEntrance], now: noon });
+  const ghost = { ...limited, behavior: { ...limited.behavior, ghost: true } };
+  const wallArrival = wallWorld.arrive(ghost);
+  assert.equal(wallArrival.room, noEntrance);
   assert.equal(wallArrival.alpha, 0);
-  wallArrival.update(world, 0.1);
+  wallArrival.update(wallWorld, 0.1);
   assert.equal(wallArrival.activity, 'Phasing in', 'ghost phases through a wall instead of using the door');
 
-  const isolated = new World({ roster: staff, rooms: [world.room('level-1-rec-room')], now: noon });
-  assert.equal(isolated.arrive(staff[0]).room.level, 1, 'no-entrance fallback stays within clearance');
-
-  Math.random.mock.mockImplementation(() => 0.99);
-  const impostor = world.arrive(staff[0], { id: 'fake', name: 'Fake', nickname: '', href: '', weight: 1 });
-  assert.equal(impostor.room.level, 5, 'impostors ignore their disguise clearance');
+  const impostorRoom = arrivalRoom('restricted-impostor', 5, 'door');
+  const impostorWorld = new World({ roster: [], rooms: [impostorRoom], now: noon });
+  const impostorArrival = impostorWorld.arrive(limited, {
+    id: 'fake', name: 'Fake', nickname: '', href: '', weight: 1,
+  });
+  assert.equal(impostorArrival.room, impostorRoom, 'impostors ignore their disguise clearance');
 });
 
 test('reports when no room is within clearance instead of spawning on a restricted floor', async () => {

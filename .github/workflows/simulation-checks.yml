@@ -3,7 +3,7 @@ name: Simulation checks
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, AxionSim]
 
 jobs:
   simulation:
@@ -19,6 +19,4 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Run simulation tests
-        run: node --test tests/sim-*.test.mjs
-      - name: Type-check project
-        run: node node_modules/typescript/bin/tsc --noEmit --pretty false
+        run: npm run check:sim
