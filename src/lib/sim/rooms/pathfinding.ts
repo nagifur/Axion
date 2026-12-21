@@ -91,7 +91,7 @@ export class NavGrid {
     return cells;
   }
 
-  private neighbours(current: number): [number, number][] {
+  private neighbours(current: number, unlabelledOnly = false): [number, number][] {
     const col = current % this.cols;
     const row = (current - col) / this.cols;
     const from = this.center(current);
@@ -101,7 +101,7 @@ export class NavGrid {
       const r = row + dr;
       if (c < 0 || r < 0 || c >= this.cols || r >= this.rows) continue;
       const next = r * this.cols + c;
-      if (!this.open[next]) continue;
+      if (!this.open[next] || (unlabelledOnly && this.componentOf[next] >= 0)) continue;
       // No cutting corners past blocked cells.
       if (dc && dr && (!this.open[row * this.cols + c] || !this.open[r * this.cols + col])) continue;
       if (this.canConnect(from, this.center(next))) neighbours.push([next, cost]);
@@ -135,8 +135,7 @@ export class NavGrid {
     this.components.push(cells);
     this.componentOf[start] = component;
     for (let i = 0; i < cells.length; i++) {
-      for (const [next] of this.neighbours(cells[i])) {
-        if (this.componentOf[next] >= 0) continue;
+      for (const [next] of this.neighbours(cells[i], true)) {
         this.componentOf[next] = component;
         cells.push(next);
       }

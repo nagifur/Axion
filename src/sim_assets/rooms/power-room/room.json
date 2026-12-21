@@ -2,6 +2,9 @@
   "name": "Power Room",
   "roomType": "work",
   "level": 1,
+  "foregroundDepths": {
+    "fg_fence.png": 222
+  },
   "props": [
   { "type": "light", "x": 297, "y": 34 },
   { "type": "circuit_breaker", "x": 267, "y": 61 },

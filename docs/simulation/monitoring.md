@@ -448,6 +448,8 @@ Room routes use the painted floor and a coarse A* grid, with checked connections
 from standing points to grid cells. Ordinary destinations must be walkable, and
 segments must avoid even thin furniture blockers; ghosts still go straight through.
 Seat routes approach on standing floor before the final step into their own prop.
+Seat selection checks that same approach against the room's cached navigation
+components. Only the chosen walking task builds a route when it starts.
 Falls and interrupted arrivals may start outside standing clearance; these routes
 first return to the nearest standing point before following checked segments.
 `nearestWalkable` and `randomFloorPoint` throw with the room ID when no standing

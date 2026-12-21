@@ -340,7 +340,9 @@ machines stay unusable. Pausing freezes the delay; debug speed accelerates it.
 
 There is no random blackout trigger. On a floor with a breaker, neither the
 event timer nor **End event** can restore mains. Maintenance or security takes a
-work order, walks to the breaker and resets it to **ON**. Posted guards respond
+work order, walks to the breaker and resets it to **ON**. The same order goes out
+for any intact breaker that is off, including one switched off by hand with no
+blackout event running. Posted guards respond
 after containment calls. A broken breaker cuts mains even if its switch reads
 **ON**; only maintenance can repair it. Repair preserves the switch position,
 so a broken and tripped breaker needs both actions. Every installed breaker
@@ -771,6 +773,8 @@ ceilings, keep drawing above the scene. Configuration names must match discovere
 
 Each layer has one horizontal depth line. Split artwork into separate layers (or
 use a prop with a sloped `depthLine`) for shapes needing different floor depths.
+The Power Room's two fence panels share a floor line, so they use one
+depth-sorted layer across all Power Room instances.
 This only changes drawing: keep blocked counter collisions in `nav_map.png`.
 
 Images in [`src/sim_assets/props/`](../../src/sim_assets/props/) can be placed by file

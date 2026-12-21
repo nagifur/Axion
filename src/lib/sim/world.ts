@@ -269,7 +269,7 @@ export class World {
   freeSpot(room: Room, kind: Spot['kind'], agent?: Agent): Spot | undefined {
     const taken = new Set(this.agents.map((agent) => agent.spot));
     const free = room.spots.filter((spot) => spot.kind === kind && !spot.prop.broken && !taken.has(spot) &&
-      (!agent || room.route(agent, spot, agent.ghost) !== null));
+      (!agent || room.canRoute(agent, spot, agent.ghost)));
     return maybePick(free);
   }
 

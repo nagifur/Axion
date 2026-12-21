@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import sharp from 'sharp';
 import { NAV_COLORS, NavMapError, parseNavMap } from '../src/lib/sim/rooms/navMap.ts';
+import { NavGrid } from '../src/lib/sim/rooms/pathfinding.ts';
 import { Room } from '../src/lib/sim/rooms/room.ts';
 import { PROP_COLLISIONS } from '../src/lib/sim/props/propCollisions.ts';
 import { SIM_ASSETS_DIR, loadFacility, loadRoom } from '../src/lib/sim/rooms/roomLoader.ts';
@@ -15,7 +16,7 @@ import { wait, walkTo } from '../src/lib/sim/actors/tasks.ts';
 import { conversationPoint } from '../src/lib/sim/actors/conversation.ts';
 import { planNext } from '../src/lib/sim/actors/planning.ts';
 import { Agent } from '../src/lib/sim/actors/agent.ts';
-import { seededRandom } from '../src/lib/sim/random.ts';
+import { random, seededRandom, setRandomSource } from '../src/lib/sim/random.ts';
 import { PROP_TYPES } from '../src/lib/sim/rendering/sprites.ts';
 
 const color = (kind) => [...NAV_COLORS.find((entry) => entry.kind === kind).rgb, 255];
@@ -271,6 +272,75 @@ test('seat routes approach on standing floor before entering their own furniture
   assert.equal(room.route(from, { x: seat.x, y: seat.y }), null, 'ordinary targets cannot enter furniture');
 });
 
+test('seat planning checks blocked approaches without A* and routes only when the agent walks', (t) => {
+  PROP_TYPES.seat_wall_test = { asset: 'seat_wall_test' };
+  PROP_COLLISIONS.set('seat_wall_test', [{ x: 0, y: 0, w: 1, h: 80 }]);
+  t.after(() => {
+    delete PROP_TYPES.seat_wall_test;
+    PROP_COLLISIONS.revert('seat_wall_test');
+  });
+  const room = areaRoom('seat-detour', false);
+  room.setProps([
+    { type: 'chair', asset: 'chair', x: 70, y: 0, w: 54, h: 55, flip: false },
+    { type: 'seat_wall_test', asset: 'seat_wall_test', x: 55, y: -30, w: 1, h: 80, flip: false },
+  ]);
+  const [seat] = room.spots;
+  const [, wall] = room.props;
+  const world = new World({ rooms: [room], roster: [], now: () => new Date(2026, 0, 1, 12) });
+  const agent = world.spawn(areaStaff, room, { x: 30, y: 32 });
+  const ghost = new Agent({ ...areaStaff, behavior: { ...areaStaff.behavior, ghost: true } }, room, agent);
+  const findPath = t.mock.method(NavGrid.prototype, 'findPath');
+  const route = t.mock.method(room, 'route');
+  assert.equal(room.isWalkable(seat), false);
+  assert.equal(room.lineClear(agent, room.nearestWalkable(seat)), false);
+  assert.equal(world.freeSpot(room, 'chair', agent), seat, 'the wall has a detour');
+
+  wall.y = 0;
+  room.setProps(room.props);
+  assert.equal(world.freeSpot(room, 'chair', agent), undefined, 'moving the wall closes the detour');
+  assert.equal(world.freeSpot(room, 'chair', ghost), seat, 'ghosts ignore walls and seat blockers');
+  wall.y = -30;
+  room.setProps(room.props);
+  assert.equal(world.freeSpot(room, 'chair', agent), seat, 'moving the wall back reopens the detour');
+  assert.equal(route.mock.callCount(), 0);
+  assert.equal(findPath.mock.callCount(), 0);
+
+  t.mock.method(Math, 'random', () => 0.99);
+  agent.update(world, 0);
+  assert.equal(agent.activity, 'Grabbing a chair');
+  assert.equal(agent.spot, seat);
+  assert.equal(route.mock.callCount(), 1);
+  assert.equal(findPath.mock.callCount(), 1);
+  for (let i = 0; i < 100 && !agent.sitting; i++) agent.update(world, 0.1);
+  assert.ok(agent.sitting);
+  assert.deepEqual({ x: agent.x, y: agent.y }, { x: seat.x, y: seat.y });
+  assert.equal(seat.prop.look, 'occupied');
+  assert.equal(world.freeSpot(room, 'chair', ghost), undefined, 'the agent has reserved the occupied chair');
+});
+
+test('cafeteria chair selection preserves the seeded draw order and excludes broken and reserved seats', async (t) => {
+  const room = new Room(await loadRoom('level-1-cafeteria'));
+  const world = new World({ rooms: [room], roster: [] });
+  const agent = world.spawn(areaStaff, room, { x: 1104, y: 117 });
+  const other = world.spawn({ ...areaStaff, id: 'reservations' }, room, agent);
+  const chairs = room.spots.filter((spot) => spot.kind === 'chair');
+  assert.equal(chairs.length, 4);
+  assert.ok(chairs[1].prop.break());
+  other.spot = chairs[2];
+  const candidates = chairs.filter((spot) => !spot.prop.broken && other.spot !== spot && room.route(agent, spot));
+  assert.deepEqual(candidates, [chairs[0], chairs[3]]);
+
+  const findPath = t.mock.method(NavGrid.prototype, 'findPath');
+  const expected = seededRandom(42);
+  setRandomSource(seededRandom(42));
+  t.after(() => setRandomSource(null));
+  for (let i = 0; i < 20; i++) {
+    assert.equal(world.freeSpot(room, 'chair', agent), candidates[Math.floor(expected() * candidates.length)]);
+  }
+  assert.equal(random(), expected(), 'no draws are added or skipped');
+  assert.equal(findPath.mock.callCount(), 0);
+});
+
 test('rooms without standing space report placement failures instead of returning blocked points', () => {
   // Painted floor can exist without enough clearance around the feet for a standing point.
   const narrow = new Room({
@@ -293,6 +363,8 @@ test('routine plans ignore seats, dispensers, and conversation partners on anoth
   partner.setPlan(world, [wait(1000, 'Standing')]);
   partner.update(world, 0);
   assert.equal(world.freeSpot(room, 'bench', agent), undefined);
+  const ghost = new Agent({ ...areaStaff, behavior: { ...areaStaff.behavior, ghost: true } }, room, agent);
+  assert.ok(room.spots.includes(world.freeSpot(room, 'bench', ghost)), 'ghosts can choose seats on a different floor area');
   assert.equal(world.findChatPartner(agent), undefined);
   assert.equal(conversationPoint(agent, partner), undefined);
   const random = t.mock.method(Math, 'random', () => 0);

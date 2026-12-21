@@ -470,14 +470,30 @@ export class Room {
     return this.lineClear(start, to) || this.grid.connected(start, to);
   }
 
-  /** Waypoints around walls and furniture; a seat's final step enters its prop. Ghosts go straight. */
-  route(from: Point, to: Point, ghost = false): Point[] | null {
-    if (ghost) return [to];
-    const seat = this.spots.find((spot) => spot === to);
+  private routeEndpoints(from: Point, to: Point) {
+    const seat = this.spots.some((spot) => spot === to);
     if ((!seat && !this.isWalkable(to)) || !this.sameFloorArea(from, to)) return null;
     // Falls and interrupted arrivals can start outside standing clearance; first return to floor.
     const start = this.isWalkable(from) ? from : this.nearestWalkable(from);
     const goal = seat ? this.nearestWalkable(to) : to;
+    return { start, goal, seat };
+  }
+
+  /** Whether route would succeed, including seat approaches and unrestricted ghost travel. */
+  canRoute(from: Point, to: Point, ghost = false): boolean {
+    if (ghost) return true;
+    const endpoints = this.routeEndpoints(from, to);
+    if (!endpoints) return false;
+    const { start, goal } = endpoints;
+    return this.lineClear(start, goal) || this.grid.connected(start, goal);
+  }
+
+  /** Waypoints around walls and furniture; a seat's final step enters its prop. Ghosts go straight. */
+  route(from: Point, to: Point, ghost = false): Point[] | null {
+    if (ghost) return [to];
+    const endpoints = this.routeEndpoints(from, to);
+    if (!endpoints) return null;
+    const { start, goal, seat } = endpoints;
     const finish = seat ? [goal, to] : [to];
     const path: Point[] = start === from ? [] : [start];
     if (this.lineClear(start, goal)) return [...path, ...finish];

@@ -214,6 +214,21 @@ test('a posted guard navigates to the tripped breaker once backup restores the r
   assert.equal(lobby.power, 'normal');
 });
 
+test('a breaker switched off by hand gets reset by staff even without a blackout event', (t) => {
+  t.mock.method(Math, 'random', () => 0.5);
+  const { world, a, b, level } = setup();
+  a.setProps([placed('circuit_breaker')]);
+  const breaker = a.props[0];
+  breaker.setOn(false);
+  assert.equal(level.hasEvent('blackout'), false);
+  assert.equal(b.power, 'off');
+  const guard = world.spawn({ ...character, id: 'guard', position: 'Security' }, b, { x: 50, y: 80 });
+  for (let i = 0; i < 400 && !breaker.on; i++) world.update(0.1);
+  assert.equal(breaker.on, true);
+  assert.equal(guard.room, a);
+  assert.equal(b.power, 'normal');
+});
+
 test('a broken breaker cuts mains without moving its switch, and a tripped breaker must be repaired before reset', (t) => {
   t.mock.method(Math, 'random', () => 0.5);
   const { world, a, b, level } = setup();
