@@ -5,7 +5,7 @@ import sharp from 'sharp';
 import { NavMapError, type DoorSide } from './navMap.ts';
 import type { RoomData } from './room.ts';
 import { roomJsonPath } from './facilityLayout.ts';
-import { itemFrame } from '../rendering/sprites.ts';
+import { itemFrame } from '../rendering/itemSprites.ts';
 import { placeablePropTypes } from '../props/propTypes.ts';
 import { propArtworkBounds, propCellOccupancy, propCellSize, propFrame, type PropSheetImage } from '../props/propSprites.ts';
 import { itemAssetType } from '../items/item.ts';

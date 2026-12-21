@@ -1,7 +1,7 @@
 import type { DoorSide, Point, Rect } from '../rooms/navMap.ts';
-import { PROP_BREAK_CHANCE } from '../props/prop.ts';
+import { PROP_BREAK_CHANCE } from '../props/propBreakage.ts';
 import { chance } from '../random.ts';
-import type { PropSheetImage } from '../rendering/sprites.ts';
+import type { PropSheetImage } from '../props/propSprites.ts';
 import { StatusEffects } from '../actors/statusEffects.ts';
 
 /** An optional physical door attached to a painted passage. */

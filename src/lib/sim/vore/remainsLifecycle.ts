@@ -2,7 +2,7 @@ import { Agent } from '../actors/agent.ts';
 import type { Item } from '../items/item.ts';
 import { Remains } from './remains.ts';
 import type { Point, Room } from '../rooms/room.ts';
-import { CHARACTER_FRAMES } from '../rendering/sprites.ts';
+import { CHARACTER_FRAMES } from '../rendering/characterSprites.ts';
 import { VORE_TUNING, disposalWait, outcomeFor, type Ingestion, type VoreActor, type VoreOutcome } from './vore.ts';
 import type { World } from '../world.ts';
 

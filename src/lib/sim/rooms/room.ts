@@ -8,7 +8,7 @@ import { NavGrid } from './pathfinding.ts';
 import { Prop, type PlacedProp } from '../props/prop.ts';
 import { Item, type PlacedItem } from '../items/item.ts';
 import type { Remains } from '../vore/remains.ts';
-import type { Facing } from '../rendering/sprites.ts';
+import type { Facing } from '../rendering/characterSprites.ts';
 import { random } from '../random.ts';
 import { doorAppearance, type DoorAppearance, type DoorConfig } from '../facility/door.ts';
 import type { LevelPower } from '../events/levelState.ts';
@@ -16,7 +16,7 @@ import { roomTypeDefinition, type RoomType } from './roomTypes.ts';
 
 export type { DoorSide, Point } from './navMap.ts';
 export type { PlacedProp } from '../props/prop.ts';
-export type { Facing } from '../rendering/sprites.ts';
+export type { Facing } from '../rendering/characterSprites.ts';
 
 /** Where a door leads: a door in another room. */
 export interface ExitLink {

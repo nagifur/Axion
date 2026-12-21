@@ -1,4 +1,4 @@
-import { Agent, type Task } from '../actors/agent.ts';
+import type { Agent, Task } from '../actors/agent.ts';
 import type { Prop } from './prop.ts';
 import type { PropActivity, StandingUse } from './propTypes.ts';
 import { random, range } from '../random.ts';
@@ -86,12 +86,12 @@ export function findPropDestination<Step extends Door | Room>(
     for (const prop of target ? [target.prop] : room.props) {
       const occupancy = prop.kind.occupancy ?? standingUseOf(prop);
       if (!room.props.includes(prop) || !occupancy || !accepts(occupancy, prop, room) || prop.broken || prop.occupant) continue;
-      if (!prop.kind.occupancy && !(actor instanceof Agent)) continue;
+      if (!prop.kind.occupancy && actor.actorKind !== 'agent') continue;
       const points = prop.kind.occupancy ? [prop.standPoint(room)] : freeStandingSlots(prop, room).map(({ point }) => point);
       for (const point of points) {
         if (!point) continue;
         if (room === actor.room) {
-          if (room.canReach(actor, point, actor instanceof Agent && actor.ghost)) {
+          if (room.canReach(actor, point, actor.actorKind === 'agent' && actor.ghost)) {
             return { kind: 'use', room, prop, point, occupancy };
           }
         } else {

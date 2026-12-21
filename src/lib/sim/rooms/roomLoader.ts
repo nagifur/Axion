@@ -7,7 +7,7 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { NavMapError, parseNavMap } from './navMap.ts';
 import type { PlacedProp, RoomData } from './room.ts';
-import { itemFrame } from '../rendering/sprites.ts';
+import { itemFrame } from '../rendering/itemSprites.ts';
 import { propFrame, type PropSheetImage } from '../props/propSprites.ts';
 import { isPropSide, propSheetFeatures, propTypeOf } from '../props/propTypes.ts';
 import { itemAssetType, type PlacedItem } from '../items/item.ts';

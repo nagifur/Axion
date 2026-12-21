@@ -1,6 +1,6 @@
 import type { SimCharacter, SimImpostor } from './roster.ts';
 import type { Door, Facing, Point, Room, Spot } from '../rooms/room.ts';
-import { CHARACTER_FRAMES, HOLD_ITEM_CYCLE, IDLE_CYCLES, IDLE_FRAME_SECONDS, SIT_CYCLES, TALK_RIGHT_CYCLE, TRIP_CYCLE, USE_ITEM_CYCLE, WALK_CYCLES, WALK_STRIDE, type FrameName } from '../rendering/sprites.ts';
+import { CHARACTER_FRAMES, HOLD_ITEM_CYCLE, IDLE_CYCLES, IDLE_FRAME_SECONDS, SIT_CYCLES, TALK_RIGHT_CYCLE, TRIP_CYCLE, USE_ITEM_CYCLE, WALK_CYCLES, WALK_STRIDE, type FrameName } from '../rendering/characterSprites.ts';
 import type { World } from '../world.ts';
 import type { Item } from '../items/item.ts';
 import type { Prop } from '../props/prop.ts';
@@ -64,6 +64,7 @@ const BASE_SPEED = 28;
 let nextUid = 1;
 
 export class Agent {
+  readonly actorKind = 'agent' as const;
   readonly statuses = new StatusEffects({ kind: 'agent', entity: this }, (id, active) => {
     if (id === 'dead' && !active) this.deathHandled = false;
   });

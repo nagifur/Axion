@@ -1,4 +1,4 @@
-import { ITEM_SPRITES } from '../rendering/sprites.ts';
+import { ITEM_SPRITES } from '../rendering/itemSprites.ts';
 import { clearanceLevel, type SimCharacter } from '../actors/roster.ts';
 import { StatusEffects } from '../actors/statusEffects.ts';
 import { NEED_IDS, type Need } from '../actors/needs.ts';

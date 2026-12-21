@@ -1,4 +1,4 @@
-import { Agent, type Task } from '../actors/agent.ts';
+import type { Agent, Task } from '../actors/agent.ts';
 import { distance } from '../rooms/navMap.ts';
 import type { Prop } from '../props/prop.ts';
 import { findPropDestination, useProp } from '../props/propUse.ts';
@@ -28,7 +28,7 @@ function hasWitness(world: World, actor: VoreActor, room: Room): boolean {
 
 /** An urgent activity or an immediate threat always wins over disposal. */
 function calmForDisposal(actor: VoreActor, world: World): boolean {
-  if (!(actor instanceof Agent)) return actor.idle || (!!actor.insideProp && actor.onCamera && !actor.dead &&
+  if (actor.actorKind === 'creature') return actor.idle || (!!actor.insideProp && actor.onCamera && !actor.dead &&
     !actor.held && !actor.escort && !actor.statuses.blocksActions);
   return (actor.exposed || !!actor.insideProp) && !actor.removed && !actor.held && !actor.swallowed &&
     !actor.dead && !actor.statuses.blocksActions &&
@@ -48,7 +48,7 @@ function corner(room: Room, actor: VoreActor): Point {
     { x: 0, y: 0 }, { x: room.width - 1, y: 0 },
     { x: 0, y: room.height - 1 }, { x: room.width - 1, y: room.height - 1 },
   ].map((point) => room.nearestWalkable(point, actor))
-    .filter((point) => room.canReach(actor, point, actor instanceof Agent && actor.ghost));
+    .filter((point) => room.canReach(actor, point, actor.actorKind === 'agent' && actor.ghost));
   points.sort((a, b) => distance(a, actor) - distance(b, actor));
   return points[0] ?? room.nearestWalkable(actor);
 }

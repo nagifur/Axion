@@ -1,7 +1,9 @@
 // A prop placed in a room, with state that can change while the simulation runs
 // (lights switching on and off, furniture breaking). room.json only stores how it starts.
 
-import { propTypeOf, type Facing, type PropLook, type PropSide, type PropType, type Seat } from '../rendering/sprites.ts';
+import type { Facing } from '../rendering/characterSprites.ts';
+import { propTypeOf, type PropSide, type PropType, type Seat } from './propTypes.ts';
+import type { PropLook } from './propSprites.ts';
 import type { Point, Room } from '../rooms/room.ts';
 import type { Rect } from '../rooms/navMap.ts';
 import { chance, range } from '../random.ts';
@@ -10,6 +12,8 @@ import type { LevelPower } from '../events/levelState.ts';
 import type { VoreActor } from '../vore/vore.ts';
 import { mirrorArea, PROP_COLLISIONS } from './propCollisions.ts';
 import { Item } from '../items/item.ts';
+import { PROP_BREAK_CHANCE } from './propBreakage.ts';
+export { PROP_BREAK_CHANCE } from './propBreakage.ts';
 
 export interface PropState {
   /** Switched on. Only used by switchable props. */
@@ -25,7 +29,6 @@ export function isPropLayer(value: unknown): value is PropLayer {
   return value === 'scene' || value === 'foreground';
 }
 
-export const PROP_BREAK_CHANCE = 0.01;
 const DEFAULT_STOCK_CAPACITY = 12;
 const INTERACTION_GAP = 4;
 const INTERACTION_SNAP_DISTANCE = 16;

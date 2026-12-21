@@ -263,6 +263,28 @@ Runtime modules must use erasable TypeScript because tests import them directly
 with Node's type stripping (for example, declare constructor fields explicitly
 instead of using parameter properties).
 
+#### Runtime dependency boundaries
+
+Avoid circular runtime imports: they make module initialization order significant
+and can expose partially initialized values. The dependency regression test scans
+simulation modules using in-memory TypeScript compiler output; it does not execute
+browser-specific code and reports a circular chain when one is introduced.
+
+Use `import type` and `export type` for dependencies that are only used by the
+type checker. Value imports and re-exports create runtime edges; type-only imports
+do not. Keep shared constants and configuration in a small, dependency-free
+module rather than importing a full implementation just to access one value.
+Agents and creatures are distinguished by their readonly `actorKind` discriminant
+(`'agent'` or `'creature'`), which preserves TypeScript narrowing without importing
+the actor implementation at runtime.
+
+Run the focused check with `node --test tests/sim-dependencies.test.mjs`; it is
+also part of `npm run test:sim` and the simulation GitHub Actions check. A reported
+chain lists modules in import order and ends at the starting module. Resolve a new
+cycle by moving shared data or types to a lower-level owner, converting type-only
+edges to `import type`, or narrowing imports to the module that owns the value.
+Do not hide cycles with dynamic imports or a permissive allowlist.
+
 #### Simulation testing
 
 Run the full simulation suite, the focused unit subset, or TypeScript validation

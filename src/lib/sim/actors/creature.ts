@@ -3,7 +3,7 @@ import type { SimCreature } from './roster.ts';
 import type { Door, Facing, Point, Room } from '../rooms/room.ts';
 import type { World } from '../world.ts';
 import { distance } from '../rooms/navMap.ts';
-import { CHARACTER_FRAMES } from '../rendering/sprites.ts';
+import { CHARACTER_FRAMES } from '../rendering/characterSprites.ts';
 import { CreatureMotion } from './creatureMotion.ts';
 import type { Agent } from './agent.ts';
 import type { Prop } from '../props/prop.ts';
@@ -60,6 +60,7 @@ const swallowChase = (): ChaseRules => ({
 });
 
 export class Creature {
+  readonly actorKind = 'creature' as const;
   readonly statuses = new StatusEffects({ kind: 'creature', entity: this });
   readonly character: SimCreature;
   readonly stats: LiveStats;

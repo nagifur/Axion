@@ -1,6 +1,6 @@
 import type { Point, Rect } from '../rooms/navMap.ts';
 import { isPassageDoorAsset } from '../facility/door.ts';
-import type { Facing } from '../rendering/sprites.ts';
+import type { Facing } from '../rendering/characterSprites.ts';
 import { ELEVATOR_SPRITES, hasPropLook, type PropSheetImage } from './propSprites.ts';
 import type { RoomType } from '../rooms/roomTypes.ts';
 

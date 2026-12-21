@@ -6,7 +6,9 @@ import { Prop, mirrorPropSide, type PlacedProp, type PropLayer } from '../props/
 import { Item, type PlacedItem } from '../items/item.ts';
 import type { Door, Point, Room } from '../rooms/room.ts';
 import type { Rect } from '../rooms/navMap.ts';
-import { itemFrame, propFrame, propSheetFeatures, propTypeOf, type PropSide } from '../rendering/sprites.ts';
+import { itemFrame } from '../rendering/itemSprites.ts';
+import { propFrame } from '../props/propSprites.ts';
+import { propSheetFeatures, propTypeOf, type PropSide } from '../props/propTypes.ts';
 import { passagePartBounds, type PassageDoor, type PassagePart } from '../facility/door.ts';
 import { EditorSelection, editorBounds, rectsOverlap, type EditorObject } from './propEditorSelection.ts';
 import { EditorClipboard } from './propEditorClipboard.ts';

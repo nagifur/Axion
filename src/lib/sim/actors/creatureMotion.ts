@@ -1,6 +1,6 @@
 import type { Creature } from './creature.ts';
 import type { Point } from '../rooms/room.ts';
-import { IDLE_CYCLES, IDLE_FRAME_SECONDS, WALK_CYCLES, WALK_STRIDE } from '../rendering/sprites.ts';
+import { IDLE_CYCLES, IDLE_FRAME_SECONDS, WALK_CYCLES, WALK_STRIDE } from '../rendering/characterSprites.ts';
 import type { Crowd } from './crowd.ts';
 
 /** Floor movement and the animation phase accumulated while moving or idling. */
