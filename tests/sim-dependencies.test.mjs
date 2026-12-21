@@ -33,7 +33,9 @@ function hasRuntimeImport(declaration) {
   if (clause.name) return true;
   if (!clause.namedBindings) return true;
   if (ts.isNamespaceImport(clause.namedBindings)) return true;
-  return clause.namedBindings.elements.some((element) => !element.isTypeOnly);
+  // verbatimModuleSyntax emits `import { type A } from './a'` as `import {} from './a'`, which still loads it.
+  return clause.namedBindings.elements.length === 0 ||
+    clause.namedBindings.elements.some((element) => !element.isTypeOnly);
 }
 
 function hasRuntimeReExport(declaration) {
@@ -212,10 +214,6 @@ function describeCycles(components, graph) {
   ).join('\n');
 }
 
-function sourceMapFromFiles(files) {
-  return new Map(files.map((file) => [file, fs.readFileSync(file, 'utf8')]));
-}
-
 test('simulation modules have no circular static runtime dependencies', () => {
   const graph = emittedSimulationGraph();
   const cycles = stronglyConnectedComponents(graph);
@@ -254,6 +252,28 @@ test('dependency analysis ignores type-only imports and re-exports', () => {
     ['b.ts', `import { type A } from './a.ts'; export { type A } from './a.ts';`],
   ]));
   assert.equal(stronglyConnectedComponents(graph).length, 0);
+});
+
+test('dependency analysis treats an empty named import as a runtime dependency', () => {
+  const graph = dependencyGraph(new Map([
+    ['a.ts', `import {} from './b.ts';`],
+    ['b.ts', `import './a.ts';`],
+  ]));
+  assert.equal(stronglyConnectedComponents(graph).length, 1);
+});
+
+test('dependency analysis keeps the empty import emitted for inline type-only syntax', () => {
+  const emit = (source) => ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext, verbatimModuleSyntax: true },
+  }).outputText;
+  const inline = emit(`import { type B } from './b.ts';\nexport let a: B;`);
+  const genuine = emit(`import type { B } from './b.ts';\nexport let a: B;`);
+  assert.match(inline, /import \{\s*\} from '\.\/b\.ts'/);
+  assert.doesNotMatch(genuine, /from '\.\/b\.ts'/);
+  const inlineGraph = dependencyGraph(new Map([['a.ts', inline], ['b.ts', `import './a.ts';`]]));
+  assert.equal(stronglyConnectedComponents(inlineGraph).length, 1);
+  const genuineGraph = dependencyGraph(new Map([['a.ts', genuine], ['b.ts', `import './a.ts';`]]));
+  assert.equal(stronglyConnectedComponents(genuineGraph).length, 0);
 });
 
 test('dependency analysis accepts an acyclic graph', () => {
