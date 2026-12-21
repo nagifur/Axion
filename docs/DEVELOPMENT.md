@@ -304,5 +304,107 @@ using arbitrary random values to force a target, or requiring autonomous agents
 to visit every eligible room within a fixed duration. Query by stable IDs or
 mechanics, and assert meaningful outcomes. Keep exact checks when they protect
 an intentional facility, camera-ordering, serialization, or asset contract.
+
+#### Long-running stability tests
+
+The headless soak runner checks the actual `loadFacility()`, `Room`, `World`,
+population, creature, and facility event implementations. It does not construct
+a renderer or browser DOM. The production frame order is kept: `world.update(dt)`
+then `FacilityEventDirector.update(world, dt)`. The default scenario uses a
+deterministic representative roster converted with the production roster
+converters; it is not the website's Astro-loaded content collection.
+
+Soak tests are separate from `test:sim`, `test:sim:unit`, `check:sim`, and the
+website build. They are also not part of the normal GitHub Actions workflow.
+Run the smaller invariant unit tests with:
+
+```sh
+npm run test:sim:stress:unit
+```
+
+Available long-running modes use sequential seeds and the 0.1-second fixed
+timestep:
+
+```sh
+npm run test:sim:stress:quick       # 15 simulated minutes × 3 seeds
+npm run test:sim:stress             # 2 simulated hours × 5 seeds
+npm run test:sim:stress:extended    # 24 simulated hours × 3 seeds
+```
+
+On the development machine used for this implementation, the three-seed quick
+mode completed 45 simulated minutes in 11.4 seconds. The five-seed standard
+mode completed 10 simulated hours in 205 seconds (about 3 minutes 25 seconds).
+Its measured throughput ranged from 100 to 364 simulated seconds per real
+second, averaging about 175. Scaling that rate predicts about 25 minutes for
+the extended preset; the measured three-seed extended preset completed 72
+simulated hours in 541 seconds (about 9 minutes 1 second). Its throughput
+ranged from 418 to 542 simulated seconds per real second. Hardware, OS load,
+invariant-check frequency, and roster activity affect these measurements.
+
+The measured quick/standard/extended runs reported approximately 54–178 MiB
+heap and 349–469 MiB RSS at completion; transient garbage-collection variation
+is expected. Two standard seeds and all three extended seeds reported sustained
+particle-count growth warnings, with five-sample trends between 7→29 and
+34→58. The pool is capped at 300 and particles expire, so these are bounded
+trend signals to inspect, not evidence of an unbounded memory leak. Heap and RSS
+are sampled alongside collection counts; a separate memory warning requires
+both memory measures and at least one collection to rise monotonically across
+five samples. Memory values are Node.js heap and RSS only; they do not measure
+browser rendering, canvas, or DOM memory.
+
+The CLI accepts a single seed and one duration unit to make a run easy to
+reproduce. Durations must be exact multiples of the selected timestep.
+`--timestep=1/60` provides higher-fidelity, slower updates; `--initial-time`
+must include a timezone and defaults to a fixed UTC date. The runner temporarily
+uses UTC for `world.now()` schedule decisions and restores the process timezone
+when finished.
+
+```sh
+npm run test:sim:stress -- --seed=42 --hours=4
+npm run test:sim:stress -- --seed=42 --minutes=15 --timestep=1/60
+npm run test:sim:stress -- --scenario=disruptions --seed=42 --hours=4
+npm run test:sim:stress -- --scenario=disruptions --seed=42 --hours=4 --report=tmp/soak.json
+```
+
+Full relationship checks default to every 300 simulated seconds and can be
+adjusted with `--invariant-interval=N`; finite actor state is still checked
+every update. The 24-hour three-seed preset completed in 541 seconds (9 minutes
+1 second) with the default 300-second full-check interval.
+
+`normal` is the default autonomous scenario. `disruptions` makes deterministic,
+scheduled calls to existing event, prop, impostor, and containment-door APIs;
+the report distinguishes triggered and skipped actions with reasons. Select
+one scenario per invocation, so a requested duration is never multiplied by
+scenario count. The soak runner has cheap actor state checks every update and
+checks seats, prop occupancy, item/remains ownership, swallowing and escort
+relationships, room/door links, event/incident timing, and resource ranges at
+the configured full-check interval. Stale task targets are warnings.
+Non-finite actor state is checked every update. Confirmed invariant violations
+and uncaught simulation exceptions fail the command. Collection growth is a
+warning by default; `--strict` promotes sustained collection-growth warnings to
+failures. A warning is a signal to investigate, not proof of a leak. Heap
+measurements fluctuate due to garbage collection, so interpret them with the
+bounded collection snapshots and trends together.
+
+When a run fails, its output includes the scenario, seed, simulated clock,
+update, timestep, actor context where available, recent meaningful events, and
+an exact reproduction command. Optional JSON reports are written only when
+`--report=PATH` is supplied; generated reports should not be committed.
+
+Add a new invariant in `scripts/sim-stress-invariants.mjs` only when the current
+simulation model makes the rule demonstrable. Keep transient or ambiguous
+conditions as warnings, add a focused fixture under `tests/stress/`, and allow
+legitimate states such as elevator rides, swallowed actors, nested swallowing,
+or stationary tasks. Add deterministic interventions to the disruption
+scenario through existing APIs and document skipped operations where no
+supported API exists. This headless runner cannot validate visual/rendering
+memory, DOM lifecycles, or every private queue (including internal elevator
+queues). It also cannot reliably inspect private task destinations to decide
+whether movement is stuck, and deliberately does not run extra route searches
+for assertions. Headless particle emission does not use the renderer's
+visible-pixel sampler. Use browser testing for visual, UI, and rendering-memory
+concerns. Soak tests complement, but do not replace, the update-only performance
+benchmark.
+
 GitHub Actions runs `npm run check:sim` on pushes to `main` and `AxionSim` and on
 pull requests.

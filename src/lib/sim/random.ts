@@ -11,6 +11,17 @@ export function setRandomSource(next: RandomSource | null) {
   source = next;
 }
 
+/** Runs one synchronous simulation scope with a temporary random source. */
+export function withRandomSource<T>(next: RandomSource, run: () => T): T {
+  const previous = source;
+  source = next;
+  try {
+    return run();
+  } finally {
+    source = previous;
+  }
+}
+
 /** A number in [0, 1). */
 export const random = (): number => (source ? source() : Math.random());
 
