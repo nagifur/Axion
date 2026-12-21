@@ -58,7 +58,7 @@ export function drawItemSprite(
   ctx: CanvasRenderingContext2D, image: SizedImage,
   item: PlacedItem, x = item.x, y = item.y, scale = 1, flip = item.flip,
 ) {
-  const frame = itemFrame(item.type, image);
+  const frame = itemFrame(item.asset.slice('item:'.length), image);
   const w = Math.max(1, Math.round(frame.w * scale));
   const h = Math.max(1, Math.round(frame.h * scale));
   ctx.save();
@@ -99,7 +99,7 @@ export class PropPicker {
     const solid = inBox.find((prop) => {
       const image = requireAsset(this.assets, prop.asset);
       const visual = prop instanceof Item
-        ? { image, frame: itemFrame(prop.type, image) }
+        ? { image, frame: itemFrame(prop.asset.slice('item:'.length), image) }
         : visualPropFrame(prop.asset, image, time, prop.look, this.assets['missing-texture']);
       const mask = this.masks.get(visual.image === image ? prop.asset : 'missing-texture', visual.image, visual.frame);
       let lx = Math.floor(point.x - prop.x);

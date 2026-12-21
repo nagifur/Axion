@@ -1,4 +1,4 @@
-import { ITEM_SPRITES } from '../rendering/itemSprites.ts';
+import { itemArtCrop } from '../rendering/itemSprites.ts';
 import { clearanceLevel, type SimCharacter } from '../actors/roster.ts';
 import { StatusEffects } from '../actors/statusEffects.ts';
 import { NEED_IDS, type Need } from '../actors/needs.ts';
@@ -170,10 +170,11 @@ export class Item implements PlacedItem {
     return { type, asset, x, y, w, h, flip };
   }
 
-  /** A brand-new item (e.g. from a vending machine); needs an ITEM_SPRITES crop for its size. */
+  /** A brand-new item (e.g. from a vending machine), sized from its measured artwork (registerItemArt). */
   static create(type: string): Item {
-    const frame = ITEM_SPRITES[type];
-    if (!frame) throw new Error(`Item "${type}" needs an ITEM_SPRITES entry before it can be created.`);
-    return new Item({ type, asset: `item:${itemAssetType(type)}`, x: 0, y: 0, w: frame.w, h: frame.h, flip: false });
+    const asset = itemAssetType(type);
+    const frame = itemArtCrop(asset);
+    if (!frame) throw new Error(`Item "${type}" has no measured artwork; add src/sim_assets/items/${asset}.png and load it with loadFacility or registerItemArt.`);
+    return new Item({ type, asset: `item:${asset}`, x: 0, y: 0, w: frame.w, h: frame.h, flip: false });
   }
 }

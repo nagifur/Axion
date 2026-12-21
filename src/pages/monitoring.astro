@@ -7,7 +7,7 @@ import { getCollection } from 'astro:content';
 import type { ImageMetadata } from 'astro';
 import { toSimCharacter, toSimCreature, toSimImpostor, type SimCharacter } from '../lib/sim/actors/roster';
 import type { MonitorConfig } from '../lib/sim/monitoring/monitor';
-import { itemPreview, listPropTypes, loadFacility, propPreview, SIM_ASSETS_DIR } from '../lib/sim/rooms/roomLoader';
+import { itemPreview, listPropTypes, loadFacility, loadItemArt, propPreview, SIM_ASSETS_DIR } from '../lib/sim/rooms/roomLoader';
 import { paintedLayers, paintedLayerVersion } from '../lib/sim/rooms/roomArt';
 import { roomArtId, type RoomData } from '../lib/sim/rooms/room';
 import { particleAsset } from '../lib/sim/rooms/particles';
@@ -140,6 +140,7 @@ const config: MonitorConfig = {
   impostors: entityProfiles.flatMap(({ impostor }) => impostor ? [impostor] : []),
   rooms,
   initialRoom: initialRoom.id,
+  itemArt: await loadItemArt(),
   assets: {
     ...roomAssets,
     ...foregroundAssets,

@@ -1,6 +1,7 @@
 import { isPassageDoorAsset } from '../facility/door.ts';
 import type { Rect } from '../rooms/navMap.ts';
-import { hasPropLook, itemFrame, needsPropCellOccupancy, propArtworkBounds, propCellOccupancy, propCellSize, propFrame, propFrames, type PropLook, type PropSheetImage } from './sprites.ts';
+import { itemArtworkBounds, type ItemImage } from './itemSprites.ts';
+import { hasPropLook, needsPropCellOccupancy, propArtworkBounds, propCellOccupancy, propCellSize, propFrame, propFrames, type PropLook, type PropSheetImage } from './sprites.ts';
 
 /** Images by name: room, foreground, actor and prop sheets, "item:<type>", "particle:<file>" and "remains:<look>". */
 export type Assets = Record<string, HTMLImageElement>;
@@ -122,13 +123,15 @@ export class FrameAlphaMasks {
 
 export function loadAssets(urls: Record<string, string>): Promise<Assets> {
   const entries = Object.entries(urls).map(([name, url]) => new Promise<[string, HTMLImageElement]>((resolve, reject) => {
-    const image: HTMLImageElement & PropSheetImage = new Image();
+    const image: HTMLImageElement & PropSheetImage & ItemImage = new Image();
     image.decoding = 'async';
     image.onload = () => {
       try {
         // Validate sheet layouts up front so a bad sprite fails at load, not mid-frame.
         const kind = assetKind(name);
-        if (kind === 'item') itemFrame(name.slice('item:'.length), image);
+        if (kind === 'item') {
+          image.itemBounds = itemArtworkBounds(name.slice('item:'.length), image, framePixels(image, { x: 0, y: 0, w: image.width, h: image.height }));
+        }
         if (kind === 'prop') {
           const needsCells = needsPropCellOccupancy(name, image);
           if (!isPassageDoorAsset(name) && !needsCells) propFrames(name, image);

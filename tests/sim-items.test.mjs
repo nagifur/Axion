@@ -10,7 +10,8 @@ import { PropEditor, itemsSnippet } from '../src/lib/sim/editor/propEditor.ts';
 import { drawItemSprite, loadAssets, Renderer } from '../src/lib/sim/rendering/render.ts';
 import { Room } from '../src/lib/sim/rooms/room.ts';
 import { itemPreview, loadRoom } from '../src/lib/sim/rooms/roomLoader.ts';
-import { HOLD_ITEM_CYCLE, IDLE_CYCLES, ITEM_HAND_ANCHORS, SIT_CYCLES, TALK_RIGHT_CYCLE, TRIP_CYCLE, USE_ITEM_CYCLE, WALK_CYCLES, WALK_STRIDE, itemFrame } from '../src/lib/sim/rendering/sprites.ts';
+import { itemImage } from '../src/lib/sim/rooms/roomAssets.ts';
+import { HOLD_ITEM_CYCLE, IDLE_CYCLES, ITEM_HAND_ANCHORS, SIT_CYCLES, TALK_RIGHT_CYCLE, TRIP_CYCLE, USE_ITEM_CYCLE, WALK_CYCLES, WALK_STRIDE, itemArtworkBounds, itemFrame } from '../src/lib/sim/rendering/sprites.ts';
 import { World } from '../src/lib/sim/world.ts';
 import { trip, wait, walkTo } from '../src/lib/sim/actors/tasks.ts';
 import { getFromDispenser, itemPickupPoint, pickUp, retrieveItem, setDownItem, storeItem, useItem } from '../src/lib/sim/items/itemTasks.ts';
@@ -332,7 +333,7 @@ test('starting items and storage preserve item identity without duplicating owne
   assert.equal(agent.consumeItem(), first);
   assert.equal(agent.inventory.includes(first), false);
   assert.equal(agent.hasAccessCard(1), true, 'using a drink does not consume the card');
-  assert.throws(() => new Agent({ ...character, startingItems: ['missing-item'] }, room, agent), /ITEM_SPRITES/);
+  assert.throws(() => new Agent({ ...character, startingItems: ['missing-item'] }, room, agent), /no measured artwork/);
 });
 
 test('storage transfers are forbidden during dragging, transport, removal and departure', () => {
@@ -354,11 +355,26 @@ test('storage transfers are forbidden during dragging, transport, removal and de
   assert.throws(() => agent.retrieveItem(agent.inventory[0]), /cannot retrieve/);
 });
 
+test('item crops are measured from transparent padding in the artwork', async () => {
+  const image = { width: 5, height: 4 };
+  const rgba = new Uint8Array(5 * 4 * 4);
+  for (const [x, y] of [[1, 1], [3, 2]]) rgba[(y * 5 + x) * 4 + 3] = 255;
+  assert.deepEqual(itemArtworkBounds('test', image, rgba), { x: 1, y: 1, w: 3, h: 2 });
+  assert.throws(() => itemArtworkBounds('blank', image, new Uint8Array(5 * 4 * 4)), /no visible pixels/);
+  assert.throws(() => itemArtworkBounds('short', image, new Uint8Array(4)), /pixel data/);
+  const expected = { can: [45, 43, 6, 10], lunch: [34, 43, 28, 10], glowstick: [46, 40, 4, 16] };
+  for (const [asset, crop] of Object.entries(expected)) {
+    const frame = itemFrame(asset, await itemImage(`src/sim_assets/items/${asset}.png`));
+    assert.deepEqual([frame.x, frame.y, frame.w, frame.h], crop);
+    assert.deepEqual([Item.create(asset).w, Item.create(asset).h], crop.slice(2));
+  }
+});
+
 test('access card art is tightly cropped and level zero reuses level-one artwork', async () => {
   for (const type of ['card_level0', 'card_level1', 'card_level2', 'card_level3', 'card_level4', 'card_level5', 'card_admin']) {
     const item = Item.create(type);
     const file = `src/sim_assets/items/${item.asset.slice(5)}.png`;
-    const frame = itemFrame(type, await sharp(file).metadata());
+    const frame = itemFrame(item.asset.slice(5), await itemImage(file));
     const { info } = await sharp(file).trim().toBuffer({ resolveWithObject: true });
     assert.deepEqual([frame.w, frame.h, item.w, item.h], [10, 8, 10, 8]);
     assert.deepEqual([info.width, info.height], [10, 8]);
@@ -858,25 +874,45 @@ test('loose item drawing and pixel picking use the same cropped footprint', asyn
   assert.deepEqual(itemFrame('other', { width: 8, height: 12 }), { x: 0, y: 0, w: 8, h: 12 });
 });
 
-test('asset loading validates items separately from prop power sheets', async (t) => {
-  const original = Object.getOwnPropertyDescriptor(globalThis, 'Image');
+test('asset loading measures item crops separately from prop power sheets', async (t) => {
+  const originals = ['Image', 'document'].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
   t.after(() => {
-    if (original) Object.defineProperty(globalThis, 'Image', original);
-    else delete globalThis.Image;
+    for (const [name, original] of originals) {
+      if (original) Object.defineProperty(globalThis, name, original);
+      else delete globalThis[name];
+    }
   });
+  let source;
   Object.defineProperty(globalThis, 'Image', {
     configurable: true,
     value: class {
       width = 96;
       height = 96;
       set src(value) {
-        if (value === 'invalid') this.width = 1;
+        source = value;
         queueMicrotask(() => this.onload());
       }
     },
   });
-  assert.ok((await loadAssets({ 'item:can': 'valid' }))['item:can']);
-  await assert.rejects(loadAssets({ 'item:can': 'invalid' }), /Item sprite.*invalid crop/);
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {
+      createElement: () => ({
+        getContext: () => ({
+          drawImage() {},
+          getImageData(_x, _y, width, height) {
+            const data = new Uint8ClampedArray(width * height * 4);
+            if (source === 'blank') return { data };
+            for (let y = 43; y < 53; y++) for (let x = 45; x < 51; x++) data[(y * width + x) * 4 + 3] = 255;
+            return { data };
+          },
+        }),
+      }),
+    },
+  });
+  const image = (await loadAssets({ 'item:can': 'padded' }))['item:can'];
+  assert.deepEqual(image.itemBounds, { x: 45, y: 43, w: 6, h: 10 });
+  await assert.rejects(loadAssets({ 'item:can': 'blank' }), /Item sprite "can".*no visible pixels/);
 });
 
 const person = (id) => ({

@@ -182,7 +182,7 @@ test('nothing comes out if the hand fills or the machine goes off or breaks mean
   }
   assert.equal(logs.filter((line) => line.includes("couldn't get a can")).length, 3);
   assert.throws(() => { agent.receiveItem(Item.create('can')); agent.receiveItem(Item.create('can')); }, /already carries/);
-  assert.throws(() => Item.create('mystery'), /ITEM_SPRITES/);
+  assert.throws(() => Item.create('mystery'), /no measured artwork/);
 });
 
 test('the planner offers the vending machine only with empty hands and a working machine', async (t) => {

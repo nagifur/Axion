@@ -2,10 +2,10 @@
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
-import { NavMapError, type DoorSide } from './navMap.ts';
+import { NavMapError, type DoorSide, type Rect } from './navMap.ts';
 import type { RoomData } from './room.ts';
 import { roomJsonPath } from './facilityLayout.ts';
-import { itemFrame } from '../rendering/itemSprites.ts';
+import { itemArtworkBounds, itemFrame, registerItemArt, type ItemImage } from '../rendering/itemSprites.ts';
 import { placeablePropTypes } from '../props/propTypes.ts';
 import { propArtworkBounds, propCellOccupancy, propCellSize, propFrame, type PropSheetImage } from '../props/propSprites.ts';
 import { itemAssetType } from '../items/item.ts';
@@ -46,9 +46,32 @@ export async function listPropTypes(assetsDir = SIM_ASSETS_DIR): Promise<string[
   return placeablePropTypes(files.filter((file) => file.endsWith('.png')).map((file) => file.slice(0, -4)));
 }
 
+/** An item image with its crop measured from transparency, like prop artwork bounds. */
+export async function itemImage(file: string): Promise<ItemImage> {
+  const { data, info } = await sharp(file).toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const image: ItemImage = { width: info.width, height: info.height };
+  image.itemBounds = itemArtworkBounds(path.basename(file, '.png'), image, data);
+  return image;
+}
+
+/** Measures every item PNG and registers the crops so Item.create can size new items. */
+export async function loadItemArt(assetsDir = SIM_ASSETS_DIR): Promise<Record<string, Rect>> {
+  const folder = path.join(assetsDir, 'items');
+  const files = await readdir(folder).catch((error) => {
+    if (error?.code === 'ENOENT') return [];
+    throw error;
+  });
+  const assets = files.filter((file) => file.endsWith('.png')).map((file) => file.slice(0, -4)).sort();
+  const crops = Object.fromEntries(await Promise.all(assets.map(async (asset) =>
+    [asset, (await itemImage(path.join(folder, `${asset}.png`))).itemBounds!] as const)));
+  registerItemArt(crops);
+  return crops;
+}
+
 export async function itemPreview(type: string, assetsDir = SIM_ASSETS_DIR): Promise<string> {
-  const file = path.join(assetsDir, 'items', `${itemAssetType(type)}.png`);
-  const frame = itemFrame(type, await imageSize(file));
+  const asset = itemAssetType(type);
+  const file = path.join(assetsDir, 'items', `${asset}.png`);
+  const frame = itemFrame(asset, await itemImage(file));
   const png = await sharp(file).extract({ left: frame.x, top: frame.y, width: frame.w, height: frame.h }).png().toBuffer();
   return `data:image/png;base64,${png.toString('base64')}`;
 }

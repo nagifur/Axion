@@ -298,8 +298,11 @@ npm run check:sim
 npm run build
 ```
 
-Run one test file directly with `node --test tests/sim-navmap.test.mjs`, or pass
-several test file paths to the same command. `test:sim:unit` currently covers the
+Run one test file directly with
+`node --import ./tests/support/sim-item-art.mjs --test tests/sim-navmap.test.mjs`, or pass
+several test file paths to the same command. The preload measures the real item
+artwork so `Item.create` (including every agent's starting access card) can size
+items without first calling `loadFacility`. `test:sim:unit` currently covers the
 randomness and live-stats unit tests; the full suite includes integration and
 real-facility validation. `typecheck` runs `astro sync` before TypeScript so a
 fresh checkout does not need a prior build or dev-server run.

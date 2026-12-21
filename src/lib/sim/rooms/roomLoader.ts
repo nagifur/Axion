@@ -13,7 +13,7 @@ import { isPropSide, propSheetFeatures, propTypeOf } from '../props/propTypes.ts
 import { itemAssetType, type PlacedItem } from '../items/item.ts';
 import { DOOR_STYLES, isDoorStyle, type DoorConfig } from '../facility/door.ts';
 import { checkShafts, linkRooms, orderRooms, roomJsonPath, type DeclaredExit, type LoadedRoom } from './facilityLayout.ts';
-import { SIM_ASSETS_DIR, checkDoorAssets, imageSize, listPropTypes, propImage } from './roomAssets.ts';
+import { SIM_ASSETS_DIR, checkDoorAssets, imageSize, itemImage, listPropTypes, loadItemArt, propImage } from './roomAssets.ts';
 import { isRoomType, ROOM_TYPES } from './roomTypes.ts';
 import { isPropLayer } from '../props/prop.ts';
 import { measureShape, type RoomShape } from './roomShape.ts';
@@ -21,7 +21,7 @@ import { levelPaletteName, roomPaletteChoice } from './roomPalettes.ts';
 import { hasKeyedArt, paintableLayers, requireRoomPalette } from './roomArt.ts';
 
 export { checkShafts, linkRooms, orderRooms, type LoadedRoom } from './facilityLayout.ts';
-export { SIM_ASSETS_DIR, itemPreview, listPropTypes, propPreview } from './roomAssets.ts';
+export { SIM_ASSETS_DIR, itemPreview, listPropTypes, loadItemArt, propPreview } from './roomAssets.ts';
 
 interface RoomJson {
   roomType?: unknown;
@@ -406,7 +406,7 @@ async function readRoom(id: string, assetsDir: string, layout?: RoomLayoutJson):
         throw new NavMapError(`${label}/room.json: item ${index + 1} needs whole-number "x"/"y" and an optional boolean "flip".`);
       }
       const assetType = itemAssetType(type);
-      const frame = itemFrame(type, await imageSize(path.join(assetsDir, 'items', `${assetType}.png`)));
+      const frame = itemFrame(assetType, await itemImage(path.join(assetsDir, 'items', `${assetType}.png`)));
       items.push({ type, asset: `item:${assetType}`, x, y, w: frame.w, h: frame.h, flip: flip === true });
     }
   }
@@ -443,6 +443,7 @@ export async function loadRoom(id: string, assetsDir = SIM_ASSETS_DIR): Promise<
 
 /** Loads every room folder, links their doors and elevators together, and orders them for the camera map. */
 export async function loadFacility(assetsDir = SIM_ASSETS_DIR): Promise<RoomData[]> {
+  await loadItemArt(assetsDir);
   const folders = await readdir(path.join(assetsDir, 'rooms'), { withFileTypes: true });
   const ids = folders.filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
   const templates = await Promise.all(ids.map((id) => readRoom(id, assetsDir)));

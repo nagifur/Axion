@@ -25,6 +25,8 @@ import { Remains } from '../vore/remains.ts';
 import { PropEditor } from '../editor/propEditor.ts';
 import { PropEmissionSampler, PropPicker, Renderer, loadAssets } from '../rendering/render.ts';
 import type { SimCharacter, SimCreature, SimImpostor } from '../actors/roster.ts';
+import { registerItemArt } from '../rendering/itemSprites.ts';
+import type { Rect } from '../rooms/navMap.ts';
 import { Room, type RoomData } from '../rooms/room.ts';
 import { World } from '../world.ts';
 
@@ -38,6 +40,8 @@ export interface MonitorConfig {
   initialRoom: string;
   /** Image URLs by name: room, actor and prop sheets, "item:<type>", and "particle:<file>". */
   assets: Record<string, string>;
+  /** Item artwork crops measured from transparency at build time, by item file name. */
+  itemArt: Record<string, Rect>;
 }
 
 const DEBUG_FAST_SPEED = 4;
@@ -93,6 +97,7 @@ function bootMonitor(
   const inputSurface = stage ?? canvas;
   const listeners = new EventListeners();
 
+  registerItemArt(config.itemArt);
   const rooms = config.rooms.map((data) => new Room(data));
   // Milliseconds added to the real clock by the debug time override (0 = live).
   let clockOffset = 0;

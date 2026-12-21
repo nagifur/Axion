@@ -197,9 +197,14 @@ Place loose items in a room's `room.json`:
 ```
 
 Coordinates are the artwork frame's top-left corner, like props. Items do not block
-walking or provide seats. `ITEM_SPRITES` in [`sprites.ts`](../../src/lib/sim/rendering/sprites.ts)
-defines crops (the can uses a 6x10 crop inside its 96x96 image); unlisted images use
-the whole image as a single still frame. Item assets use `item:<type>` keys, so an
+walking or provide seats. Item images are a single still frame, and their crop is
+measured from transparency, like prop artwork bounds: the tight box around every
+visible pixel (the can's 96x96 image yields a 6x10 crop). There is no crop table to
+edit; draw the item anywhere on a transparent canvas. A fully transparent item image
+is rejected at load. Node measures crops with sharp (`loadItemArt` in
+[`roomAssets.ts`](../../src/lib/sim/rooms/roomAssets.ts), run by `loadFacility`); the
+monitoring page passes those build-time crops in its config, and the browser also
+re-measures each loaded image ([`itemSprites.ts`](../../src/lib/sim/rendering/itemSprites.ts)). Item assets use `item:<type>` keys, so an
 item and a prop may share a file name.
 
 Each [`Agent`](../../src/lib/sim/actors/agent.ts) has a read-only `item` slot, initially `null`.
@@ -325,8 +330,8 @@ Runtime activation/burnout is not included in room exports and resets on reload.
 Future light items (e.g. a flashlight) use the same `light` data, with no item-ID
 checks in planning or rendering. Omit `requiresActivation` for an immediately
 active light; omit `lifetime` for unlimited operation. An activation action uses
-`activates: true`; it is only offered before first activation. Add a crop in
-`ITEM_SPRITES` and a PNG in `src/sim_assets/items/` to expose a new type in the palette.
+`activates: true`; it is only offered before first activation. Add a PNG in
+`src/sim_assets/items/` to expose a new type in the palette; its crop is measured automatically.
 Types without an `ITEM_TYPES` entry remain plain carryable items.
 
 ### Dispensers
@@ -357,7 +362,9 @@ off row, and it keeps its power state when the room empties.
   empty. Dropping them on a switched-off
   machine switches it on, like any switchable prop.
 
-`Item.create` needs an `ITEM_SPRITES` crop for the item type to size it.
+`Item.create` sizes new items from the registered artwork crops (`registerItemArt`), so
+`loadFacility` (or the page config in the browser) must run first; tests preload them with
+[`tests/support/sim-item-art.mjs`](../../tests/support/sim-item-art.mjs).
 
 ## Placing Props and Items With the Editor
 
