@@ -23,34 +23,36 @@ pixels. Sparks opt in by default; glass does not glow. The halo follows the spri
 fades with the particle, and shares its depth ordering and room dimming.
 
 To mix one-shot effects, use an array: `breakParticles: { set: ['glass', 'sparks'] }`.
-Each set emits its own burst with its own count and physics. Electrical props instead
-opt into `electric: true`: while broken, they emit the `spark_1`, `spark_2`, and
+Each set emits its own burst with its own count and physics. Electrical props opt
+into `electric: true`: while broken and powered, they emit the `spark_1`, `spark_2`, and
 `spark_3` particles in short pulses of 3-5 sparks lasting 0.15-0.35 seconds, with a
 fresh random pause of 1.2-3 simulation seconds between pulses. The first pulse
-starts on the next world update.
+starts in the next room-effects pass, which may be later in the same world update.
 Vending machines throw glass once when they break and keep sparking, as do broken
 lights. Electrical classification is explicit, not inferred from sprite rows or
 power switches; switching a broken prop off does not repair it or stop the sparks.
 Sparks use the `breakParticles.area` rectangle when supplied, otherwise the whole
 artwork, with the same automatic mirroring as break debris.
 
-Passage door panels are also electrical and spark in each connected room's camera
-view while their shared panel state is broken. A broken door alone does not spark.
+Passage door panels also spark when broken and powered, on each camera that shows
+the panel. A broken door alone does not spark.
 Repairing a prop or panel stops new sparks; existing particles finish fading normally.
 Props loaded already broken also spark, but do not throw one-shot break debris.
-Paused updates do not repeat bursts. Long frames emit at most one spark burst per
+Pausing the feed skips the room-effects pass. Long frames emit at most one spark burst per
 source rather than replaying a backlog.
 
 By default particles originate across the visible artwork's bounding box. An optional `area: { x, y, w, h }`
 in `breakParticles` restricts the burst to a rectangle relative to its displayed
-artwork; it is mirrored automatically when the prop is flipped. Origins are sampled
-only from opaque pixels in the prop's current frame and state, so transparent padding
-and empty parts of the rectangle do not emit particles. The three glass pane
+artwork; it is mirrored automatically when the prop is flipped. The browser's
+[`PropEmissionSampler`](../../src/lib/sim/rendering/renderSprites.ts) restricts origins
+to opaque pixels in the prop's current frame and state, so transparent padding and empty
+parts of the rectangle do not emit particles. Without a sampler, the headless simulation
+samples the emission rectangle directly. The three glass pane
 types share the `glass` set, which uses `glass_1`, `glass_2`, and `glass_3`.
 Runtime calls to `prop.break()`, breakage during use, and toggling a prop to broken
-in the debug prop editor queue a burst for the next world update, so the editor can
-preview the effect. Props loaded already broken from `room.json` do not create a
-burst. Particles spin in midair and keep their angle after the first floor impact,
+in the debug prop editor queue a burst for the next room-effects pass. Props loaded
+already broken from `room.json` do not create a burst. Particles spin in midair
+and keep their angle after the first floor impact,
 even if they bounce or slide. Their rotated bounds stay above the landing line.
 Landing requires a green nav-map pixel at or below the emission area's bottom plus
 the set's random `scatter` distance. Debris over walls keeps falling until it reaches
@@ -204,8 +206,10 @@ edit; draw the item anywhere on a transparent canvas. A fully transparent item i
 is rejected at load. Node measures crops with sharp (`loadItemArt` in
 [`roomAssets.ts`](../../src/lib/sim/rooms/roomAssets.ts), run by `loadFacility`); the
 monitoring page passes those build-time crops in its config, and the browser also
-re-measures each loaded image ([`itemSprites.ts`](../../src/lib/sim/rendering/itemSprites.ts)). Item assets use `item:<type>` keys, so an
-item and a prop may share a file name.
+re-measures each loaded image in [`renderAssets.ts`](../../src/lib/sim/rendering/renderAssets.ts).
+Both loaders use [`itemSprites.ts`](../../src/lib/sim/rendering/itemSprites.ts) for
+crop measurement; it also owns the crop registry used for item sizing. Item assets
+use `item:<type>` keys, so an item and a prop may share a file name.
 
 Each [`Agent`](../../src/lib/sim/actors/agent.ts) has a read-only `item` slot, initially `null`.
 `agent.pickUpItem(item)` takes a loose item from the same room within 12 room pixels
@@ -248,7 +252,8 @@ The personnel panel shows stored inventory separately from the held item.
 The renderer scales carried items with the character and mirrors them for left-facing
 poses. Dedicated trip, holding, and use frames have per-frame hand anchors, so items
 follow the moving hand; walking, sitting, and talking use the facing-dependent
-`ITEM_HAND_ANCHORS` and draw the item behind back-facing characters.
+`ITEM_HAND_ANCHORS` in [`characterSprites.ts`](../../src/lib/sim/rendering/characterSprites.ts)
+and draw the item behind back-facing characters.
 There is no player pickup control yet. Agents with an empty hand get curious about loose
 items on the floor: the planner sometimes sends them over (weight 4, or 1.5 while
 working) with a `?` bubble, and `pickUp(item)` takes it after a second ("Ana picked up a
@@ -655,8 +660,7 @@ the Level 0 main entrance. It uses `big_elevator_door.png` and carries up to 10
 riders together, with separate standing positions inside the car. Riders share a
 trip only when their request type, direction and destination match. Standard
 elevators omit `big` (or set it to `false`) and carry one person per trip.
-The old `"elevator"` property is now named `"shaft"`; update existing room JSON
-accordingly. Omitting `shaft` leaves an elevator connected only to off-camera floors.
+Omitting `shaft` leaves an elevator connected only to off-camera floors.
 
 Cameras are shown as a floor plan: a floor selector (L1, L2, …) next to the selected
 floor's rooms, laid out on a grid by how their doors connect: west/east doors place
@@ -664,7 +668,8 @@ rooms side by side and north/south doors stack them, with north at the top. Chan
 floors shows the camera last watched there, otherwise the room on the same elevator
 shaft. Every camera shares one fixed screen; each room is scaled to fit inside it
 (see [Camera screen and console layout](monitoring.md#camera-screen-and-console-layout)). The
-first camera shown is `INITIAL_ROOM` in [`monitoring.astro`](../../src/pages/monitoring.astro).
+initial camera is the last one saved in viewer progress, if available; otherwise
+the default comes from `INITIAL_ROOM` in [`monitoring.astro`](../../src/pages/monitoring.astro).
 
 For raised platforms or other deliberately isolated floor sections, set
 `"disconnectedFloors": true` in `room.json`. Keep each section green and leave the

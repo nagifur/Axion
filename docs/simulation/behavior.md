@@ -11,7 +11,7 @@ from its `PROP_TYPES` entry, or automatically detected power-off and broken artw
 | Flag | Meaning |
 | --- | --- |
 | `switchable` | Can be switched on or off manually, including through the editor. |
-| `electric` | Electrical equipment: emits recurring sparks while broken, even when switched off. Defaults to false; lights and vending machines opt in. This does not enable switching or breakage by itself. |
+| `electric` | Electrical equipment: emits recurring sparks while broken and powered, even when switched off. Defaults to false; lights and vending machines opt in. This does not enable switching or breakage by itself. |
 | `automaticPowerOff` | Opts a switchable prop into occupancy-controlled power: on when someone enters, off after the room has been empty for `LIGHTS_OFF_SECONDS` in [`room.ts`](../../src/lib/sim/rooms/room.ts). Defaults to false; only lights enable it currently. Set `automaticPowerOff: true` in the prop's `PROP_TYPES` entry to opt in another type. |
 | `breakable` | Can break. Nobody picks a seat on a broken prop, and anyone sitting on it or walking to it gives up. |
 | `impactArea` | Optional frame-relative rectangle used to measure distance from a tripping agent; defaults to the visible artwork's bounding box and is mirrored for flipped props. |
@@ -53,7 +53,7 @@ remains in the room but its sprite is hidden, it is unavailable to other actors,
 and it cannot be dragged until the interaction ends. Its name tag remains visible
 and selectable at the prop, including in hover-only mode. The prop is claimed on
 arrival, not while travelling; others choose another if it becomes occupied. Its fourth sprite row
-shows while occupied. Interruptions, death, breakage, and live removal release it.
+shows while occupied. Plan replacement, death, breakage, and live removal release it.
 Stall use lasts 8–18 seconds and does not roll for breakage on entry.
 [`propUse.ts`](../../src/lib/sim/props/propUse.ts) shares the entrance and occupation rules.
 
@@ -231,8 +231,10 @@ colour. Most built-in effects are `negative`, while `napping` is `neutral`. A de
 - `remains: { look }`: makes it a [remains status](#remains-statuses); whoever has it
   becomes that pile.
 - `blocksActions`: pauses an agent's or creature's current task, movement, and autonomous
-  reactions without cancelling its plan or releasing reservations. Multiple blockers use
-  the longest remaining duration; only the unblocked portion of an expiry frame advances the task.
+  reactions. Blocking alone does not replace a plan, but the world ends hidden prop
+  occupancy for a blocked actor and the agent runner still checks task reservations.
+  Multiple blockers use the longest remaining duration; only the unblocked portion of
+  an expiry frame advances the task.
 - `wakeable`: marks an effect that can be cleared by waking or redirecting the actor
   (camera ping, drag-and-drop, or assigning a new plan via `setPlan`). Wakeable
   action-blockers pause autonomous activity without incapacitating the actor against
@@ -670,9 +672,9 @@ whose `remains` list contains their pile.
   targeted" checks already skip them.
 - `World` owns the on-camera agent list. Transitions use `addToCamera` and
   `removeFromCamera`; neither method runs facility-departure hooks.
-- Vore runs from `World.update` (`vore.update(dt)` right after statuses tick, and
-  `vore.sync()` once everyone has moved), not from `Agent.update`, which many tests drive
-  against stub worlds. Randomness goes through [`random.ts`](../../src/lib/sim/random.ts).
+- The world runs `vore.update(dt)` after statuses, needs and hidden prop validation,
+  before transport and actor turns. It calls `vore.sync()` after movement and room effects.
+  Neither belongs in `Agent.update`; see the [world update order](../DEVELOPMENT.md#world-update-order).
 - Creature attacks and staff reactions use the shared `exposed` checks, so swallowed
   targets cannot still be attacked or react from inside. Direct agent updates also
   stop while swallowed or removed. Creatures honor action-blocking status effects,

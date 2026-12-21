@@ -203,14 +203,6 @@ the `npm run palettes` tool (report, preview, convert).
 
 ## Monitoring Simulation
 
-Assemble rooms, door links, and elevator openings before creating a `World`, including
-in test fixtures. The world builds its level, elevator, and physical passage indexes
-at construction. Props, items, and live door state remain editable.
-
-Routine trips share one route search per planning decision. Keep the authored
-room order for weighted choices; use point-specific routes for tasks that need
-to reach a particular spot inside a room.
-
 The simulation reference is split by topic:
 
 - [Monitoring and simulation behavior](simulation/monitoring.md)
@@ -220,10 +212,9 @@ The simulation reference is split by topic:
 
 ### Working on the Simulation
 
-The simulation is a small game loop, not an entity-component framework. Start with
-[`World.update`](../src/lib/sim/world.ts): facility events and statuses tick before
-actors act; escorts, room effects and carried prey are synchronized afterwards.
-Keep that order explicit when adding mechanics.
+The simulation is a small game loop: a single `World` advances every room, not
+just the room being watched. Start with the [browser lifecycle](#simulation-lifecycle)
+and the [world update order](#world-update-order).
 
 | Folder under [`src/lib/sim/`](../src/lib/sim/) | What lives there |
 | --- | --- |
@@ -240,25 +231,142 @@ Keep that order explicit when adding mechanics.
 [`world.ts`](../src/lib/sim/world.ts) and [`random.ts`](../src/lib/sim/random.ts) stay
 at the root as the simulation coordinator and shared random source.
 
-Use these boundaries when deciding where a change belongs:
+#### Simulation lifecycle
 
-- **State:** `Agent`, `Creature`, `Room` and `Prop` hold live game objects. Shared
-  tuning and behavior definitions are data, not storage for an individual actor.
-- **Decisions:** [`planning.ts`](../src/lib/sim/actors/planning.ts) chooses staff plans;
-  [`creaturePlanning.ts`](../src/lib/sim/actors/creaturePlanning.ts) chooses creature actions.
-  Weight calculations must be side-effect-free; only the chosen plan may reserve resources.
-- **Actions:** staff plans are ordered `Task[]` values. A task's `update` returns
-  `true` when it finishes. `start` can run again after an interruption, so it must
-  not duplicate reservations or one-time effects. `end` releases the current task;
-  `cancel` releases queued or suspended tasks when a plan is replaced. Completion
-  clears the current task before calling `end`, allowing it to schedule a new plan.
-- **Presentation:** rendering and monitor input read the game state. Do not put
-  gameplay timers or decisions in drawing code. Simulation time is measured in
-  seconds; overview animation time is measured in milliseconds. The staff schedule
-  deliberately uses `world.now()` rather than accelerated simulation time.
+1. **Build the configuration.** [`monitoring.astro`](../src/pages/monitoring.astro)
+   loads the linked facility and converts content profiles into rosters. It sends
+   room data, rosters, asset URLs and measured item crops as JSON.
+2. **Mount the browser world.** [`initMonitor`](../src/lib/sim/monitoring/monitor.ts)
+   registers item crops before constructing `Room` objects. `World` assigns cell
+   occupants and constructs the facility events, floor state, elevator stops and
+   shared physical passages. Assemble topology before constructing a `World`,
+   including in fixtures; props, items and live door state can change afterward.
+   The monitor binds its controls and hooks, loads images, creates the renderer,
+   calls `world.populate()` to seed staff and guards, then starts the loop.
+3. **Run one variable step per animation frame.**
+   [`bindFrameLoop`](../src/lib/sim/monitoring/monitorFrameLoop.ts) converts the
+   difference between frame timestamps from milliseconds to seconds and clamps
+   it to `0`–`0.1`. The monitor multiplies this by the speed (`1×`, or `4×` in
+   debug), so the simulation step can reach `0.4` seconds at `4×`. There is no
+   fixed-step accumulator or catch-up loop.
+4. **Update, then present.** The monitor calls `world.update(dt)` and then
+   [`FacilityEventDirector.update`](../src/lib/sim/events/facilityEvents.ts) with
+   the same `dt`. The director schedules announcements and impostor arrivals,
+   and handles disguise flashes and expiry. It is separate from the event
+   registries ticked inside `World`. The monitor then tracks the selection and
+   camera, draws the feed or overview, and refreshes the panels from live state.
 
-Use [`random.ts`](../src/lib/sim/random.ts) for simulation randomness. A fixed
-random source and fixed `world.now()` make behavior reproducible in tests.
+**Pause** skips both simulation updates, not the frame callback, input handlers
+or wall-clock polling. Feedback uses the unscaled frame delta; overview motion
+uses `performance.now()` in milliseconds. Visibility changes reset the frame
+baseline and watchdog so time away isn't replayed; they do not toggle pause or
+explicitly stop the loop. The browser may suspend or throttle background frames.
+Unmounting before an Astro page swap cancels the loop and disposes listeners and timers.
+
+`world.time` accumulates simulated seconds for movement, tasks, statuses, events
+and trips. `world.now()` is a separate wall clock (offsettable in debug); the staff
+schedule, population targets and on-screen clock use it, so they do not speed up
+or stop with `world.time`. See the [clock and schedule notes](simulation/monitoring.md#data-driven-behavior).
+
+#### World update order
+
+[`World.update(dt)`](../src/lib/sim/world.ts) accepts a finite, non-negative
+timestep in seconds. The browser clamp and speed multiplier are caller policy,
+not part of `World`. A zero step can still run task starts and other transitions,
+so it is not a substitute for pause. Preserve these handoffs when changing the loop:
+
+1. **Advance existing particles and room-owned remains.** Particles emitted
+   later in this update are not aged here until the following step.
+2. **Advance the world clock and events.** Tick facility events first, then each
+   floor's active events, power timers and optional floor hook. Their changes to
+   power, passages and actors are visible to the later phases.
+3. **Tick items, statuses and staff needs.** Settle pending agent deaths and
+   update items. Refresh darkness, tick statuses, then update staff needs and
+   settle any newly dead agents. Each item and status collection ticks once,
+   including those on held, riding or swallowed staff and on shared doors and
+   panels. Capture action-blocked time before statuses expire so actor execution
+   gets only the unblocked portion of the step.
+4. **Validate prop occupancy, then advance swallowing.** End hidden prop use
+   if the prop, occupancy or actor state is no longer valid. `world.vore` then
+   updates ingestions, remains and hunts; it can change who is on camera before
+   transport and actor updates.
+5. **Advance transport.** Update local elevators, then the shared passage doors,
+   then deliver due off-camera rides. Actor tasks can use the resulting car and
+   door state; arrivals can execute their arrival task in the same world step.
+6. **Check population and prepare crowd movement.** At simulated arrival
+   intervals, population may add staff to meet the current target. Then the
+   crowd system buckets actors by room for local avoidance.
+7. **Update agents.** Iterate a snapshot of on-camera staff and recheck
+   eligibility before each turn. Skip held, removed, dead and swallowed staff,
+   and escorted staff being moved by their leader outside lift travel. Drop
+   invalid seats, run applicable creature and trespass reactions, execute the
+   agent's tasks, then check electrical exposure along movement in the same room.
+8. **Sync staff escorts, update creatures, then finish the crowd step.** Staff
+   escort followers catch up to their leaders. Creatures sync to their escorts
+   where applicable and run eligible actions. After both actor passes, recheck
+   room and eligibility before applying deferred crowd trips.
+9. **Update room effects and synchronize.** Recalculate occupancy-controlled lights
+   from the resulting room occupancy, advance prop effects, and emit debris and
+   sparks. Sync swallowed actors to their carriers, then refresh staff darkness
+   from the final room, lighting and inventory state.
+
+#### System interactions and invariants
+
+- **Live state and actor lifecycle.** Actors own their stats and actions; rooms
+  hold geometry and contents; props own their state. Definitions are shared
+  tuning, not instance state. `world.agents` is camera membership, not the full
+  staff population: `world.everyone()` adds elevator riders and swallowed agents.
+  Camera membership changes do not perform departure cleanup. Use `World.remove`
+  for staff departures so tasks, rides and relationships are cleaned up and the
+  removal hook fires. Death stops activity and releases agent tasks but is not
+  departure; even a dead rider can still arrive. See
+  [swallowed actor lifecycle](simulation/behavior.md#working-with-vore-in-code).
+- **Events and effects.** `world.events` and `LevelState` own active events at
+  their respective scopes. [`FloorPower`](../src/lib/sim/facility/floorPower.ts)
+  owns room power; ordinary loads read their room's supply and linked passage
+  panels read both endpoints. Events can change the environment or redirect
+  actors. Per-target status collections own durations, action blocking and damage
+  flags such as `broken`. Staff movement and planning read the darkness status's
+  trip and room-avoidance modifiers rather than the renderer's dimming. See
+  [floor events and power](simulation/facility.md#floor-events-and-variables) and
+  [status effects](simulation/behavior.md#status-effects).
+- **Planning and execution.** [`planning.ts`](../src/lib/sim/actors/planning.ts)
+  can replace an interruptible staff plan for a priority action; it builds a new
+  `Task[]` when no active or queued task remains. The [`Agent`](../src/lib/sim/actors/agent.ts)
+  runs one task at a time; `Task.update` returns `true` when it finishes. Keep activity
+  weights side-effect-free and reserve only for the chosen plan.
+  [`Creature`](../src/lib/sim/actors/creature.ts) executes its own action records,
+  with helpers from [`creaturePlanning.ts`](../src/lib/sim/actors/creaturePlanning.ts),
+  rather than using the staff task runner.
+- **Interruption and reservations.** `interrupt` (such as a trip) suspends the
+  current task without cleaning it up; `start` runs again on resume and must not
+  duplicate a claim or one-time effect. `setPlan` replaces the plan: `end` cleans
+  up the active task and `cancel` cleans up queued or suspended tasks. On normal
+  completion the runner only ends the task that actually ran, clearing it before
+  `end` so cleanup can install a new plan. The runner checks `reservationValid`
+  on active and queued tasks before the action-blocked early return.
+  Claims have different lifetimes: seats can be reserved when chosen, standing
+  slots on approach, and hidden prop occupancy on entry. See
+  [prop interactions](simulation/behavior.md#prop-state).
+- **Navigation and transport.** [`routing.ts`](../src/lib/sim/facility/routing.ts)
+  finds the first door or lift hop using live access rules and reachable floor
+  areas. Routine destinations share one search per decision; keep authored room
+  order for weighted choices. Use a point-specific route for a standing target.
+  Use `Room.canReach` or `Room.canRoute` for reachability (the latter handles
+  seat approaches), and `Room.route` for actual waypoints. The
+  [`transport.ts`](../src/lib/sim/facility/transport.ts) tasks approach and cross
+  doorways or coordinate with a local elevator's request queue; `World` performs
+  the room transfer and owns the off-camera ride. Planning a route does not
+  guarantee a crossing: tasks check live doors and wait on the car.
+- **Presentation and input.** Draw the state that the world produced; don't
+  advance gameplay because a camera is visible or a tile is redrawn. Player
+  input is a separate path that can change the same live state, even while
+  paused. See [monitoring state, input and progress](simulation/monitoring.md#simulation-and-interface-boundary).
+
+Use [`random.ts`](../src/lib/sim/random.ts) rather than `Math.random()` for
+simulation rolls. The source is shared across worlds and subsystems. For
+reproducible tests, control the seed, `world.now()`, initial state, inputs and
+timestep sequence; a seed alone does not make different frame rates equivalent.
 Runtime modules must use erasable TypeScript because tests import them directly
 with Node's type stripping (for example, declare constructor fields explicitly
 instead of using parameter properties).
@@ -277,6 +385,14 @@ module rather than importing a full implementation just to access one value.
 Agents and creatures are distinguished by their readonly `actorKind` discriminant
 (`'agent'` or `'creature'`), which preserves TypeScript narrowing without importing
 the actor implementation at runtime.
+
+Keep filesystem and `sharp` loading in the build-side
+[`roomLoader.ts`](../src/lib/sim/rooms/roomLoader.ts) and
+[`roomAssets.ts`](../src/lib/sim/rooms/roomAssets.ts); the browser uses the
+serialized config and [`renderAssets.ts`](../src/lib/sim/rendering/renderAssets.ts).
+The world can run headlessly without browser rendering. Shared sprite data and
+crop helpers can be imported without either loader; prefer their owning modules
+over the [`sprites.ts` compatibility barrel](../src/lib/sim/rendering/sprites.ts).
 
 Run the focused check with `node --test tests/sim-dependencies.test.mjs`; it is
 also part of `npm run test:sim` and the simulation GitHub Actions check. A reported

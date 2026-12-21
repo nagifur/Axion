@@ -3,7 +3,7 @@
 How the in-browser facility simulation works, including actor behavior, controls, diagnostics, and extension points.
 
 [`/monitoring`](../../src/pages/monitoring.astro) is a small in-browser simulation of the
-facility, watched through security cameras. Every room folder becomes a camera; all
+facility, watched through security cameras. Every loaded room instance is a camera; all
 rooms are simulated at once and people walk between connected rooms. Roster staff are
 built at build time from non-draft personnel files:
 height sets sprite size, `colorTint` colours the name tag, and traits such as *Sleepy*,
@@ -55,6 +55,32 @@ is fatal (see [Status Effects](behavior.md#status-effects) and [The Vore System]
 Values last only for that agent or creature instance, not across spawns or reloads.
 All three character collections validate optional stat blocks, including
 synthetics that do not yet spawn in monitoring.
+
+## Simulation and interface boundary
+
+See the [simulation lifecycle](../DEVELOPMENT.md#simulation-lifecycle) for boot,
+timing and frame order. [`monitor.ts`](../../src/lib/sim/monitoring/monitor.ts) connects
+the live world to the canvas renderer, camera tags, selected file and vitals.
+Those views read rooms, actors and status snapshots; they do not own gameplay state.
+`World` exposes log, achievement and removal hooks for the monitor to bind.
+Structured [incidents](facility.md#incident-feed) are recorded in the world and
+read by the incidents panel, rather than reconstructed from activity log text.
+
+Input is not just presentation. [`monitorSelection.ts`](../../src/lib/sim/monitoring/monitorSelection.ts)
+distinguishes inspection (used by the finder) from a staff camera ping that calls
+`world.interact`. A ping can wake a napper or reveal an impostor and give them a departure
+plan. [`monitorInput.ts`](../../src/lib/sim/monitoring/monitorInput.ts) handles pointer
+gestures; [`agentDrag.ts`](../../src/lib/sim/monitoring/agentDrag.ts) resolves and applies
+valid drops using existing task, placement and containment APIs. Invalid drops leave
+the previous plan and position intact.
+
+Gameplay reports achievement IDs through `world.achieve`; camera visits and
+identification also award progress in the monitor.
+[`monitorAchievements.ts`](../../src/lib/sim/monitoring/monitorAchievements.ts)
+deduplicates awards and only accepts a room-scoped award when that room is being
+watched. [`monitorProgress.ts`](../../src/lib/sim/monitoring/monitorProgress.ts)
+persists achievements, identified profiles, visited cameras and the last camera
+in `localStorage`, not the live simulation.
 
 ## Camera screen and console layout
 
@@ -405,7 +431,8 @@ This works from either camera view, including unlinked cell doors. The agent nee
 the usual access card; broken doors/panels, unpowered doors, and blocked thresholds
 reject the drop. Opening uses normal animation and break-on-use checks, then the
 usual hold timer lets the door close even if the agent remains nearby.
-The held agent pauses while the rest of the facility continues.
+The held agent's tasks pause while the rest of the facility continues;
+their statuses and needs still tick.
 Dropping above non-green nav-map pixels makes the agent fall straight down with
 gravity and land at a randomly chosen depth of 0-24 pixels into the first continuous
 green floor below, then play the usual trip reaction. The depth is chosen once per
@@ -469,9 +496,11 @@ owns the car's requests and animation state.
 journey as well as its camera membership, so a later arrival cannot restore a removed
 passenger. Death alone does not cancel a journey; the body still arrives.
 
-Staff start, arrive, and choose rooms only on floors at or below their profile's
+By default, staff placement, arrivals and room choices use floors at or below the profile's
 `accessLevel`. `Admin` can visit every floor; unknown or redacted clearances use
 level 1. This applies to connected doors, elevators, and ghost arrivals.
+Security and maintenance trips can use extra duty clearance, and wandering staff
+can slip through a stuck-open passage beyond their normal clearance.
 Clearance-0 doors allow everyone without a card. Restricted physical passage
 doors check the best access card in an agent's hand or personal
 inventory, rather than their profile, before opening or allowing a crossing.
@@ -540,11 +569,12 @@ export const SCHEDULE_OVERRIDES: Record<string, readonly ScheduleBlock[]> = {
 };
 ```
 
-During work, staff mostly stay on their highest accessible floor with rooms;
-Admin can work anywhere. Initial placement and arrivals favor those floors,
-and staff elsewhere prefer clearance-safe door/elevator routes back to work.
-They spend longer working at chairs or standing in the work area until dedicated
-workstation props are added. Lunch and breaks favor resting/socializing; free
+During work, staff favor the highest accessible floor with authored work rooms
+(or with any eligible rooms if there are no authored workplaces they can enter).
+Admin is not limited to one floor. Initial placement and arrivals favor work
+rooms, and staff elsewhere prefer clearance-safe routes back to work. They
+prioritize free, reachable [workstations](behavior.md#workstations) over ordinary
+seated or standing work. Lunch and breaks favor resting/socializing; free
 time allows more wandering. Traits still apply, including occasional naps.
 The personnel panel shows the current schedule period separately from the
 current activity. New periods take effect as plans finish, rather than
@@ -625,7 +655,8 @@ never flicker.
 | File | Purpose |
 | --- | --- |
 | [`src/sim_assets/`](../../src/sim_assets/) | Pixel art: `characters/`, `props/` (shared), `remains/` (what predators leave behind), and one folder per room in `rooms/`. |
-| [`src/lib/sim/rendering/sprites.ts`](../../src/lib/sim/rendering/sprites.ts) | Character poses, item crops, and hand anchors. [`propSprites.ts`](../../src/lib/sim/props/propSprites.ts) maps prop artwork to frames; [`propTypes.ts`](../../src/lib/sim/props/propTypes.ts) defines prop capabilities and seats; [`propCollisions.ts`](../../src/lib/sim/props/propCollisions.ts) holds collision areas, edited by [`propCollisionEditor.ts`](../../src/lib/sim/editor/propCollisionEditor.ts). |
+| [`characterSprites.ts`](../../src/lib/sim/rendering/characterSprites.ts) and [`itemSprites.ts`](../../src/lib/sim/rendering/itemSprites.ts) | Character frames, animation cycles and hand anchors; measured item crops and their registry. |
+| [`propSprites.ts`](../../src/lib/sim/props/propSprites.ts), [`propTypes.ts`](../../src/lib/sim/props/propTypes.ts) and [`propCollisions.ts`](../../src/lib/sim/props/propCollisions.ts) | Prop artwork frames, capabilities and seats, and collision areas edited by [`propCollisionEditor.ts`](../../src/lib/sim/editor/propCollisionEditor.ts). |
 | [`src/lib/sim/props/prop.ts`](../../src/lib/sim/props/prop.ts) | Placed props and their live state (on/off, broken). |
 | [`src/lib/sim/actors/statusEffects.ts`](../../src/lib/sim/actors/statusEffects.ts) | Per-target effect instances: apply, refresh, tick, remove, and query. [`statusDefinitions.ts`](../../src/lib/sim/actors/statusDefinitions.ts) owns the effect catalog, eligibility, and hooks. |
 | [`src/lib/sim/props/electrical.ts`](../../src/lib/sim/props/electrical.ts) | Broken electrical prop exposure, shock chances, and recovery grace. |
@@ -636,7 +667,7 @@ never flicker.
 | [`src/lib/sim/actors/schedule.ts`](../../src/lib/sim/actors/schedule.ts) | Editable daily routine, breaks, and per-character schedule overrides. |
 | [`src/lib/sim/actors/agent.ts`](../../src/lib/sim/actors/agent.ts) | Staff state, movement, and task execution. [`agentInventory.ts`](../../src/lib/sim/actors/agentInventory.ts) manages transfers between hand, storage, and floor. |
 | [`src/lib/sim/actors/creature.ts`](../../src/lib/sim/actors/creature.ts) | Creature state and action execution. [`creaturePlanning.ts`](../../src/lib/sim/actors/creaturePlanning.ts) chooses plans; [`creatureMotion.ts`](../../src/lib/sim/actors/creatureMotion.ts) moves and animates the actor. |
-| [`src/lib/sim/actors/planning.ts`](../../src/lib/sim/actors/planning.ts) | Decision making: which task an idle agent picks next (`planNext`). |
+| [`src/lib/sim/actors/planning.ts`](../../src/lib/sim/actors/planning.ts) | Decision making: new staff plans (`planNext`) and priority replacements (`planInterrupt`). |
 | [`src/lib/sim/facility/security.ts`](../../src/lib/sim/facility/security.ts) | Elevator watch, breach response, and escorts back to assigned cells. |
 | [`src/lib/sim/facility/trespass.ts`](../../src/lib/sim/facility/trespass.ts) | Reef's and guards' trespass response and staff escorts between floors. |
 | [`src/lib/sim/actors/tasks.ts`](../../src/lib/sim/actors/tasks.ts) | Basic tasks: walking, waiting, resting, falling, tripping, and prop breakage. |
@@ -663,7 +694,7 @@ never flicker.
 | [`src/lib/sim/monitoring/overview/monitorOverview.ts`](../../src/lib/sim/monitoring/overview/monitorOverview.ts) | Floor overview and camera transition controller; [scene](../../src/lib/sim/monitoring/overview/monitorOverviewScene.ts), [deck](../../src/lib/sim/monitoring/overview/monitorOverviewDeck.ts), [input](../../src/lib/sim/monitoring/overview/monitorOverviewInput.ts) and [markers](../../src/lib/sim/monitoring/overview/monitorOverviewMarkers.ts) own their respective state. |
 | [`src/lib/sim/editor/propEditor.ts`](../../src/lib/sim/editor/propEditor.ts) | Authored layout changes, gestures and save snapshots. [`propEditorDraw.ts`](../../src/lib/sim/editor/propEditorDraw.ts) draws overlays from live geometry without editing the layout. |
 
-Add `?debug` to the URL to show buttons that trigger events, speed up time, and open
+Add `?debug` to the URL to show buttons that trigger events, speed up simulation time, and open
 the prop editor (see [Placing Props and Items With the Editor](assets.md#placing-props-and-items-with-the-editor)).
 The **Selected** row applies or removes any agent/creature status effect on the selected
 actor (permanent ones are marked but can still be removed; **Dead** kills and **Bones**
@@ -675,4 +706,3 @@ also has a **Hurt −20 HP** button, for previewing the
 pool, clamped at zero. Depletion applies **Starving** or **Dehydrated** immediately,
 including while paused; health damage waits for simulation updates.
 Creature metabolism remains disabled, so these buttons do not enable creature depletion damage.
-Achievements and the last camera watched are stored in the visitor's browser (`localStorage`).

@@ -191,7 +191,8 @@ a reserved chair or bench, including while napping there; the speaker in a conve
 uses the talking pose. Seated characters are drawn in front of their seat's prop.
 There is no sitting-back or talking-front/back artwork, so those facings use idle frames
 unless a standing character is holding an item.
-Frame coordinates and timing are defined in [`sprites.ts`](../../src/lib/sim/rendering/sprites.ts).
+Frame coordinates, cycles and hand anchors are defined in
+[`characterSprites.ts`](../../src/lib/sim/rendering/characterSprites.ts).
 The renderer crops each frame before scaling it, so neighboring animation rows cannot
 bleed into characters or their highlight outlines at fractional sizes.
 Expected character cells that are transparent or outside the image use
@@ -248,8 +249,10 @@ events can overlap. You can override the duration with a second argument to
 An event can use `onStart`, `onUpdate`, and `onEnd` to apply, sustain, and clean up
 its effects. `onEnd` receives `'stopped'` or `'expired'`. A floor can use its own
 `onUpdate` hook to decide when to trigger events. All floors advance with the
-simulation clock before agents and room systems update, even off-camera. No
-automatic triggers are enabled by default.
+simulation clock, even off-camera. Each floor ticks its active events, then power
+timers, then its optional hook, before the world ticks statuses or actors (see
+[world update order](../DEVELOPMENT.md#world-update-order)). No automatic floor
+trigger hooks are enabled by default.
 
 ### Containment failure
 
