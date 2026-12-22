@@ -1,4 +1,4 @@
-// Level palettes for room art. Artists paint the parts of a room that should follow its
+// Level palettes for room art. Paint the parts of a room that should follow its
 // floor's colour scheme in a few fixed "key colours" (greys plus a magenta glow); the build
 // swaps every key-coloured pixel for the matching colour of the room's palette. Any other
 // colour (outlines, glass, screens, hand-painted rooms) is left exactly as painted.
