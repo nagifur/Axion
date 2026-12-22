@@ -11,7 +11,6 @@ import { wait } from '../src/lib/sim/actors/tasks.ts';
 import { REFILL_SECONDS } from '../src/lib/sim/facility/repairs.ts';
 import { Item, itemActions } from '../src/lib/sim/items/item.ts';
 import { useItem } from '../src/lib/sim/items/itemTasks.ts';
-import { readVitals } from '../src/lib/sim/monitoring/monitorVitals.ts';
 import { planWork } from '../src/lib/sim/props/propUse.ts';
 import { seededRandom, setRandomSource } from '../src/lib/sim/random.ts';
 import { Room } from '../src/lib/sim/rooms/room.ts';
@@ -240,12 +239,26 @@ test('unhappy staff skip desk work for a while, then return to it, until they ch
   assert.ok(planWork(agent, world), 'recovery ends the break at once');
 });
 
-test('the vitals HUD shows satisfaction once it is below full', (t) => {
-  const { world, room } = fixture(t);
-  const agent = standing(world, room);
-  const bar = () => readVitals(agent).find(({ definition }) => definition.stat === 'satisfaction');
-  assert.equal(bar(), undefined);
-  setSatisfaction(agent, 0.2);
-  assert.equal(bar().fraction, 0.2);
-  assert.equal(bar().tier.critical, true);
+test('satisfied creatures seldom attack, and Class M stays the most dangerous', (t) => {
+  const attacks = (containmentClass, satisfaction, roll) => {
+    const { world, room } = fixture(t);
+    standing(world, room);
+    const creature = resident(world, room, { x: 180, y: 100 }, 'beast', containmentClass);
+    setSatisfaction(creature, satisfaction);
+    world.update(0);
+    setRandomSource(() => roll);
+    creature.update(world, 1);
+    return creature.activity.startsWith('Attacking');
+  };
+  for (const [name, tier] of [['Class M', 'maximum'], ['Class C', 'containment'], ['Class S', 'safe']]) {
+    const base = ATTACK_CHANCE[tier];
+    for (const mood of [0.5, 0.1]) {
+      assert.equal(attacks(name, mood, base * 0.95), true, `${name} at ${mood} keeps the base chance`);
+      assert.equal(attacks(name, mood, base * 1.05), false, `${name} at ${mood} keeps the base chance`);
+    }
+    assert.equal(attacks(name, 1, base * 0.2), false, `${name}: satisfied is at least five times less likely`);
+    assert.equal(attacks(name, 1, 0), true, `${name}: satisfied is not a guarantee`);
+  }
+  assert.equal(attacks('Class M', 1, 0.01), true);
+  assert.equal(attacks('Class C', 1, 0.01), false);
 });

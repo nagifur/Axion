@@ -454,8 +454,8 @@ changes are fractions of the actor's own capacity.
 
 | Mood | When | Creatures | Staff |
 | --- | --- | --- | --- |
-| Satisfied | 70% or more | Rarely try to get away | Normal |
-| Content | In between | Base escape chances | Normal |
+| Satisfied | 70% or more | Rarely try to get away or attack | Normal |
+| Content | In between | Base chances | Normal |
 | **Unhappy** | From 30% down, until back at 45% | Try to get away far more often | Careless, slower and avoid desk work |
 
 `unhappy` is an ordinary [status effect](#status-effects) that follows the pool. The gap
@@ -474,7 +474,16 @@ reports each change once.
 
 The multiplier applies to the hazard, `1 - (1 - p) ^ multiplier`, so odds never pass 100%
 and scripted chances of 0 or 1 stay exact. Containment failures still force every resident
-out. Mood does not change attacks, hunting, or what a loose creature does.
+out. Mood does not change hunting or how a loose creature roams.
+
+**Creatures and attacks.** `ATTACK_URGE` scales `ATTACK_CHANCE` the same way. Only being
+satisfied matters: unhappy creatures want out, but are no more violent than content ones.
+
+| Chance per second with a target in the room | Satisfied | Content or unhappy |
+| --- | --- | --- |
+| Class M | 1.2% | 8% |
+| Class C / unknown | 0.25% | 2.5% |
+| Class S | 0.03% | 0.5% |
 
 Creatures lose 3% per minute, or 1.8% while hunger and thirst are both at 60% or more.
 Finished [care visits](#creature-care) restore 20–25%, and meals and drinks 5–8%, so food

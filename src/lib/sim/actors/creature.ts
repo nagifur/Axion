@@ -15,7 +15,7 @@ import { canContinueDisposal, DISPOSAL_TRAVEL_ACTIVITY } from '../vore/remainsDi
 import { canUseDoor, headFor, planCreatureDisposal, planCreatureProvision, planFlight, planIdle, provisionVerb, type CreaturePlan as Plan } from './creaturePlanning.ts';
 import { replenishNeed, type Exertion } from './needs.ts';
 import { containmentTier } from './creatureCareTuning.ts';
-import { changeSatisfaction, escapeOdds, moodOf, recordSatisfaction } from './satisfaction.ts';
+import { ATTACK_URGE, changeSatisfaction, ESCAPE_URGE, moodOf, recordSatisfaction, urgeOdds } from './satisfaction.ts';
 export { containmentTier, type ContainmentTier } from './creatureCareTuning.ts';
 
 const CONTAINED_LABELS = { rest: 'Resting', watch: 'Watching the cell', pace: 'Pacing the cell' };
@@ -24,7 +24,7 @@ const LOOSE_LABELS = { rest: 'Lurking', watch: 'Looking around', pace: 'Prowling
 export const ESCAPE_CHANCE = { maximum: 0.4, containment: 0.06, safe: 0.03 };
 /** Probability of breaking an escort's grasp over one second on open floor. Mood scales it (ESCAPE_URGE). */
 export const RESIST_CHANCE = { maximum: 0.04, containment: 0.015, safe: 0.005 };
-/** Probability of starting an attack over one second with an eligible target in the room. */
+/** Probability of starting an attack over one second with an eligible target in the room. Mood scales it (ATTACK_URGE). */
 export const ATTACK_CHANCE = { maximum: 0.08, containment: 0.025, safe: 0.005 };
 export const CREATURE_TUNING = {
   paceSpeed: 22,
@@ -268,7 +268,7 @@ export class Creature {
 
   /** A happy creature seldom takes a chance to get away; an unhappy one is quick to. */
   private getawayOdds(probability: number, seconds = 1): number {
-    return escapeOdds(probability, containmentTier(this.character.containmentClass), moodOf(this), seconds);
+    return urgeOdds(probability, ESCAPE_URGE[containmentTier(this.character.containmentClass)][moodOf(this)], seconds);
   }
 
   private injure(world: World, target: Agent) {
@@ -304,10 +304,11 @@ export class Creature {
 
   private noticeAgents(world: World, dt: number) {
     if (dt <= 0 || this.alpha < 1 || this.escaping || !this.idle) return;
-    const probability = ATTACK_CHANCE[containmentTier(this.character.containmentClass)];
+    const tier = containmentTier(this.character.containmentClass);
+    const probability = ATTACK_CHANCE[tier];
     if (probability <= 0) return;
     const targets = world.agentsIn(this.room).filter((target) => this.canAttack(target));
-    if (!targets.length || !chance(1 - (1 - probability) ** dt)) return;
+    if (!targets.length || !chance(urgeOdds(probability, ATTACK_URGE[tier][moodOf(this)], dt))) return;
     const target = pick(targets);
     this.plan = { action: 'attack', target, path: [], reroute: 0, remaining: CREATURE_TUNING.attack.pursuitSeconds };
     world.log(`${this.character.name} is attacking ${target.character.name} in the ${this.room.name}!`, 'alert');

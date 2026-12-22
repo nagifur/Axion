@@ -375,8 +375,7 @@ and slides it away.
   `shownFor(actor)` filter. Health goes green (60%+) → orange (30%+) → red, and
   mana only shows for actors with magic capacity. Stamina appears as soon as it
   drops below full and hides once it has fully recharged.
-  [Satisfaction](behavior.md#satisfaction) also shows once below full, and pulses at the
-  level where **Unhappy** starts. The file panel adds the mood by name.
+  [Satisfaction](behavior.md#satisfaction) has no bar; the file panel lists its value and mood.
   Lost HP leaves a pale trail that
   holds for `TRAIL_HOLD_MS`, then catches up (`trailFraction`).
 - **Status rows** list `statusBadges(actor.statuses.active)`: the effect's popup icon

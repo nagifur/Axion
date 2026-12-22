@@ -29,6 +29,7 @@ function attackSetup(t, containmentClass = 'M', roll = 0) {
   const hall = room('hall', false);
   const world = new World({ rooms: [home, hall], roster: [], creatureRoster: [] });
   const creature = new Creature(toSimCreature({ id: 'attacker', data: { ...data, containmentClass } }), home);
+  creature.stats.satisfaction.current = 50; // Content: attacks keep their base chance.
   world.creatures.push(creature);
   const agent = new Agent(toSimCharacter({ id: 'target', data: {
     title: 'Target', position: 'Researcher', species: 'Human', accessLevel: 3, employeeID: 1,

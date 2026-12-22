@@ -52,6 +52,13 @@ export const ESCAPE_URGE: Record<ContainmentTier, Record<Mood, number>> = {
   safe: { satisfied: 0.02, content: 1, unhappy: 3 },
 };
 
+/** The same for a creature's urge to attack someone in its room. Unhappiness makes it flee, not fight. */
+export const ATTACK_URGE: Record<ContainmentTier, Record<Mood, number>> = {
+  maximum: { satisfied: 0.15, content: 1, unhappy: 1 },
+  containment: { satisfied: 0.1, content: 1, unhappy: 1 },
+  safe: { satisfied: 0.05, content: 1, unhappy: 1 },
+};
+
 /** Unhappy staff alternate between skipping desk work to cheer up and grudgingly doing it. */
 export const MORALE_BREAK = {
   breakSeconds: 120,
@@ -108,9 +115,9 @@ export function creatureSatisfactionRate({ stats: { hunger, thirst } }: Pick<Sat
   return perMinute.creature + (provided ? perMinute.creatureProvided : 0);
 }
 
-/** `probability` over one second (or one opportunity), adjusted for mood and compounded over `seconds`. */
-export const escapeOdds = (probability: number, tier: ContainmentTier, mood: Mood, seconds = 1): number =>
-  1 - (1 - probability) ** (ESCAPE_URGE[tier][mood] * seconds);
+/** `probability` over one second (or one opportunity), scaled by an urge and compounded over `seconds`. */
+export const urgeOdds = (probability: number, urge: number, seconds = 1): number =>
+  1 - (1 - probability) ** (urge * seconds);
 
 const unhappySince = new WeakMap<SatisfactionUser, number>();
 
