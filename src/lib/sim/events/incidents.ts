@@ -132,7 +132,10 @@ export const INCIDENT_STEPS = {
 
 export type IncidentStepId = keyof typeof INCIDENT_STEPS;
 
-type FloorContext = { level: number };
+type FloorContext = {
+  level: number;
+  creature?: never;
+};
 type CreatureContext = { creature: Creature; room?: Room };
 type InteractionContext = CreatureContext & { other: NonNullable<IncidentContext['other']> };
 

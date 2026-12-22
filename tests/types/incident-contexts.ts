@@ -13,6 +13,7 @@ export function checkIncidentContexts(
   mixed: 'escaped' | 'failure-started',
 ) {
   const guard = { character: { name: 'Guard' } };
+  const ambiguousContext = { level: 3, creature };
   incidents.record('escaped', { creature, room });
   incidents.record('escaped', { creature });
   incidents.record('fled', { creature });
@@ -33,6 +34,10 @@ export function checkIncidentContexts(
   incidents.record('failure-started', {});
   // @ts-expect-error A subject is not a floor number.
   incidents.record('failure-ended', { creature });
+  // @ts-expect-error Floor events cannot have a creature subject, even with a level.
+  incidents.record('failure-started', ambiguousContext);
+  // @ts-expect-error A linked floor event still cannot have a creature subject.
+  incidents.record('failure-ended', ambiguousContext, incident);
   // @ts-expect-error Capture needs the captor.
   incidents.record('captured', { creature });
   // @ts-expect-error A sighting needs the room.
@@ -47,6 +52,8 @@ export function checkIncidentContexts(
   incidents.record(transfer, { creature });
   // @ts-expect-error The unknown branch may need a floor instead of a subject.
   incidents.record(mixed, { creature });
+  // @ts-expect-error No context can both require and forbid a creature subject.
+  incidents.record(mixed, ambiguousContext);
   // @ts-expect-error Explicitly widening the ID must not permit incomplete context.
   incidents.record<'escaped' | 'captured'>('captured', { creature });
 }
