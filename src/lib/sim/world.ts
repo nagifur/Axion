@@ -22,7 +22,7 @@ import { LevelState, type LevelDefinitions } from './events/levelState.ts';
 import { LEVEL_DEFINITIONS, LEVEL_EVENTS, restoreCellContainment } from './events/levelEvents.ts';
 import { IncidentTracker } from './events/incidents.ts';
 import { EventState, type EventDefinition } from './events/eventState.ts';
-import { FACILITY_EVENTS } from './events/facilityEvents.ts';
+import { FACILITY_EVENTS, type AchievementId } from './events/facilityEvents.ts';
 import { updateNeeds, urgentNeeds } from './actors/needs.ts';
 import { Crowd } from './actors/crowd.ts';
 
@@ -46,7 +46,7 @@ export interface WorldOptions {
 export interface WorldHooks {
   log?: (text: string, tone: LogTone) => void;
   /** `room` is set for things that only count when seen on that room's camera. */
-  achieve?: (id: string, room?: Room) => void;
+  achieve?: (id: AchievementId, room?: Room) => void;
   removed?: (agent: Agent) => void;
 }
 
@@ -107,7 +107,7 @@ export class World {
     this.hooks.log?.(text, tone);
   }
 
-  achieve(id: string, room?: Room) {
+  achieve(id: AchievementId, room?: Room) {
     this.hooks.achieve?.(id, room);
   }
 

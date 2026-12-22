@@ -82,6 +82,13 @@ watched. [`monitorProgress.ts`](../../src/lib/sim/monitoring/monitorProgress.ts)
 persists achievements, identified profiles, visited cameras and the last camera
 in `localStorage`, not the live simulation.
 
+To add an achievement, append one entry to `ACHIEVEMENTS` in
+[`facilityEvents.ts`](../../src/lib/sim/events/facilityEvents.ts). The `AchievementId`
+type is derived from that catalog, so the new ID is immediately accepted by
+`world.achieve` and the monitor callbacks, and a misspelled ID fails `npm run typecheck`.
+Never rename or remove a shipped ID: saved progress stores the raw strings, which
+stay typed as `string[]` because old saves can contain IDs no longer in the catalog.
+
 ## Camera screen and console layout
 
 The feed screen keeps one size on every camera, so switching rooms never resizes the page.

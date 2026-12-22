@@ -16,7 +16,8 @@ export interface Achievement {
   description: string;
 }
 
-export const ACHIEVEMENTS: Achievement[] = [
+/** The achievement catalog and the only place achievement IDs are defined. */
+export const ACHIEVEMENTS = [
   { id: 'first-contact', title: 'First Contact', description: 'Pull up a personnel file from the live feed.' },
   { id: 'doppelganger', title: 'Doppelgänger', description: 'Unmask a shapeshifter posing as staff.' },
   { id: 'rude-awakening', title: 'Rude Awakening', description: 'Wake up someone napping on shift.' },
@@ -25,7 +26,9 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'full-roster', title: 'Full Roster', description: 'Identify every employee that works on Level 1.' },
   { id: 'night-shift', title: 'Night Shift', description: 'Watch the feed between midnight and 5 AM.' },
   { id: 'channel-surfer', title: 'Channel Surfer', description: 'Check every camera feed.' },
-];
+] as const satisfies readonly Achievement[];
+
+export type AchievementId = (typeof ACHIEVEMENTS)[number]['id'];
 
 // Lines are taken from the Level 1 page and facility rules.
 const ANNOUNCEMENTS: ((roster: SimCharacter[]) => string)[] = [

@@ -5,10 +5,11 @@ import { followCameraRoom } from './monitorFollow.ts';
 import { actorIdentity } from './monitorTags.ts';
 import type { CameraActor, World } from '../world.ts';
 import type { Room } from '../rooms/room.ts';
+import type { AchievementId } from '../events/facilityEvents.ts';
 
 export function bindSelection(
   root: HTMLElement, world: World, listeners: EventListeners,
-  identify: (id: string) => void, achieve: (id: string) => void,
+  identify: (id: string) => void, achieve: (id: AchievementId) => void,
   /** Told about every selection and follow change, e.g. to play interaction feedback. */
   onChange: (change: SelectionChange) => void = () => {},
 ) {

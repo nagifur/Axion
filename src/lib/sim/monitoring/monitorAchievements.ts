@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS } from '../events/facilityEvents.ts';
+import { ACHIEVEMENTS, type AchievementId } from '../events/facilityEvents.ts';
 import { clock, el } from './monitorDom.ts';
 import type { MonitorDiagnostics } from './monitorDiagnostics.ts';
 import { saveProgress, type Progress } from './monitorProgress.ts';
@@ -18,7 +18,8 @@ export function bindAchievements(
   const achievementCount = root.querySelector<HTMLElement>('[data-monitor-achievement-count]');
   const rosterCount = root.querySelector<HTMLElement>('[data-monitor-roster-count]');
   const toast = root.querySelector<HTMLElement>('[data-monitor-toast]');
-  const unlocked = new Set(progress.achievements);
+  // Stored IDs stay plain strings: saves can hold IDs no longer in the catalog.
+  const unlocked = new Set<string>(progress.achievements);
   const identified = new Set(progress.identified);
   const camerasSeen = new Set(progress.cameras);
   let toastTimer = 0;
@@ -52,7 +53,7 @@ export function bindAchievements(
     }
   };
 
-  const achieve = (id: string, room?: Room) => {
+  const achieve = (id: AchievementId, room?: Room) => {
     const achievement = ACHIEVEMENTS.find((item) => item.id === id);
     // Some achievements only count when they happen on the camera being watched.
     if (!achievement || unlocked.has(id) || (room && room !== currentRoom())) return;

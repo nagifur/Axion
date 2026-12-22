@@ -1,5 +1,6 @@
 /** Viewer progress on the monitoring page, persisted in localStorage. */
 export interface Progress {
+  /** Raw stored IDs, possibly from older catalogs; not narrowed to AchievementId. */
   achievements: string[];
   identified: string[];
   /** Cameras the viewer has looked at, and the one they last had open. */
