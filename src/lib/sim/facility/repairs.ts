@@ -39,7 +39,7 @@ function needsService(target: RepairTarget): boolean {
   if (target.kind === 'passage') return target.room.doors.includes(target.door) && target.state.isBroken(target.part);
   if (!target.room.props.includes(target.prop)) return false;
   if (target.kind === 'reset') return !target.prop.broken && !target.prop.on;
-  return target.kind === 'refill' ? target.prop.empty && !target.prop.broken : target.prop.broken;
+  return target.kind === 'refill' ? target.prop.needsRefill : target.prop.broken;
 }
 
 function standPoint(target: RepairTarget): Point | null {
@@ -98,13 +98,20 @@ function service(target: RepairTarget): Task {
   };
 }
 
+export function planLocalService(target: RepairTarget, stand: Point): Task[] {
+  return [
+    { ...walkTo(stand, `Going to ${serviceVerb(target)} the ${targetName(target)}`), repairTarget: target },
+    service(target),
+  ];
+}
+
 /** A switched-off breaker is always a reset job, whether a blackout tripped it or someone flipped it by hand. */
 function jobsIn(room: Room, world: World, maintenance: boolean): RepairTarget[] {
   const targets: RepairTarget[] = [];
   for (const prop of room.props) {
     if (prop.kind.gridRole === 'breaker' && !prop.on && !prop.broken) {
       targets.push({ kind: 'reset', room, prop });
-    } else if (maintenance && (prop.broken || prop.empty)) {
+    } else if (maintenance && (prop.broken || (prop.empty && !prop.kind.creatureProvision))) {
       targets.push({ kind: prop.broken ? 'prop' : 'refill', room, prop });
     }
   }
@@ -225,8 +232,5 @@ export function planRepair(agent: Agent, world: World): Task[] | undefined {
     }
     return returnFromWorkOrder(agent, world);
   }
-  return [
-    { ...walkTo(found.stand, `Going to ${serviceVerb(found.target)} the ${targetName(found.target)}`), repairTarget: found.target },
-    service(found.target),
-  ];
+  return planLocalService(found.target, found.stand);
 }

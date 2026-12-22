@@ -16,6 +16,7 @@ from its `PROP_TYPES` entry, or automatically detected power-off and broken artw
 | `breakable` | Can break. Nobody picks a seat on a broken prop, and anyone sitting on it or walking to it gives up. |
 | `impactArea` | Optional frame-relative rectangle used to measure distance from a tripping agent; defaults to the visible artwork's bounding box and is mirrored for flipped props. |
 | `dispenses` | Item type agents can get from the prop while it is stocked and working (see [Dispensers](assets.md#dispensers)). |
+| `creatureProvision` | Need, fraction of capacity restored and seconds per serving for a [creature-only station](#creature-care). |
 | `stockCapacity` | Number of successful handoffs before a dispenser needs refilling. Defaults to 12. |
 | `occupancy` | Allows one actor inside, hiding them until they leave; defines an activity, duration range, optional `flushRemains`, and optional `statuses` to refresh during use. Stalls and bathtubs opt in. |
 | `standingUse` | Visible staff use: an activity, duration range, normalized `positions` along the interaction side, and optional `statuses` to refresh during use. Each position is one reserved slot. Set `purpose: 'work'` for scheduled workstation use rather than leisure. |
@@ -85,8 +86,8 @@ room and floor transitions and reselect if the destination becomes unavailable.
 `planNext` decides in this order:
 
 1. Staff escorts, needs, personal lighting and security duties.
-2. Remains disposal (bodily upkeep) and maintenance repairs (that job's own work;
-   repairs also preempt workstation use through `planInterrupt`).
+2. Caretaker duties, remains disposal and maintenance repairs. Caretaker duties
+   and repairs can also preempt interruptible workstation use through `planInterrupt`.
 3. **Workstations**, including continuing a multi-room workstation trip.
 4. A pending leisure prop trip, then weighted ordinary activities.
 
@@ -142,7 +143,7 @@ for differently oriented equipment, and set `electric: true` when power is requi
 Placed props retain the editor's interaction-side and mirroring support.
 
 Staff with the `Maintenance` job title (case-insensitive, at any clearance level)
-prioritize the nearest reachable empty dispenser, broken prop, passage door, or door panel in their
+prioritize the nearest reachable empty item dispenser, broken prop, passage door, or door panel in their
 current room, even outside work hours and in darkness. They can abandon interruptible
 activities, but not conversations, naps, transport, or recovery from a fall/trip.
 They walk to the equipment, then spend 12 simulation seconds repairing each component
@@ -445,9 +446,9 @@ to other staff; a zero chance makes them always escort. Disguises never inherit 
 
 [`needs.ts`](../../src/lib/sim/actors/needs.ts) owns reusable metabolism and replenishment;
 [`needsPlanning.ts`](../../src/lib/sim/actors/needsPlanning.ts) owns staff survival decisions.
-The world currently ticks staff, including disguises, even while held, swallowed,
-sleeping or off camera. Creatures have full pools but are not opted into drain yet.
-Dead/removed staff do not metabolize.
+The world ticks staff and creatures even while held, swallowed, asleep or in transit.
+Dead actors, removed staff, and escaped or fully consumed creatures do not metabolize.
+When a creature is away in disguise, its staff impostor instance metabolizes instead.
 
 `NEEDS` declares depletion times, urgency thresholds, activity multipliers, debuff
 IDs and damage rates. Full idle hunger lasts roughly 30 simulation minutes and
@@ -473,6 +474,49 @@ Lunch fully restores both pools; cans restore a random 45–65% of hydration cap
 Ordinary hunting does not compete with low-need plans. Once out provisioning, staff
 also refill any other need at or below `topUpBelow` (60%) before returning, so a guard
 who went for a drink eats too instead of making a second trip.
+
+#### Creature care
+
+The heavy cell template places a `creature_feeder` and a `creature_drinker` in every
+cell. Below the shared hunger/thirst thresholds, a creature tries its lowest need
+first and chooses a reachable, stocked, operating station **in its current room**.
+It does not use staff food or leave a cell to seek supplies. A meal takes 5 seconds
+and a drink 3; each successful serving restores the corresponding pool to full.
+Approach and interruption do not spend stock. When two creatures finish against the
+last serving, only the first receives it. Escape, pursuit, escort and displacement
+can interrupt use; existing attacks and hunts remain possible.
+
+Genuine staff with the exact position `Caretaker` (trimmed, case-insensitive) make
+care their main job whenever they are on site. They refill creature stations at or
+below 25% stock before visiting residents; both stations hold six servings. They
+use their own cards and floor clearance, route to the actual standing point, and
+recheck jobs after each door or lift hop. Claims prevent coworkers doubling up on
+the current approach or task. Ordinary workstation and leisure plans give way to
+care; personal provisions, security, and protected transit still take precedence.
+`Caretaker Assistant` and impostors do not inherit caretaker duties or protection.
+
+When no reachable station needs a refill, caretakers visit calm, contained
+creatures. Visits alternate between socializing (5 seconds) and brushing (8 seconds)
+with a three-minute pause per resident after completion. The caretaker must stay
+near the creature with a clear floor line; an interrupted visit does not advance
+the rotation. Visits produce activity feed and speech-bubble feedback, not a
+happiness, satisfaction, or relationship stat.
+
+Training affects autonomous creature hunt selection, not swallow eligibility.
+Relative to otherwise eligible staff, a caretaker gets 2% of ordinary hunt weight
+against Class M, 0.4% against Class C/default, and 0.1% against Class S. Their
+training does not prevent physical attacks, grant door access, or protect against
+staff predators.
+
+**Tuning:** Set the need, restored fraction, serving duration, capacity, and
+interaction side in [`propTypes.ts`](../../src/lib/sim/props/propTypes.ts). Set
+the job title, refill threshold, visit rotation, and per-class protection
+in [`creatureCareTuning.ts`](../../src/lib/sim/actors/creatureCareTuning.ts).
+New caretakers need only that job title and appropriate access in their profiles;
+new stations need the provision capability and a reachable standing point, not a
+new planner rule.
+
+#### Staff survival emergencies
 
 A depleted need makes staff desperate: their routes may then pass through *jammed*
 passages (an intact door whose panel is broken or unpowered) that their own cards would

@@ -1,5 +1,6 @@
 import type { Agent, Task } from './agent.ts';
-import { containmentTier, type Creature } from './creature.ts';
+import type { Creature } from './creature.ts';
+import { containmentTier } from './creatureCareTuning.ts';
 import type { Door, Point } from '../rooms/room.ts';
 import type { World } from '../world.ts';
 import { chance, range, weightedPick } from '../random.ts';
@@ -103,7 +104,8 @@ function cower(agent: Agent, creature: Creature, activity: string): Task[] {
 }
 
 /** Follows a (moving) creature until within `reach`, re-routing as it wanders. */
-export function approachCreature(creature: Creature, reach: number, activity: string, speed = 1): Task {
+export function approachCreature(creature: Creature, reach: number, activity: string, speed = 1,
+  visible = visibleTo): Task {
   let path: Point[] = [];
   let reroute = 0;
   let elapsed = 0;
@@ -111,7 +113,7 @@ export function approachCreature(creature: Creature, reach: number, activity: st
     activity,
     interruptible: true,
     update(agent, world, dt) {
-      if (!visibleTo(agent, creature)) return true;
+      if (!visible(agent, creature)) return true;
       elapsed += dt;
       if (distance(agent, creature) <= reach) {
         agent.face(creature);

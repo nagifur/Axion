@@ -3,6 +3,7 @@ import { isPassageDoorAsset } from '../facility/door.ts';
 import type { Facing } from '../rendering/characterSprites.ts';
 import { ELEVATOR_SPRITES, hasPropLook, type PropSheetImage } from './propSprites.ts';
 import type { RoomType } from '../rooms/roomTypes.ts';
+import type { Need } from '../actors/needs.ts';
 
 export interface Seat {
   /** Where the feet go. */
@@ -59,7 +60,9 @@ export interface PropType {
   impactArea?: Rect;
   /** Item type (src/sim_assets/items/) agents can get from it while it is working and on. */
   dispenses?: string;
-  /** Items per refill for a dispenser. Defaults to 12. */
+  /** A direct-serving station for creatures; does not spawn a staff item. */
+  creatureProvision?: { need: Need; fraction: number; seconds: number };
+  /** Servings per refill for either kind of dispenser. Defaults to 12. */
   stockCapacity?: number;
   /** One actor can enter this prop at a time; the actor is hidden until they leave. */
   occupancy?: PropActivity;
@@ -128,6 +131,18 @@ export const PROP_TYPES: Record<string, PropType> = {
     asset: 'big_lunch_deposit',
     dispenses: 'lunch',
     interactionSide: 'bottom',
+  },
+  creature_feeder: {
+    asset: 'creature_feeder',
+    interactionSide: 'bottom',
+    creatureProvision: { need: 'hunger', fraction: 1, seconds: 5 },
+    stockCapacity: 6,
+  },
+  creature_drinker: {
+    asset: 'creature_drinker',
+    interactionSide: 'bottom',
+    creatureProvision: { need: 'thirst', fraction: 1, seconds: 3 },
+    stockCapacity: 6,
   },
   stall: {
     asset: 'stall',

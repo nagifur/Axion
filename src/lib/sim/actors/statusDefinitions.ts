@@ -113,11 +113,11 @@ function remainsForm(label: string, look: string, icon: string, color: string, b
 /** Add effects here; no artwork is required for simulation-only effects. */
 export const STATUS_EFFECTS: Record<string, StatusEffectDefinition> = {
   hungry: {
-    label: 'Hungry', polarity: 'negative', targets: ['agent'],
+    label: 'Hungry', polarity: 'negative', targets: ['agent', 'creature'],
     popup: { color: '#e6b65b' },
   },
   thirsty: {
-    label: 'Thirsty', polarity: 'negative', targets: ['agent'],
+    label: 'Thirsty', polarity: 'negative', targets: ['agent', 'creature'],
     popup: { color: '#67cfff' },
   },
   starving: {

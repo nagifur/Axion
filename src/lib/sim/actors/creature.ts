@@ -12,7 +12,10 @@ import { createLiveStats, hasMagic, recoverStamina, spendStamina, type LiveStats
 import { StatusEffects } from './statusEffects.ts';
 import { VORE_TUNING, VoreState, insideActivity, type VoreActor, type VoreType } from '../vore/vore.ts';
 import { canContinueDisposal, DISPOSAL_TRAVEL_ACTIVITY } from '../vore/remainsDisposal.ts';
-import { canUseDoor, headFor, planCreatureDisposal, planFlight, planIdle, type CreaturePlan as Plan } from './creaturePlanning.ts';
+import { canUseDoor, headFor, planCreatureDisposal, planCreatureProvision, planFlight, planIdle, provisionVerb, type CreaturePlan as Plan } from './creaturePlanning.ts';
+import { replenishNeed, type Exertion } from './needs.ts';
+import { containmentTier } from './creatureCareTuning.ts';
+export { containmentTier, type ContainmentTier } from './creatureCareTuning.ts';
 
 const CONTAINED_LABELS = { rest: 'Resting', watch: 'Watching the cell', pace: 'Pacing the cell' };
 const LOOSE_LABELS = { rest: 'Lurking', watch: 'Looking around', pace: 'Prowling' };
@@ -33,16 +36,6 @@ export const CREATURE_TUNING = {
   squeezeOpening: 0.5,
   doorWaitSeconds: 2,
 };
-
-export type ContainmentTier = keyof typeof ESCAPE_CHANCE;
-
-/** Maximum Containment (Class M), Safe (Class S), and everything else as Containment (Class C). */
-export function containmentTier(containmentClass: string): ContainmentTier {
-  const name = containmentClass.trim().toLowerCase().replace(/^class\s+/, '');
-  if (name === 'm' || name.startsWith('maximum')) return 'maximum';
-  if (name === 's' || name.startsWith('safe')) return 'safe';
-  return 'containment';
-}
 
 /** Maximum Containment (Class M) creatures try far more often than Containment (C) or Safe (S) ones. */
 export function escapeChance(containmentClass: string): number {
@@ -85,7 +78,8 @@ export class Creature {
   consumed = false;
   escort?: Agent;
   private riding = false;
-  private plan: Plan = { action: 'watch', remaining: range(1, 5) };
+  private currentPlan: Plan = { action: 'watch', remaining: range(1, 5) };
+  private nextProvisionSearch = 0;
   private readonly motion = new CreatureMotion();
   private dashed = false;
   private attackCooldown = 0;
@@ -151,6 +145,20 @@ export class Creature {
       this.plan.action !== 'flee' && this.plan.action !== 'attack' && this.plan.action !== 'swallow';
   }
 
+  private get plan() { return this.currentPlan; }
+
+  private set plan(next: Plan) {
+    if (this.currentPlan.action === 'provision') this.currentPlan.prop.setUser(this, false);
+    this.currentPlan = next;
+  }
+
+  get meetingNeeds() { return this.plan.action === 'provision'; }
+
+  get needsExertion(): Exertion {
+    if (this.held || this.dead || !this.onCamera || this.statuses.blocksActions) return 'idle';
+    return this.motion.walking ? (this.dashed ? 'running' : 'walking') : 'idle';
+  }
+
   get hasMagic() {
     return hasMagic(this.stats);
   }
@@ -194,6 +202,8 @@ export class Creature {
     if (this.plan.action === 'attack') return `Attacking ${this.plan.target.character.name}`;
     if (this.plan.action === 'swallow') return `Hunting ${this.plan.target.character.name}`;
     if (this.plan.action === 'flee') return 'Running away from security';
+    if (this.plan.action === 'provision') return this.plan.path.length
+      ? `Going to ${provisionVerb(this.plan.need)}` : this.plan.need === 'hunger' ? 'Eating' : 'Drinking';
     if (this.plan.action === 'dispose') return this.plan.path.length
       ? DISPOSAL_TRAVEL_ACTIVITY : this.plan.site.remains.disposal.activity;
     if (this.plan.action === 'disposalDoor') return DISPOSAL_TRAVEL_ACTIVITY;
@@ -370,7 +380,7 @@ export class Creature {
 
   /** Stops to eye someone up close (e.g. a staff member reaching out to pet it). Never interrupts a dash. */
   hold(seconds: number, toward: Point) {
-    if (!this.exposed || this.statuses.blocksActions ||
+    if (!this.exposed || this.statuses.blocksActions || this.meetingNeeds ||
       this.plan.action === 'flee' || this.plan.action === 'attack' || this.plan.action === 'swallow') return;
     this.motion.walking = false;
     this.plan = { action: 'watch', remaining: seconds };
@@ -462,7 +472,7 @@ export class Creature {
   }
 
   private followPath(world: World, path: Point[], dt: number, dash = false): boolean {
-    const speed = dash ? this.dashSpeed(dt) : CREATURE_TUNING.paceSpeed;
+    const speed = (dash ? this.dashSpeed(dt) : CREATURE_TUNING.paceSpeed) * this.statuses.speedMultiplier;
     return this.motion.follow(this, path, speed, dt, world.crowd, this.dashed ? speed : 0);
   }
 
@@ -485,6 +495,10 @@ export class Creature {
   }
 
   update(world: World, dt: number, blockedSeconds = 0) {
+    if (this.plan.action === 'provision' && (!this.exposed || this.statuses.blocksActions ||
+      !this.room.props.includes(this.plan.prop) || !this.plan.prop.creatureServing)) {
+      this.plan = { action: 'watch', remaining: 1 };
+    }
     if (this.held) return;
     this.syncEscort(world);
     if (!dt) return;
@@ -541,17 +555,28 @@ export class Creature {
     this.noticeAgents(world, attackDt);
     const plan = this.plan;
 
-    if (plan.action !== 'attack' && plan.action !== 'swallow' && !this.disposingRemains) {
+    if (plan.action !== 'attack' && plan.action !== 'swallow' && plan.action !== 'provision' && !this.disposingRemains) {
       const disposal = planCreatureDisposal(this, world);
       if (disposal) {
         this.plan = disposal;
         return;
       }
     }
+    if (plan.action === 'rest' || plan.action === 'watch' || plan.action === 'pace') {
+      if (world.time >= this.nextProvisionSearch) {
+        const provision = planCreatureProvision(this);
+        if (provision) {
+          this.plan = provision;
+          return;
+        }
+        this.nextProvisionSearch = world.time + 2;
+      }
+    }
 
     switch (plan.action) {
       case 'attack': return this.pursueAttack(world, plan, dt);
       case 'swallow': return this.pursueSwallow(world, plan, dt);
+      case 'provision': return this.useProvision(world, plan, dt);
       case 'dispose': return this.disposeRemains(world, plan, dt);
       case 'rest':
       case 'watch':
@@ -568,6 +593,26 @@ export class Creature {
       case 'escape':
       case 'disposalDoor': return this.leaveRoom(world, plan, dt);
     }
+  }
+
+  private useProvision(world: World, plan: Extract<Plan, { action: 'provision' }>, dt: number) {
+    const { prop, point } = plan;
+    if (plan.path.length) {
+      if (!this.followPath(world, plan.path, dt)) this.plan = { action: 'watch', remaining: 1 };
+      return;
+    }
+    if (distance(this, point) <= 4) {
+      this.facing = prop.interactionFacing;
+      prop.setUser(this, true);
+      plan.remaining -= dt;
+      if (plan.remaining > 0) return;
+      const serving = prop.takeCreatureServing();
+      if (serving) {
+        replenishNeed(this, serving.need, this.stats[serving.need].max * serving.fraction);
+        if (prop.empty) world.log(`The ${prop.type.replaceAll('_', ' ')} in the ${this.room.name} needs a refill.`, 'warn');
+      }
+    }
+    this.plan = { action: 'watch', remaining: 1 };
   }
 
   private enterRoom(door: Door, dt: number) {

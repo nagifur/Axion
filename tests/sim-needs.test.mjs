@@ -119,7 +119,7 @@ test('depletion damages only empty frame time, slows movement, and replenishment
   assert.equal(agent.stats.hp.current, 0);
 });
 
-test('world ticks held staff and disguises but not creature metabolism, and wakes hungry nappers', (t) => {
+test('world ticks held staff, disguises and creatures, and wakes hungry nappers', (t) => {
   const { world, room, agent } = setup(t);
   agent.held = true;
   const disguise = world.spawn(person('Disguise'), room, { x: 100, y: 100 }, {
@@ -133,7 +133,11 @@ test('world ticks held staff and disguises but not creature metabolism, and wake
   world.update(1);
   assert.ok(agent.stats.hunger.current < 100);
   assert.ok(disguise.stats.hunger.current < 200);
-  assert.equal(creature.stats.hunger.current, 100);
+  assert.ok(creature.stats.hunger.current < 100);
+  creature.away = true;
+  const hunger = creature.stats.hunger.current;
+  world.update(1);
+  assert.equal(creature.stats.hunger.current, hunger, 'a disguise already has its own live metabolism');
   agent.held = false;
   agent.statuses.apply('napping');
   agent.stats.hunger.current = 20;

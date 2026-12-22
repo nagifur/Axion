@@ -280,8 +280,8 @@ so it is not a substitute for pause. Preserve these handoffs when changing the l
 2. **Advance the world clock and events.** Tick facility events first, then each
    floor's active events, power timers and optional floor hook. Their changes to
    power, passages and actors are visible to the later phases.
-3. **Tick items, statuses and staff needs.** Settle pending agent deaths and
-   update items. Refresh darkness, tick statuses, then update staff needs and
+3. **Tick items, statuses and needs.** Settle pending agent deaths and
+   update items. Refresh darkness, tick statuses, then update staff and creature needs and
    settle any newly dead agents. Each item and status collection ticks once,
    including those on held, riding or swallowed staff and on shared doors and
    panels. Capture action-blocked time before statuses expire so actor execution
@@ -342,7 +342,8 @@ so it is not a substitute for pause. Preserve these handoffs when changing the l
   weights side-effect-free and reserve only for the chosen plan.
   [`Creature`](../src/lib/sim/actors/creature.ts) executes its own action records,
   with helpers from [`creaturePlanning.ts`](../src/lib/sim/actors/creaturePlanning.ts),
-  rather than using the staff task runner.
+  rather than using the staff task runner. [Creature care](simulation/behavior.md#creature-care)
+  uses the staff runner for caretaker duties and creature action records for feeding.
 - **Interruption and reservations.** `interrupt` (such as a trip) suspends the
   current task without cleaning it up; `start` runs again on resume and must not
   duplicate a claim or one-time effect. `setPlan` replaces the plan: `end` cleans
@@ -461,7 +462,8 @@ deterministic representative roster converted with the production roster
 converters; it is not the website's Astro-loaded content collection. Its
 positions and traits must match what production rules recognize: repairs need
 the exact position `Maintenance`, breaker resets also accept `Security` or
-`Security guard`, and traits are parsed by `BEHAVIOR_RULES` in `roster.ts`.
+`Security guard`, and creature care uses `Caretaker`. Traits are parsed by
+`BEHAVIOR_RULES` in `roster.ts`.
 `tests/stress/runner.test.mjs` checks that the roster's maintenance staff can
 complete a repair.
 

@@ -129,7 +129,8 @@ export function parseArgs(args) {
 }
 
 // Positions and traits must match production rules: repairs.ts recognizes the exact roles
-// "Maintenance", "Security" and "Security guard"; BEHAVIOR_RULES in roster.ts parses the traits.
+// "Maintenance", "Security" and "Security guard"; creature care recognizes "Caretaker".
+// BEHAVIOR_RULES in roster.ts parses the traits.
 export function personnelRoster() {
   const roles = [
     ['Researcher', '3', ['friendly'], 'Human'],
@@ -138,7 +139,7 @@ export function personnelRoster() {
     ['Maintenance', '3', ['slow'], 'Human'],
     ['Security guard', '5', ['phase through walls'], 'Ghost'],
     ['Medical officer', '4', ['sleepy'], 'Human'],
-    ['Custodian', '2', [], 'Human'],
+    ['Caretaker', '3', ['friendly'], 'Human'],
     ['Lab assistant', '3', ['anti-social'], 'Feline'],
   ];
   return Array.from({ length: 32 }, (_, index) => {

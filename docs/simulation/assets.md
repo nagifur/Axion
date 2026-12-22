@@ -352,7 +352,7 @@ big_lunch_deposit: { asset: 'big_lunch_deposit', dispenses: 'lunch' },
 Each placement starts full: 12 items by default, or the prop type's positive integer
 `stockCapacity`. Only a successful handoff spends stock. `prop.dispensing` is the item
 type while the prop is operating and stocked, otherwise `null`. Stock is runtime-only;
-it is not exported to `room.json`. Maintenance refills empty dispensers to capacity
+it is not exported to `room.json`. Maintenance refills empty **item** dispensers to capacity
 without changing their power settings. The vending machine's switch comes from its
 off row, and it keeps its power state when the room empties.
 
@@ -366,6 +366,13 @@ off row, and it keeps its power state when the room empties.
   vending_machine"); it is invalid while their hand is full or the operating dispenser is
   empty. Dropping them on a switched-off
   machine switches it on, like any switchable prop.
+
+  For a creature-only station, declare `creatureProvision: { need, fraction, seconds }`
+  instead of `dispenses`. These servings are consumed in place, not created as items;
+  caretakers restock them before they run empty. The feeder and drinker use the same
+  normal/in-use/empty sprite rows as other dispensers. Check that the interaction-side
+  standing point is reachable from the room entrance with all state art included
+  in the bounds. See [Creature care](behavior.md#creature-care) for behavior and tuning.
 
 `Item.create` sizes new items from the registered artwork crops (`registerItemArt`), so
 `loadFacility` (or the page config in the browser) must run first; tests preload them with

@@ -47,9 +47,9 @@ stalking, hurrying out) and creatures dashing (escapes, attacks, hunts, fleeing)
 not running. At zero they get the [`exhausted`](behavior.md#exhausted) status and move at walking
 (agents) or pacing (creatures) speed until it wears off. Use `spendStamina`/`recoverStamina`
 from `stats.ts` rather than editing the pool.
-Staff hunger/thirst drain through the shared [needs system](behavior.md#hunger-and-thirst),
-including disguised staff, held staff, swallowed staff and elevator riders.
-Creature needs do not drain yet; magic is unchanged. Creature attacks, swallowing acid
+Staff and creature hunger/thirst drain through the shared [needs system](behavior.md#hunger-and-thirst).
+Creatures eat and drink at dedicated stations [serviced by caretakers](behavior.md#creature-care);
+staff still use their own provisions. Magic is unchanged. Creature attacks, swallowing acid
 and depleted needs lower HP, absorbing prey restores it, and zero HP
 is fatal (see [Status Effects](behavior.md#status-effects) and [The Vore System](behavior.md#the-vore-system)).
 Values last only for that agent or creature instance, not across spawns or reloads.

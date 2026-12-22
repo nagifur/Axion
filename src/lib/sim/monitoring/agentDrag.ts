@@ -109,7 +109,8 @@ export function dropTarget(
       return { kind: 'prop', room, point: stand, prop, label: `Inspect broken ${prop.type} (shock risk)` };
     }
     if (prop.empty && prop.operating) {
-      return { kind: 'invalid', label: `The ${prop.type.replaceAll('_', ' ')} is out of stock; maintenance needs to refill it` };
+      const role = prop.kind.creatureProvision ? 'a caretaker' : 'maintenance';
+      return { kind: 'invalid', label: `The ${prop.type.replaceAll('_', ' ')} is out of stock; ${role} needs to refill it` };
     }
     if (prop.kind.occupancy) {
       return prop.occupant

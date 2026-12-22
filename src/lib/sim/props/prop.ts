@@ -10,6 +10,7 @@ import { chance, range } from '../random.ts';
 import { StatusEffects } from '../actors/statusEffects.ts';
 import type { LevelPower } from '../events/levelState.ts';
 import type { VoreActor } from '../vore/vore.ts';
+import { CREATURE_CARE } from '../actors/creatureCareTuning.ts';
 import { mirrorArea, PROP_COLLISIONS } from './propCollisions.ts';
 import { Item } from '../items/item.ts';
 
@@ -166,8 +167,14 @@ export class Prop implements PlacedProp {
     if (data.brokenLook === true) this.brokenLook = true;
     if (data.start && Object.keys(data.start).length) this.start = { ...data.start };
     this.on = this.switchable ? data.start?.on ?? DEFAULT_PROP_STATE.on : DEFAULT_PROP_STATE.on;
-    this.stockCapacity = this.kind.dispenses ? this.kind.stockCapacity ?? DEFAULT_STOCK_CAPACITY : 0;
-    if (this.kind.dispenses && (!Number.isSafeInteger(this.stockCapacity) || this.stockCapacity <= 0)) {
+    const { dispenses, creatureProvision, stockCapacity } = this.kind;
+    if (creatureProvision && (dispenses || !Number.isFinite(creatureProvision.seconds) || creatureProvision.seconds <= 0 ||
+      !Number.isFinite(creatureProvision.fraction) || creatureProvision.fraction <= 0 || creatureProvision.fraction > 1)) {
+      throw new Error(`${this.type}: a creature provision needs a positive duration, a fraction in (0, 1], and no item dispenser.`);
+    }
+    const stocked = dispenses || creatureProvision;
+    this.stockCapacity = stocked ? stockCapacity ?? DEFAULT_STOCK_CAPACITY : 0;
+    if (stocked && (!Number.isSafeInteger(this.stockCapacity) || this.stockCapacity <= 0)) {
       throw new Error(`${this.type}: stock capacity must be a positive integer.`);
     }
     this.remainingStock = this.stockCapacity;
@@ -309,9 +316,25 @@ export class Prop implements PlacedProp {
     return item;
   }
 
-  /** Restocks an empty, intact dispenser without changing its power setting. */
+  /** Available creature serving, without drawing from stock. */
+  get creatureServing(): PropType['creatureProvision'] {
+    return this.operating && !this.empty ? this.kind.creatureProvision : undefined;
+  }
+
+  takeCreatureServing(): PropType['creatureProvision'] {
+    const serving = this.creatureServing;
+    if (serving) this.remainingStock--;
+    return serving;
+  }
+
+  get needsRefill(): boolean {
+    return !this.broken && (this.kind.creatureProvision
+      ? this.stock <= this.stockCapacity * CREATURE_CARE.refillAt : this.empty);
+  }
+
+  /** Restocks an intact dispenser due for service without changing its power setting. */
   refill(): boolean {
-    if (!this.empty || this.broken) return false;
+    if (!this.needsRefill) return false;
     this.remainingStock = this.stockCapacity;
     return true;
   }

@@ -19,6 +19,7 @@ import { checkInRefusal, freeStandingSlots, isWorkstation, planPropTrip, planWor
 import { ROOM_TYPES, roomPreference, roomTypeDefinition, type RoomType } from '../rooms/roomTypes.ts';
 import { ownedRoom } from '../rooms/roomAssignments.ts';
 import { planNeeds } from './needsPlanning.ts';
+import { planCreatureCare } from './creatureCare.ts';
 
 // Decision making: what an idle agent does next.
 
@@ -96,7 +97,9 @@ export function planInterrupt(agent: Agent, world: World, current?: Task): Task[
     const call = planDisposalResponse(agent, world);
     return call && [call];
   }
-  return current ? planPersonalLight(agent) ?? planVoluntaryTask(agent, world) : undefined;
+  if (!current) return undefined;
+  return planPersonalLight(agent) ?? (agent.caringForCreatures || agent.urgent || agent.security
+    ? undefined : planCreatureCare(agent, world)) ?? (agent.caringForCreatures ? undefined : planVoluntaryTask(agent, world));
 }
 
 /** Picks the next thing an agent does once their plan runs out. */
@@ -121,8 +124,8 @@ export function planNext(agent: Agent, world: World): Task[] {
     agent.propTrip = undefined;
     return planSecurity(agent, world, agent.security);
   }
-  // Bodily upkeep and maintenance jobs can also preempt ordinary tasks via planInterrupt.
-  const voluntary = planVoluntaryTask(agent, world);
+  // Bodily upkeep, creature care and maintenance can also preempt ordinary tasks via planInterrupt.
+  const voluntary = planCreatureCare(agent, world) ?? planVoluntaryTask(agent, world);
   if (voluntary) {
     agent.propTrip = undefined;
     return voluntary;

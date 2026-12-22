@@ -488,7 +488,7 @@ export class World {
     return null;
   }
 
-  /** Tick items, statuses and staff metabolism once, retaining blocked time when an effect expires. */
+  /** Tick items, statuses and metabolism once, retaining blocked time when an effect expires. */
   private updateStatuses(dt: number): Map<CameraActor, number> {
     const statuses = new Set<StatusEffects>();
     const items = new Set<Item>();
@@ -534,6 +534,9 @@ export class World {
       }
     }
     for (const agent of this.everyone()) agent.finishDeath(this);
+    for (const creature of this.creatures) {
+      if (!creature.away && !creature.escaped && !creature.consumed) updateNeeds(creature, dt, creature.needsExertion);
+    }
     return blockedSeconds;
   }
 

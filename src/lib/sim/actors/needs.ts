@@ -74,7 +74,7 @@ export function syncNeedStatus(actor: NeedsUser, need: Need) {
   else actor.statuses.remove(seekStatus);
 }
 
-/** Shared metabolism; the world currently opts staff in, not contained creatures. */
+/** Shared metabolism for staff and creatures. */
 export function updateNeeds(actor: NeedsUser, dt: number, exertion: Exertion = 'idle') {
   if (!Number.isFinite(dt) || dt < 0) throw new Error('Needs update needs a finite, non-negative timestep.');
   if (actor.dead || dt === 0) return;

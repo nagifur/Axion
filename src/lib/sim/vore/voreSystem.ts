@@ -16,6 +16,7 @@ import { stalk } from './voreTasks.ts';
 import type { World } from '../world.ts';
 import { replenishNeed, urgentNeeds } from '../actors/needs.ts';
 import { starvationEmergency } from '../actors/needsPlanning.ts';
+import { containmentTier, CREATURE_CARE, isCaretaker } from '../actors/creatureCareTuning.ts';
 
 /**
  * Runs every swallow in the world: who goes after whom, carrying prey inside their predator, the
@@ -183,9 +184,10 @@ export class VoreSystem {
   private ready(actor: VoreActor): boolean {
     if (actor instanceof Agent) {
       return actor.exposed && !actor.statuses.blocksActions && actor.interruptible && !actor.disposingRemains && !actor.conversation &&
-        !actor.security && !actor.staffEscort && !actor.impostor && !actor.meetingNeeds && !urgentNeeds(actor).length;
+        !actor.security && !actor.staffEscort && !actor.impostor && !actor.meetingNeeds && !actor.caringForCreatures &&
+        !urgentNeeds(actor).length;
     }
-    return actor.idle && !actor.disposingRemains;
+    return actor.idle && !actor.disposingRemains && !actor.meetingNeeds;
   }
 
   private hunt(dt: number) {
@@ -195,7 +197,11 @@ export class VoreSystem {
       const targets = this.world.actorsIn(swallower.room)
         .filter((other) => !(swallower instanceof Agent && trespassResponseFor(swallower) && other instanceof Agent && isTrespassing(other)) &&
           this.eligible(swallower, other))
-        .map((target) => ({ target, weight: huntRate(fighterOf(swallower), fighterOf(target)) }));
+        .map((target) => {
+          const protection = swallower.actorKind === 'creature' && target.actorKind === 'agent' && isCaretaker(target)
+            ? CREATURE_CARE.huntMultiplier[containmentTier(swallower.character.containmentClass)] : 1;
+          return { target, weight: huntRate(fighterOf(swallower), fighterOf(target)) * protection };
+        });
       const total = targets.reduce((sum, { weight }) => sum + weight, 0);
       if (!rolls(total, dt)) continue;
       const prey = weightedPick(targets)?.target;

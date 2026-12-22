@@ -15,6 +15,7 @@ import type { StaffEscort } from '../facility/trespass.ts';
 import { VoreState, insideActivity } from '../vore/vore.ts';
 import type { Exertion } from './needs.ts';
 import type { Crowd } from './crowd.ts';
+import type { Creature } from './creature.ts';
 
 // Agent state and the task runner. The tasks themselves live in tasks.ts, itemTasks.ts,
 // conversation.ts and transport.ts; choosing what to do next lives in planning.ts.
@@ -39,6 +40,9 @@ export interface Task {
   tripping?: boolean;
   /** Reserves damaged equipment while walking to it or repairing it. */
   repairTarget?: RepairTarget;
+  /** Pins a caretaker assignment during its current walk, visit, or transport hop. */
+  creatureCare?: true;
+  careTarget?: Creature;
   /** The phase of voluntary disposal, if this task belongs to one. */
   remainsDisposal?: 'travel' | 'activity';
   /** Urgent behavior that must not give way to disposal. */
@@ -274,6 +278,14 @@ export class Agent {
 
   get repairTarget(): RepairTarget | undefined {
     return this.task?.repairTarget ?? this.plan.find((task) => task.repairTarget)?.repairTarget;
+  }
+
+  get caringForCreatures() {
+    return !!this.task?.creatureCare || this.plan.some((task) => task.creatureCare);
+  }
+
+  get careTarget() {
+    return this.task?.careTarget ?? this.plan.find((task) => task.careTarget)?.careTarget;
   }
 
   get passageDoor(): Door | undefined {

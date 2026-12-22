@@ -7,6 +7,8 @@ import type { Door, Point } from '../rooms/room.ts';
 import { creatureMayUseDoor, stepTowardCreatureRoom } from '../facility/routing.ts';
 import type { VoreActor, VoreType } from '../vore/vore.ts';
 import type { World } from '../world.ts';
+import type { Prop } from '../props/prop.ts';
+import { urgentNeeds, type Need } from './needs.ts';
 
 /** Heads to a door, waits briefly if it is too far closed, then slips through it. */
 type DoorPlan = { action: 'escape' | 'disposalDoor'; door: Door; path: Point[]; waited: number; crossing: boolean };
@@ -15,6 +17,7 @@ export type CreaturePlan =
   | { action: 'rest' | 'watch'; remaining: number }
   | { action: 'pace'; path: Point[] }
   | { action: 'flee'; path: Point[] }
+  | { action: 'provision'; prop: Prop; need: Need; point: Point; path: Point[]; remaining: number }
   | { action: 'dispose'; site: DisposalSite; path: Point[]; remaining: number }
   | { action: 'attack'; target: Agent; path: Point[]; reroute: number; remaining: number }
   /** Chases someone it means to swallow; VoreSystem does the swallowing once it is within reach. */
@@ -56,6 +59,25 @@ export function planCreatureDisposal(creature: Creature, world: World): Creature
   if (destination.kind === 'travel') return headFor(creature, destination.step, 'disposalDoor');
   const path = creature.room.route(creature, destination.point);
   return path ? { action: 'dispose', site: destination, path, remaining: destination.remains.disposal.seconds } : undefined;
+}
+
+export const provisionVerb = (need: Need) => need === 'hunger' ? 'eat' : 'drink';
+
+export function planCreatureProvision(creature: Creature): CreaturePlan | undefined {
+  const { room } = creature;
+  for (const need of urgentNeeds(creature)) {
+    const sources = room.props.flatMap((prop) => {
+      const serving = prop.creatureServing;
+      if (serving?.need !== need) return [];
+      const point = prop.standPoint(room);
+      return point && room.canReach(creature, point) ? [{ prop, point, seconds: serving.seconds }] : [];
+    }).sort((a, b) => distance(creature, a.point) - distance(creature, b.point));
+    for (const { prop, point, seconds } of sources) {
+      const path = room.route(creature, point);
+      if (path) return { action: 'provision', prop, point, need, path, remaining: seconds };
+    }
+  }
+  return undefined;
 }
 
 export function planIdle(creature: Creature, world: World, roamChance: number): CreaturePlan {
