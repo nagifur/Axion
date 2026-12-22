@@ -46,7 +46,10 @@ export function bindAchievements(
         return item;
       }));
     }
-    if (achievementCount) achievementCount.textContent = `${unlocked.size}/${ACHIEVEMENTS.length}`;
+    if (achievementCount) {
+      const done = ACHIEVEMENTS.filter((achievement) => unlocked.has(achievement.id)).length;
+      achievementCount.textContent = `${done}/${ACHIEVEMENTS.length}`;
+    }
     if (rosterCount) {
       const known = roster.filter((character) => identified.has(character.id)).length;
       rosterCount.textContent = `${known}/${roster.length}`;

@@ -10,13 +10,16 @@ export interface Progress {
 
 const STORAGE_KEY = 'axion-monitor';
 
+const strings = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+
 export function loadProgress(): Progress {
   try {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
     return {
-      achievements: Array.isArray(stored.achievements) ? stored.achievements : [],
-      identified: Array.isArray(stored.identified) ? stored.identified : [],
-      cameras: Array.isArray(stored.cameras) ? stored.cameras : [],
+      achievements: strings(stored.achievements),
+      identified: strings(stored.identified),
+      cameras: strings(stored.cameras),
       camera: typeof stored.camera === 'string' ? stored.camera : undefined,
     };
   } catch {
