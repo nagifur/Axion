@@ -281,7 +281,7 @@ export class VoreSystem {
     this.detach(ingestion);
     prey.statuses.apply(outcome.remains);
     this.remains.afterAbsorption(ingestion, outcome);
-    if (prey instanceof Agent) world.hooks.removed?.(prey);
+    if (prey instanceof Agent) world.notifyAgentRemoved(prey);
     for (const hook of ABSORPTION_HOOKS) hook({ predator, prey, type });
     world.log(`${prey.character.name} was absorbed by ${predator.character.name}.`, 'warn');
     this.recordIngestion('absorbed', ingestion);

@@ -111,6 +111,11 @@ export class World {
     this.hooks.achieve?.(id, room);
   }
 
+  /** Notify observers after an agent has been removed. */
+  notifyAgentRemoved(agent: Agent): void {
+    this.hooks.removed?.(agent);
+  }
+
   /** People in a room on camera, in insertion order. */
   get agents(): readonly Agent[] {
     return this.cameraAgents;
@@ -453,7 +458,7 @@ export class World {
         this.achieve('ghost-story', room);
       } else this.log(`${name} left the ${room.name} through the ${via} door.`, 'muted');
     }
-    this.hooks.removed?.(agent);
+    this.notifyAgentRemoved(agent);
   }
 
   /** Player clicked someone on the feed. */

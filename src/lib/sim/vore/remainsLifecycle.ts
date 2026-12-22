@@ -94,7 +94,7 @@ export class RemainsLifecycle {
     room.remains.push(remains);
     this.remainsOwners.set(remains, { room });
     this.scatter(room, point, remains.items.splice(0));
-    if (actor instanceof Agent) world.hooks.removed?.(actor);
+    if (actor instanceof Agent) world.notifyAgentRemoved(actor);
     world.log(`${actor.character.name} turned into ${remains.label.toLowerCase()} in the ${room.name}.`, 'warn');
   }
 

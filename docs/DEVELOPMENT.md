@@ -318,8 +318,10 @@ so it is not a substitute for pause. Preserve these handoffs when changing the l
   staff population: `world.everyone()` adds elevator riders and swallowed agents.
   Camera membership changes do not perform departure cleanup. Use `World.remove`
   for staff departures so tasks, rides and relationships are cleaned up and the
-  removal hook fires. Death stops activity and releases agent tasks but is not
-  departure; even a dead rider can still arrive. See
+  removal hook fires. Absorption and remains transformations handle their own
+  cleanup and call `World.notifyAgentRemoved` to notify observers afterward.
+  Death stops activity and releases agent tasks but is not departure; even a dead
+  rider can still arrive. See
   [swallowed actor lifecycle](simulation/behavior.md#working-with-vore-in-code).
 - **Events and effects.** `world.events` and `LevelState` own active events at
   their respective scopes. [`FloorPower`](../src/lib/sim/facility/floorPower.ts)

@@ -666,6 +666,7 @@ test('absorbed agents stop being agents but leave their profile, items and name 
   world.vore.swallow(pred, meal, 'oral');
   world.update(0.6);
   assert.equal(meal.item, can, 'their belongings stay with them while they are digested');
+  assert.deepEqual(removed, [], 'swallowing does not notify observers before absorption');
   world.update(2.1);
 
   assert.equal(meal.removed, true);
@@ -1276,12 +1277,15 @@ test('a predator that leaves or dies lets its prey go', () => {
   assert.equal(scene.world.vore.active.length, 0);
 
   scene = duel();
+  const removed = [];
+  scene.world.hooks.removed = (agent) => removed.push(agent);
   scene.world.vore.swallow(scene.pred, scene.meal, 'oral');
   scene.pred.statuses.apply('dead');
   assert.equal(scene.world.vore.eligible(scene.pred, scene.meal), false);
   scene.world.update(0.1);
   assert.equal(scene.meal.swallowed, false);
   assert.equal(scene.world.agents.includes(scene.meal), true);
+  assert.deepEqual(removed, [], 'death alone does not notify observers of removal');
 
   scene = duel();
   Object.assign(VORE_TUNING, { acidDps: 200 });
@@ -1694,10 +1698,13 @@ test('applying a remains status turns someone on the floor into that pile, belon
 test('a creature given a remains status leaves that pile in its cell', () => {
   const cell = flatRoom('cell', true);
   const { world } = setup(cell);
+  const removed = [];
+  world.hooks.removed = (agent) => removed.push(agent);
   const creature = addCreature(world, cell, beast('thing', ['None']), { x: 60, y: 90 });
   assert.equal(creature.statuses.apply('scat'), true);
   world.update(0.1);
   assert.deepEqual([creature.consumed, creature.dead, creature.onCamera], [true, true, false]);
+  assert.deepEqual(removed, [], 'creature transformations do not notify observers of agent removal');
   assert.deepEqual(cell.remains.map(({ look }) => look), ['scat']);
   assert.deepEqual(world.creaturesIn(cell), []);
   creature.statuses.remove('dead');
