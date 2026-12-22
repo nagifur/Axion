@@ -11,7 +11,7 @@ import { postPoint } from '../src/lib/sim/facility/security.ts';
 import { DEFAULT_SCHEDULE, SCHEDULE_OVERRIDES, scheduleAt, scheduleFor } from '../src/lib/sim/actors/schedule.ts';
 import { World } from '../src/lib/sim/world.ts';
 import { seededRandom } from '../src/lib/sim/random.ts';
-import { stepsTowardRooms, stepTowardRoom, wanderFloors } from '../src/lib/sim/facility/routing.ts';
+import { stepsTowardRooms, stepTowardRoom, wanderFloors, workstationRooms } from '../src/lib/sim/facility/routing.ts';
 import { freeStandingSlots, planPropTrip, planWork } from '../src/lib/sim/props/propUse.ts';
 import { dropTarget, placeActor } from '../src/lib/sim/monitoring/agentDrag.ts';
 import { PROP_TYPES } from '../src/lib/sim/props/propTypes.ts';
@@ -753,14 +753,19 @@ test('staff spend most of a simulated work period on their work floors in the re
     world.populate();
     let onWorkFloor = 0;
     let samples = 0;
+    const workFloorRooms = new Map();
     for (let step = 0; step < 4500; step++) {
       world.update(0.2);
       if (world.time < 300) continue;
       for (const agent of world.agents) {
         if (agent.leaving || agent.security) continue;
         samples++;
-        // Workstations also make corridors and entrances on the work floor a place of work.
-        if (world.workRooms(agent.character).includes(agent.room) || workstationActivities.has(agent.activity)) onWorkFloor++;
+        let rooms = workFloorRooms.get(agent);
+        if (!rooms) {
+          rooms = new Set(workstationRooms(world, agent.character));
+          workFloorRooms.set(agent, rooms);
+        }
+        if (rooms.has(agent.room) || workstationActivities.has(agent.activity)) onWorkFloor++;
       }
     }
     assert.ok(samples > 10000, 'measure actual room occupancy after five minutes of warm-up');
