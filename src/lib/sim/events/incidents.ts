@@ -58,8 +58,8 @@ export const INCIDENT_TYPES = {
   'containment-failure': {
     title: ({ level }) => `Containment failure: Level ${level}`,
     status: 'Containment failure',
-    // Every resident that gets out of a cell on the failing floor is part of the same incident.
-    collects: (incident, { creature }) => !!creature && creature.home.level === incident.level,
+    // Collect new escapees only while the floor event is still running.
+    collects: (incident, { creature }) => incident.held && !!creature && creature.home.level === incident.level,
   },
 } satisfies Record<string, IncidentTypeDefinition>;
 

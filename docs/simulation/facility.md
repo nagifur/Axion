@@ -394,7 +394,7 @@ Everything shown is data in [`incidents.ts`](../../src/lib/sim/events/incidents.
 - `INCIDENT_TYPES` — one entry per kind of incident: `title(context)`, the banner
   `status`, and an optional `collects(incident, context)` rule that lets an active
   incident absorb steps that would otherwise open a new one (a containment failure
-  collects every escape from its floor).
+  collects new escapees from its floor only while its event is running).
 - `INCIDENT_STEPS` — one entry per reportable step: `tone`, `text(context)`, and flags:
   - `opens: type` starts an incident unless the creature already belongs to one.
   - `joins: type` attaches a creature-less step to the active incident of that type on
@@ -406,9 +406,14 @@ Everything shown is data in [`incidents.ts`](../../src/lib/sim/events/incidents.
   - `latestOnly` replaces the creature's earlier step of the same kind, so repeated
     sightings don't flood the entry.
 
-An incident resolves when it isn't held and every creature in it has settled; later
-escapes open a new incident. Steps that neither open nor match an active incident are
-normally ignored. An explicitly linked follow-up can add to a resolved incident
+Each containment failure event links its end step to the incident it opened.
+Ending the event releases that incident's hold, but it stays active until its
+pending creatures settle. It still tracks its existing subjects without collecting
+unrelated escapees.
+
+An incident resolves when it isn't held and every creature in it has settled. Steps
+that neither open nor match an active incident are normally ignored.
+An explicitly linked follow-up can add to a resolved incident
 without changing its outcome or duration, as long as it's still in the feed.
 Up to `INCIDENT_HISTORY` resolved incidents and `INCIDENT_MAX_STEPS` steps per incident
 are kept (the opening step always stays).

@@ -1,10 +1,12 @@
 import type { LevelDefinitions, LevelEventDefinition, LevelState } from './levelState.ts';
+import type { Incident } from './incidents.ts';
 import type { Creature } from '../actors/creature.ts';
 import type { PassageDoor } from '../facility/door.ts';
 import type { World } from '../world.ts';
 
 export { BLACKOUT_BACKUP_SECONDS, BLACKOUT_RESTORE_SECONDS } from '../facility/floorPower.ts';
 const containmentFailures = new WeakMap<LevelState, {
+  incident: Incident;
   pending: Set<Creature>;
   held: Set<PassageDoor>;
   waiting: Set<PassageDoor>;
@@ -78,9 +80,10 @@ export const LEVEL_EVENTS: Readonly<Record<string, LevelEventDefinition>> = {
           waiting.add(state);
         }
       }
-      containmentFailures.set(level, { pending, held: new Set(), waiting });
+      const incident = world.incidents.record('failure-started', { level: level.number });
+      if (!incident) throw new Error(`Could not open containment failure incident for Level ${level.number}.`);
+      containmentFailures.set(level, { incident, pending, held: new Set(), waiting });
       world.log(`Level ${level.number}: containment failure. Cell doors opening one by one. Security team notified.`, 'alert');
-      world.incidents.record('failure-started', { level: level.number });
       finishContainmentFailure(level);
       openNextCellDoor(level);
     },
@@ -99,9 +102,9 @@ export const LEVEL_EVENTS: Readonly<Record<string, LevelEventDefinition>> = {
       if (failure) {
         for (const door of failure.held) door.releaseOpen(level);
         containmentFailures.delete(level);
+        world.incidents.record('failure-ended', { level: level.number }, failure.incident);
       }
       world.log(`Level ${level.number}: containment failure ended. Cell door controls restored.`, 'ok');
-      world.incidents.record('failure-ended', { level: level.number });
     },
   },
 };

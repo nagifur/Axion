@@ -64,6 +64,64 @@ test('a floor-wide failure collects escapes on its floor and stays open until ev
   assert.deepEqual(incidents.active, [breach]);
 });
 
+test('a later failure collects new escapees without taking over subjects from the earlier failure', () => {
+  const { incidents } = tracker();
+  const floor = { level: 3 };
+  const original = creature('Original');
+  const newcomer = creature('Newcomer');
+  const first = incidents.record('failure-started', floor);
+  assert.equal(incidents.record('escaped', { creature: original }), first);
+  incidents.record('failure-ended', floor, first);
+  const second = incidents.record('failure-started', floor);
+
+  assert.equal(incidents.record('escaped', { creature: newcomer })?.id, second.id);
+  assert.equal(incidents.pendingFor(newcomer), second);
+  assert.equal(incidents.record('captured', { creature: original, other: guard }), first);
+  assert.equal(incidents.pendingFor(original), first);
+});
+
+test('an ended failure accepts returning subjects but does not collect unrelated escapes', () => {
+  const { incidents } = tracker();
+  const floor = { level: 3 };
+  const stillLoose = creature('Still loose');
+  const repeats = creature('Repeat escapee');
+  const unrelated = creature('Unrelated');
+  const failure = incidents.record('failure-started', floor);
+  incidents.record('escaped', { creature: stillLoose });
+  incidents.record('escaped', { creature: repeats });
+  incidents.record('recontained', { creature: repeats });
+  incidents.record('failure-ended', floor, failure);
+  assert.equal(failure.resolvedAt, undefined);
+
+  const breach = incidents.record('escaped', { creature: unrelated });
+  assert.equal(breach.type, 'containment-breach');
+  assert.equal(failure.subjects.has(unrelated), false);
+  assert.equal(incidents.record('escaped', { creature: repeats }), failure);
+  incidents.record('recontained', { creature: stillLoose });
+  incidents.record('recontained', { creature: repeats });
+  assert.deepEqual(incidents.active, [breach]);
+});
+
+test('simultaneous failures on different floors collect and settle independently', () => {
+  const { incidents } = tracker();
+  const lower = { level: 2 };
+  const upper = { level: 3 };
+  const lowerCreature = creature('Lower', lower.level);
+  const upperCreature = creature('Upper', upper.level);
+  const lowerFailure = incidents.record('failure-started', lower);
+  const upperFailure = incidents.record('failure-started', upper);
+  assert.equal(incidents.record('escaped', { creature: lowerCreature }), lowerFailure);
+  assert.equal(incidents.record('escaped', { creature: upperCreature }), upperFailure);
+
+  incidents.record('failure-ended', lower, lowerFailure);
+  incidents.record('recontained', { creature: lowerCreature });
+  assert.deepEqual(incidents.active, [upperFailure]);
+  incidents.record('recontained', { creature: upperCreature });
+  assert.deepEqual(incidents.active, [upperFailure], 'the upper event still holds its incident open');
+  incidents.record('failure-ended', upper, upperFailure);
+  assert.deepEqual(incidents.active, []);
+});
+
 test('a failure with no escapes resolves when the event ends, and old resolved incidents are trimmed', () => {
   const { incidents } = tracker();
   const failure = incidents.record('failure-started', { level: 1 });

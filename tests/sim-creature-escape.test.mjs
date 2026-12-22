@@ -396,6 +396,44 @@ test('containment failure opens broken cell doors without repairing them, and th
   assert.equal(state.blocked, true);
 });
 
+test('consecutive containment failures end independently while an earlier escapee remains loose', async (t) => {
+  const { world, creature, hall } = await setup(t, 11);
+  t.mock.method(world, 'now', () => new Date(2026, 0, 1, 12));
+  const level = world.level(3);
+  const failure = 'containment-failure';
+  assert.equal(level.startEvent(failure), true);
+  for (let i = 0; i < 300 && creature.contained; i++) world.update(0.1);
+  assert.equal(creature.room, hall);
+  assert.equal(creature.loose, true);
+  const first = world.incidents.pendingFor(creature);
+  assert.equal(first?.type, failure);
+
+  assert.equal(level.stopEvent(failure), true);
+  assert.deepEqual(world.incidents.active, [first], 'stopping the first event does not settle its escapee');
+  assert.equal(level.startEvent(failure), true);
+  const second = world.incidents.active.find((incident) => incident !== first);
+  assert.equal(second?.type, failure);
+  assert.equal(level.stopEvent(failure), true);
+  world.recontain(creature);
+  assert.equal(level.hasEvent(failure), false);
+  assert.equal(creature.contained, true);
+  assert.equal(world.creatures.some((resident) => resident.loose), false);
+
+  await t.test('both incidents resolve and stop driving the monitoring alert', () => {
+    assert.deepEqual(world.incidents.active.map(({ title }) => title), []);
+    assert.notEqual(first.resolvedAt, undefined);
+    assert.notEqual(second.resolvedAt, undefined);
+  });
+  await t.test('each incident gets exactly one start and one end step', () => {
+    const eventSteps = (incident) => incident.steps.map(({ id }) => id)
+      .filter((id) => id === 'failure-started' || id === 'failure-ended');
+    assert.deepEqual([eventSteps(first), eventSteps(second)], [
+      ['failure-started', 'failure-ended'],
+      ['failure-started', 'failure-ended'],
+    ]);
+  });
+});
+
 test('security escorts a containment-failure escapee home and automatically ends the event', async (t) => {
   const { world, creature, state, logs } = await setup(t, 42);
   t.mock.method(world, 'now', () => new Date(2026, 0, 1, 12));
@@ -420,6 +458,7 @@ test('security escorts a containment-failure escapee home and automatically ends
   assert.equal(others.length, 0, 'the escape joins the floor-wide incident');
   assert.equal(incident.type, 'containment-failure');
   assert.notEqual(incident.resolvedAt, undefined);
+  assert.deepEqual(world.incidents.active, [], 'automatic recontainment clears the monitoring alert');
   const steps = incident.steps.map(({ id }) => id);
   assert.deepEqual(steps.filter((id) => ['failure-started', 'escaped', 'captured', 'recontained', 'failure-ended'].includes(id)),
     ['failure-started', 'escaped', 'captured', 'recontained', 'failure-ended']);
