@@ -56,9 +56,14 @@ test('timed and manual events overlap and clean up exactly once', () => {
   };
   const world = new World({ rooms: [room('lab', 2)], roster: [], levels: { 2: { events } } });
   const level = world.level(2);
+  assert.equal(level.eventVersion, 0);
+  assert.equal(world.events.version, 0);
   assert.equal(level.startEvent('portal-storm'), true);
+  assert.equal(level.eventVersion, 1);
   assert.equal(level.startEvent('lockdown'), true);
   assert.equal(level.startEvent('portal-storm', 10), false);
+  assert.equal(level.eventVersion, 2);
+  assert.equal(world.events.version, 0, 'floor starts do not affect the facility revision');
   assert.deepEqual(level.activeEvents, [
     { id: 'portal-storm', startedAt: 0, endsAt: 2 },
     { id: 'lockdown', startedAt: 0, endsAt: null },
@@ -66,19 +71,50 @@ test('timed and manual events overlap and clean up exactly once', () => {
   world.update(0);
   assert.deepEqual(calls, [['start', 2, 0]]);
   world.update(0.5);
+  assert.equal(level.eventVersion, 2, 'elapsed time alone does not change the revision');
   world.update(3);
   assert.deepEqual(calls, [
     ['start', 2, 0], ['update', 0.5], ['update', 1.5], ['storm end', 'expired', false],
   ]);
   assert.equal(level.stopEvent('portal-storm'), false);
+  assert.equal(level.eventVersion, 3, 'expiration changes the revision, a failed stop does not');
   assert.equal(level.hasEvent('lockdown'), true);
   assert.equal(level.stopEvent('lockdown'), true);
   assert.equal(level.stopEvent('lockdown'), false);
+  assert.equal(level.eventVersion, 4, 'only a successful manual stop changes the revision');
   assert.deepEqual(calls.at(-1), ['lockdown end', 'stopped']);
   assert.equal(level.startEvent('portal-storm', 0.25), true);
   world.update(0.25);
   assert.deepEqual(calls.slice(-3), [['start', 2, 3.5], ['update', 0.25], ['storm end', 'expired', false]]);
   assert.deepEqual(level.activeEvents, []);
+});
+
+test('event revisions track nested changes even when an event ends during its start hook', () => {
+  const revisions = [];
+  const world = new World({
+    rooms: [room('lab', 2)], roster: [],
+    events: {
+      trigger: {
+        onStart: ({ events }) => {
+          revisions.push(events.version);
+          events.startEvent('temporary');
+          events.stopEvent('trigger');
+        },
+        onEnd: ({ events }) => {
+          revisions.push(events.version);
+          events.stopEvent('temporary');
+          events.startEvent('replacement');
+        },
+      },
+      temporary: {},
+      replacement: {},
+    },
+  });
+  assert.equal(world.events.startEvent('trigger'), true);
+  assert.deepEqual(revisions, [1, 3], 'callbacks see the revision of the mutation that triggered them');
+  assert.equal(world.events.version, 5);
+  assert.deepEqual(world.events.activeEvents.map(({ id }) => id), ['replacement']);
+  assert.equal(world.level(2).eventVersion, 0, 'facility mutations do not affect the floor revision');
 });
 
 test('floor triggers run for all floors and newly started events do not consume the current frame', () => {
@@ -123,4 +159,5 @@ test('invalid event requests fail without creating active events', () => {
   }
   assert.throws(() => level.startEvent('lockdown'), /positive, finite/);
   assert.deepEqual(level.activeEvents, []);
+  assert.equal(level.eventVersion, 0);
 });

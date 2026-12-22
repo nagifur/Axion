@@ -324,7 +324,10 @@ so it is not a substitute for pause. Preserve these handoffs when changing the l
   rider can still arrive. See
   [swallowed actor lifecycle](simulation/behavior.md#working-with-vore-in-code).
 - **Events and effects.** `world.events` and `LevelState` own active events at
-  their respective scopes. [`FloorPower`](../src/lib/sim/facility/floorPower.ts)
+  their respective scopes. Each scope's event revision changes on start and end,
+  including expiration. The debug picker checks these revisions and the viewed
+  floor rather than relying on activity logs to refresh its options.
+  [`FloorPower`](../src/lib/sim/facility/floorPower.ts)
   owns room power; ordinary loads read their room's supply and linked passage
   panels read both endpoints. Events can change the environment or redirect
   actors. Per-target status collections own durations, action blocking and damage

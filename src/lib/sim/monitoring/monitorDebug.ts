@@ -57,12 +57,21 @@ export function bindDebugPanel(panel: HTMLElement, controls: DebugControls, list
   const idleAgent = () => controls.onCamera().filter((agent) => !agent.busy)[0];
   const eventSelect = panel.querySelector<HTMLSelectElement>('[data-debug-event]');
   const eventFloor = panel.querySelector<HTMLElement>('[data-debug-event-floor]');
-  let eventOptions = '';
+  let renderedFloor: number | undefined;
+  let renderedFloorVersion: number | undefined;
+  let renderedFacilityVersion: number | undefined;
   const refreshEvents = () => {
+    if (!eventSelect && !eventFloor) return;
     const level = world.level(controls.currentRoom().level);
     if (!level) throw new Error('Debug camera has no floor state.');
-    const floorLabel = `Level ${level.number}`;
-    if (eventFloor && eventFloor.textContent !== floorLabel) eventFloor.textContent = floorLabel;
+    const floorChanged = renderedFloor !== level.number;
+    const floorVersion = level.eventVersion;
+    const facilityVersion = eventSelect ? world.events.version : undefined;
+    if (!floorChanged && renderedFloorVersion === floorVersion && renderedFacilityVersion === facilityVersion) return;
+    renderedFloor = level.number;
+    renderedFloorVersion = floorVersion;
+    renderedFacilityVersion = facilityVersion;
+    if (eventFloor && floorChanged) eventFloor.textContent = `Level ${level.number}`;
     if (!eventSelect) return;
     const selected = eventSelect.value;
     const available = [
@@ -71,9 +80,6 @@ export function bindDebugPanel(panel: HTMLElement, controls: DebugControls, list
         id: `facility:${id}`, label: `${label} (facility-wide)`, active: world.events.hasEvent(id),
       })),
     ];
-    const options = JSON.stringify(available);
-    if (eventOptions === options) return;
-    eventOptions = options;
     eventSelect.replaceChildren(...available.map(({ id, label, active }) => {
       const option = document.createElement('option');
       option.value = id;

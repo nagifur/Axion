@@ -41,6 +41,10 @@ export class LevelState {
     return this.events.hasEvent(id);
   }
 
+  get eventVersion(): number {
+    return this.events.version;
+  }
+
   get availableEvents(): readonly { id: string; label: string }[] {
     return this.events.availableEvents;
   }

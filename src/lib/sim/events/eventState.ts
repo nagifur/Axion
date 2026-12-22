@@ -38,12 +38,18 @@ export class EventState<Context> {
   private readonly world: World;
   private readonly scope: string;
   private readonly definitions: Readonly<Record<string, EventDefinition<Context>>>;
+  private revision = 0;
 
   constructor(context: Context, world: World, scope: string, definitions: Readonly<Record<string, EventDefinition<Context>>>) {
     this.context = context;
     this.world = world;
     this.scope = scope;
     this.definitions = definitions;
+  }
+
+  /** Changes only when an event is added or removed. */
+  get version(): number {
+    return this.revision;
   }
 
   hasEvent(id: string): boolean {
@@ -89,6 +95,7 @@ export class EventState<Context> {
     const startedAt = this.world.time;
     const endsAt = seconds === undefined ? null : startedAt + seconds;
     this.events.set(id, { definition, event: { id, startedAt, endsAt } });
+    this.revision++;
     definition.onStart?.(this.context, this.world);
     return true;
   }
@@ -101,6 +108,7 @@ export class EventState<Context> {
     const entry = this.events.get(id);
     if (!entry) return false;
     this.events.delete(id);
+    this.revision++;
     entry.definition.onEnd?.(this.context, this.world, reason);
     return true;
   }

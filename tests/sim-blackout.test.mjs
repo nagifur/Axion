@@ -32,11 +32,11 @@ const makeRoom = (id, level, to, elevator = false) => new Room({
   links: to ? { east: { room: to, door: 'east' } } : {},
   props: [placed('light'), placed('light', { on: false }), placed('light', { broken: true }), placed('vending_machine')],
 });
-const setup = () => {
+const setup = (options = {}) => {
   const a = makeRoom('a', 2, 'b');
   const b = makeRoom('b', 2, 'a');
   const other = makeRoom('other', 4);
-  const world = new World({ rooms: [a, b, other], roster: [] });
+  const world = new World({ rooms: [a, b, other], roster: [], ...options });
   world.arrive = () => undefined;
   return { world, a, b, other, level: world.level(2), panel: world.passageDoorFor(a.doors[0]) };
 };
@@ -354,7 +354,10 @@ test('maintenance repairs a remote transformer and leaves intact switched-off tr
 });
 
 test('the debug event picker triggers and ends the selected event on the currently viewed floor', (t) => {
-  const { world, a, other } = setup();
+  const { world, a, level, other } = setup({
+    levels: { 4: { events: { drill: { label: 'Drill' } } } },
+    events: { pulse: { label: 'Pulse', duration: 0.5 } },
+  });
   const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
   Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => ({}) } });
   t.after(() => {
@@ -395,16 +398,46 @@ test('the debug event picker triggers and ends the selected event on the current
   const refresh = bindDebugPanel(panel, {
     world, director: {}, log() {}, currentRoom: () => viewed, onCamera: () => [],
   });
+  assert.equal(floor.textContent, 'Level 2', 'the picker renders before any events change');
   select.value = 'blackout';
   const click = (debug) => listeners.click({ target: { closest: () => ({ dataset: { debug } }) } });
   click('event-start');
   assert.equal(a.power, 'off');
   assert.equal(other.power, 'normal');
   assert.equal(select.options.find(({ value }) => value === 'blackout').textContent, 'Blackout (active)');
+  const options = select.options;
+  const floorReads = t.mock.getter(level, 'availableEvents');
+  const facilityReads = t.mock.getter(world.events, 'availableEvents');
+  const activity = [];
+  world.hooks.log = (text) => activity.push(text);
+  world.log('Unrelated activity');
+  const otherLevel = world.level(other.level);
+  otherLevel.startEvent('drill');
+  assert.equal(otherLevel.eventVersion, level.eventVersion, 'both floors have the same revision');
+  refresh();
+  refresh();
+  assert.equal(select.options, options, 'logs and off-screen floor changes do not rebuild the picker');
+  assert.equal(floorReads.mock.callCount(), 0, 'an unchanged view does not even read the floor options');
+  assert.equal(facilityReads.mock.callCount(), 0);
+
   viewed = other;
   refresh();
   assert.equal(floor.textContent, 'Level 4');
+  assert.equal(select.options.find(({ value }) => value === 'drill').textContent, 'Drill (active)');
   assert.equal(select.options.find(({ value }) => value === 'blackout').textContent, 'Blackout');
+  assert.equal(select.value, 'blackout', 'the current selection is still valid on the new floor');
+
+  world.events.startEvent('pulse');
+  refresh();
+  assert.equal(select.options.find(({ value }) => value === 'facility:pulse').textContent, 'Pulse (facility-wide) (active)');
+  world.update(0.5);
+  refresh();
+  assert.equal(select.options.find(({ value }) => value === 'facility:pulse').textContent, 'Pulse (facility-wide)');
+  otherLevel.stopEvent('drill');
+  refresh();
+  assert.equal(select.options.find(({ value }) => value === 'drill').textContent, 'Drill');
+  assert.deepEqual(activity, ['Unrelated activity'], 'silent starts, stops and expiration need no log message');
+
   click('event-start');
   assert.equal(other.power, 'off');
   click('event-stop');
