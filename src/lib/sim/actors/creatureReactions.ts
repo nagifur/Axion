@@ -5,6 +5,7 @@ import type { Door, Point } from '../rooms/room.ts';
 import type { World } from '../world.ts';
 import { chance, range, weightedPick } from '../random.ts';
 import { walkTo } from './tasks.ts';
+import { recordSatisfaction } from './satisfaction.ts';
 import { exitThroughDoor, leaveFacility } from '../facility/transport.ts';
 import { wanderDoors } from '../facility/routing.ts';
 
@@ -183,6 +184,8 @@ function tryToPet(creature: Creature): Task[] {
         world.log(`${agent.character.name} could not get close enough to pet the ${name}.`, 'muted');
       } else if (chance(PET_CHANCE[containmentTier(creature.character.containmentClass)])) {
         agent.say('♥', 2);
+        recordSatisfaction(agent, 'petting');
+        recordSatisfaction(creature, 'petting');
         world.log(`${agent.character.name} petted the loose ${name}.`, 'ok');
       } else {
         scare(agent, world, creature, `The ${name} snapped at ${agent.character.name}!`);

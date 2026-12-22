@@ -3,6 +3,7 @@ import { followCameraRoom } from './monitorFollow.ts';
 import { actorIdentity } from './monitorTags.ts';
 import type { Room } from '../rooms/room.ts';
 import { hasMagic, type LiveStats } from '../actors/stats.ts';
+import { SATISFACTION } from '../actors/satisfaction.ts';
 import {
   shownStatuses, STATUS_EFFECTS, STATUS_POLARITIES,
   type ActiveStatusEffect, type StatusPolarity,
@@ -53,6 +54,17 @@ export const VITAL_BARS: readonly VitalBarDefinition[] = [
     size: 'minor',
     tiers: [{ from: 0, color: '#5b8dff' }],
     shownFor: (actor) => hasMagic(actor.stats),
+  },
+  {
+    stat: 'satisfaction',
+    label: 'Satisfaction',
+    size: 'minor',
+    tiers: [
+      { from: SATISFACTION.satisfiedFrom, color: '#ff8fc7' },
+      { from: SATISFACTION.unhappyAt, color: '#c79bd6' },
+      { from: 0, color: '#8f9dff', critical: true },
+    ],
+    shownFor: ({ stats: { satisfaction } }) => satisfaction.current < satisfaction.max,
   },
 ];
 

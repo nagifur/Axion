@@ -8,6 +8,7 @@ import { chance, range } from '../random.ts';
 import { distanceToRect } from '../rooms/navMap.ts';
 import { tryElectricalShock } from '../props/electrical.ts';
 import { roomTypeDefinition } from '../rooms/roomTypes.ts';
+import { recordSatisfaction } from './satisfaction.ts';
 
 // General-purpose tasks: walking, waiting, resting, falling and tripping.
 
@@ -128,6 +129,7 @@ export function trip(cause: TripCause = 'trip'): Task {
       world.achieve('watch-your-step', agent.room);
       if (!attemptedBreak) {
         attemptedBreak = true;
+        recordSatisfaction(agent, 'trip');
         breakNearbyProp(agent, world, cause);
       }
     },
@@ -149,7 +151,7 @@ function breakNearbyProp(agent: Agent, world: World, cause: TripCause) {
       nearestDistance = distance;
     }
   }
-  if (nearest && chance(TRIP_PROP_BREAK_CHANCE) && nearest.break()) {
+  if (nearest && chance(TRIP_PROP_BREAK_CHANCE * agent.statuses.breakChanceMultiplier) && nearest.break()) {
     reportPropBreak(agent, world, nearest, cause);
   }
 }
@@ -203,7 +205,10 @@ export function rest(agent: Agent, spot: Spot, world: World, period: SchedulePer
         if (tryElectricalShock(agent, world, spot.prop)) return false;
       }
       if (spot.prop.broken) return true;
-      return sleeping ? !agent.statuses.has('napping') : task!.update(agent, world, dt);
+      if (sleeping) return !agent.statuses.has('napping');
+      const done = task!.update(agent, world, dt);
+      if (done && period !== 'work') recordSatisfaction(agent, 'rest');
+      return done;
     },
     end(agent, world) {
       release(agent);
@@ -218,7 +223,7 @@ export function rest(agent: Agent, spot: Spot, world: World, period: SchedulePer
 }
 
 export function breakPropOnUse(agent: Agent, world: World, prop: Prop): boolean {
-  if (!prop.breakOnUse()) return false;
+  if (!prop.breakOnUse(agent.statuses.breakChanceMultiplier)) return false;
   reportPropBreak(agent, world, prop);
   return true;
 }

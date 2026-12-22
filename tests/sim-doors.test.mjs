@@ -62,6 +62,19 @@ function stay(world, character, room, point, impostor) {
   return agent;
 }
 
+test('a door that breaks mid-crossing leaves the person at the threshold instead of removing them', () => {
+  const { world, a, b, east, west } = connectedRooms();
+  const agent = stay(world, staff('2'), a, east.inside);
+  world.passageDoorFor(east).open = 1;
+  world.transfer(agent, east);
+  assert.equal(agent.room, b);
+  world.passageDoorFor(west).break();
+  agent.update(world, 0.1);
+  assert.equal(agent.removed, false);
+  assert.ok(world.agents.includes(agent));
+  assert.deepEqual([agent.room, agent.x, agent.y, agent.alpha], [b, west.inside.x, west.inside.y, 1]);
+});
+
 test('personal doors use ownership instead of cards, guard clearance, or impostor privileges', () => {
   const { world, a, b, east, west } = connectedRooms(2, 'dorm');
   const owner = stay(world, { ...staff('1', 'owner'), startingItems: [] }, a, east.inside);

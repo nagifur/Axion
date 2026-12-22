@@ -710,6 +710,7 @@ test('resistance uses elapsed time, preserves unlucky escorts, and pauses during
   guard.room = hall;
   Object.assign(guard, hall.randomFloorPoint());
   RESIST_CHANCE.maximum = 0.04;
+  creature.stats.satisfaction.current = 50; // Content: neither calmed nor provoked by its mood.
   setRandomSource(() => 0.03);
   creature.update(world, 0.5);
   assert.equal(creature.escort, guard, 'a half-second has a lower break chance than a full second');

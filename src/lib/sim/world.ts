@@ -24,6 +24,7 @@ import { IncidentTracker } from './events/incidents.ts';
 import { EventState, type EventDefinition } from './events/eventState.ts';
 import { FACILITY_EVENTS, type AchievementId } from './events/facilityEvents.ts';
 import { updateNeeds, urgentNeeds } from './actors/needs.ts';
+import { creatureSatisfactionRate, SATISFACTION, updateSatisfaction } from './actors/satisfaction.ts';
 import { Crowd } from './actors/crowd.ts';
 
 export type LogTone = 'default' | 'muted' | 'ok' | 'warn' | 'alert';
@@ -488,7 +489,16 @@ export class World {
     return null;
   }
 
-  /** Tick items, statuses and metabolism once, retaining blocked time when an effect expires. */
+  private updateMood(actor: CameraActor, dt: number, perMinute: number) {
+    const change = updateSatisfaction(actor, dt, perMinute);
+    const { name } = actor.character;
+    if (change === 'recovered') this.log(`${name} is feeling better.`, 'muted');
+    else if (change) {
+      this.log(actor.actorKind === 'creature' ? `${name} is unhappy and may try to escape.` : `${name} is unhappy.`, 'warn');
+    }
+  }
+
+  /** Tick items, statuses, metabolism and moods once, retaining blocked time when an effect expires. */
   private updateStatuses(dt: number): Map<CameraActor, number> {
     const statuses = new Set<StatusEffects>();
     const items = new Set<Item>();
@@ -529,13 +539,18 @@ export class World {
     for (const effects of statuses) effects.update(this, dt);
     for (const agent of this.everyone()) {
       if (!agent.removed) {
-        updateNeeds(agent, dt, this.isRiding(agent) ? 'idle' : agent.needsExertion);
+        const exertion = this.isRiding(agent) ? 'idle' : agent.needsExertion;
+        updateNeeds(agent, dt, exertion);
+        const { perMinute } = SATISFACTION;
+        this.updateMood(agent, dt, agent.security ? perMinute.guard : perMinute.agent[exertion]);
         if (urgentNeeds(agent).length) agent.statuses.wake();
       }
     }
     for (const agent of this.everyone()) agent.finishDeath(this);
     for (const creature of this.creatures) {
-      if (!creature.away && !creature.escaped && !creature.consumed) updateNeeds(creature, dt, creature.needsExertion);
+      if (creature.away || creature.escaped || creature.consumed) continue;
+      updateNeeds(creature, dt, creature.needsExertion);
+      this.updateMood(creature, dt, creatureSatisfactionRate(creature));
     }
     return blockedSeconds;
   }

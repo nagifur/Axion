@@ -23,6 +23,8 @@ export interface PropActivity {
   flushRemains?: boolean;
   /** Refreshed during use; duration overrides the effect's default drying time afterward. */
   statuses?: readonly { id: string; duration?: number }[];
+  /** Fraction of satisfaction capacity gained by finishing the use. */
+  satisfaction?: number;
 }
 
 export interface StandingUse extends PropActivity {
@@ -60,8 +62,8 @@ export interface PropType {
   impactArea?: Rect;
   /** Item type (src/sim_assets/items/) agents can get from it while it is working and on. */
   dispenses?: string;
-  /** A direct-serving station for creatures; does not spawn a staff item. */
-  creatureProvision?: { need: Need; fraction: number; seconds: number };
+  /** A direct-serving station for creatures; does not spawn a staff item. `satisfaction` is gained per serving. */
+  creatureProvision?: { need: Need; fraction: number; seconds: number; satisfaction?: number };
   /** Servings per refill for either kind of dispenser. Defaults to 12. */
   stockCapacity?: number;
   /** One actor can enter this prop at a time; the actor is hidden until they leave. */
@@ -135,19 +137,19 @@ export const PROP_TYPES: Record<string, PropType> = {
   creature_feeder: {
     asset: 'creature_feeder',
     interactionSide: 'bottom',
-    creatureProvision: { need: 'hunger', fraction: 1, seconds: 5 },
+    creatureProvision: { need: 'hunger', fraction: 1, seconds: 5, satisfaction: 0.08 },
     stockCapacity: 6,
   },
   creature_drinker: {
     asset: 'creature_drinker',
     interactionSide: 'bottom',
-    creatureProvision: { need: 'thirst', fraction: 1, seconds: 3 },
+    creatureProvision: { need: 'thirst', fraction: 1, seconds: 3, satisfaction: 0.05 },
     stockCapacity: 6,
   },
   stall: {
     asset: 'stall',
     interactionSide: 'bottom',
-    occupancy: { activity: 'Using the bathroom', seconds: { min: 8, max: 18 }, flushRemains: true },
+    occupancy: { activity: 'Using the bathroom', seconds: { min: 8, max: 18 }, flushRemains: true, satisfaction: 0.02 },
   },
   big_sink_f: {
     asset: 'big_sink_f',
@@ -186,6 +188,7 @@ export const PROP_TYPES: Record<string, PropType> = {
       activity: 'Taking a bath',
       seconds: { min: 20, max: 40 },
       statuses: [{ id: 'wet', duration: 60 }],
+      satisfaction: 0.15,
     },
   },
   big_bathtub_front: {
@@ -195,6 +198,7 @@ export const PROP_TYPES: Record<string, PropType> = {
       activity: 'Taking a bath',
       seconds: { min: 20, max: 40 },
       statuses: [{ id: 'wet', duration: 60 }],
+      satisfaction: 0.15,
     }
   },
 };

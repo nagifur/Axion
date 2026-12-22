@@ -17,6 +17,7 @@ const stats = z.object({
   magic: z.number().finite().nonnegative().optional(),
   hunger: statCapacity.optional(),
   thirst: statCapacity.optional(),
+  satisfaction: statCapacity.optional(),
 }).strict().optional();
 
 // Marks a character/entity as being actively hunted by Axion (fired + wanted, escaped, etc.).

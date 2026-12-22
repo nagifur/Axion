@@ -34,6 +34,8 @@ export interface ItemAction {
   activates?: boolean;
   /** Fixed fraction of capacity restored on completion, or a range to sample then. */
   restoresNeeds?: Partial<Record<Need, number | { min: number; max: number }>>;
+  /** Fraction of satisfaction capacity gained on completion. */
+  satisfaction?: number;
   /** Log line ending, after the agent's name, e.g. "finished a can". */
   done?: string;
 }
@@ -58,13 +60,13 @@ export const ITEM_TYPES: Record<string, ItemType> = {
   can: {
     actions: [{
       id: 'drink', activity: 'Drinking a can', seconds: 4, weight: 2, consumes: true,
-      restoresNeeds: { thirst: { min: 0.45, max: 0.65 } }, done: 'finished a can',
+      restoresNeeds: { thirst: { min: 0.45, max: 0.65 } }, satisfaction: 0.08, done: 'finished a can',
     }],
   },
   lunch: {
     actions: [{
       id: 'eat', activity: 'Eating lunch', seconds: 8, weight: 2, consumes: true,
-      restoresNeeds: { hunger: 1, thirst: 1 }, done: 'finished lunch',
+      restoresNeeds: { hunger: 1, thirst: 1 }, satisfaction: 0.1, done: 'finished lunch',
     }],
   },
   glowstick: {

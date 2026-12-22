@@ -6,6 +6,7 @@ import type { Door, Room } from '../rooms/room.ts';
 import { stepTowardRoom } from './routing.ts';
 import { scheduleFor } from '../actors/schedule.ts';
 import { wait, walkTo } from '../actors/tasks.ts';
+import { recordSatisfaction } from '../actors/satisfaction.ts';
 import { exitThroughDoor, leaveFacility, rideElevatorOut } from './transport.ts';
 import type { World } from '../world.ts';
 import { planRemainsDisposal } from '../vore/remainsDisposal.ts';
@@ -62,6 +63,7 @@ export function planSecurity(agent: Agent, world: World, duty: SecurityDuty): Ta
   if (target?.escort === agent) {
     if (agent.room !== target.home) return [escortHome(agent, world, target)];
     world.recontain(target);
+    recordSatisfaction(agent, 'capture');
     duty.target = undefined;
   } else if (target) {
     if (target.room !== agent.room || !agent.room.canReach(agent, target)) {

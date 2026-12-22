@@ -32,13 +32,14 @@ test('default capacities start resources full, needs satisfied, and magic disabl
     magic: { current: 0, max: 0 },
     hunger: { current: 100, max: 100 },
     thirst: { current: 100, max: 100 },
+    satisfaction: { current: 100, max: 100 },
   });
   assert.equal(agent.hasMagic, false);
 });
 
 test('profile overrides merge independently and magic requires an explicit positive capacity', () => {
   const character = toSimCharacter(personnel({ hp: 250, magic: 75, hunger: 150 }));
-  assert.deepEqual(character.stats, { hp: 250, stamina: 100, magic: 75, hunger: 150, thirst: 100 });
+  assert.deepEqual(character.stats, { hp: 250, stamina: 100, magic: 75, hunger: 150, thirst: 100, satisfaction: 100 });
   const agent = new Agent(character, {}, { x: 0, y: 0 });
   assert.equal(agent.stats.hp.current, 250);
   assert.equal(agent.stats.magic.current, 75);

@@ -8,12 +8,18 @@ import { headToNextRoom, rideElevatorOut } from '../facility/transport.ts';
 import { distance } from '../rooms/navMap.ts';
 import type { Point, Room } from '../rooms/room.ts';
 import type { World } from '../world.ts';
+import { changeSatisfaction, moodOf, recordSatisfaction, satisfactionFraction } from './satisfaction.ts';
 
-const visits = new WeakMap<Creature, { next: number; activity: number }>();
+const visits = new WeakMap<Creature, { last: number; activity: number }>();
 const nextSearch = new WeakMap<Agent, number>();
 
 const calmResident = (creature: Creature) =>
   creature.contained && creature.idle && !creature.meetingNeeds && !creature.disposingRemains;
+
+const unhappy = (creature: Creature) => moodOf(creature) === 'unhappy';
+
+const visitDue = (creature: Creature, time: number) => time >= (visits.get(creature)?.last ?? -Infinity) +
+  (unhappy(creature) ? CREATURE_CARE.unhappyVisitInterval : CREATURE_CARE.visitInterval);
 
 function visitCreature(creature: Creature): Task[] {
   const index = visits.get(creature)?.activity ?? 0;
@@ -36,11 +42,14 @@ function visitCreature(creature: Creature): Task[] {
           nextSearch.set(agent, world.time + CREATURE_CARE.searchSeconds);
           return true;
         }
-        if (left === visit.seconds) creature.hold(visit.seconds + 0.5, agent);
+        const pace = agent.statuses.workSpeedMultiplier;
+        if (left === visit.seconds) creature.hold(visit.seconds / pace + 0.5, agent);
         agent.face(creature);
-        left -= dt;
+        left -= dt * pace;
         if (left > 0) return false;
-        visits.set(creature, { next: world.time + CREATURE_CARE.visitInterval, activity: (index + 1) % CREATURE_CARE.visits.length });
+        visits.set(creature, { last: world.time, activity: (index + 1) % CREATURE_CARE.visits.length });
+        changeSatisfaction(creature, visit.satisfaction);
+        recordSatisfaction(agent, 'creatureCare');
         agent.say('♥', 2);
         world.log(`${agent.character.name} ${visit.completed} ${name} in the ${agent.room.name}.`, 'ok');
         return true;
@@ -87,9 +96,11 @@ export function planCreatureCare(agent: Agent, world: World): Task[] | undefined
   }
 
   const residents = world.creatures.filter((creature) => calmResident(creature) &&
-    (visits.get(creature)?.next ?? -Infinity) <= world.time && !coworkers.some((other) => other.careTarget === creature))
-    .sort((a, b) => Number(b.room === agent.room) - Number(a.room === agent.room) ||
-      Math.abs(a.room.level - agent.room.level) - Math.abs(b.room.level - agent.room.level));
+    visitDue(creature, world.time) && !coworkers.some((other) => other.careTarget === creature))
+    .sort((a, b) => Number(unhappy(b)) - Number(unhappy(a)) ||
+      Number(b.room === agent.room) - Number(a.room === agent.room) ||
+      Math.abs(a.room.level - agent.room.level) - Math.abs(b.room.level - agent.room.level) ||
+      satisfactionFraction(a) - satisfactionFraction(b));
   for (const creature of residents) {
     if (here(creature.room, creature)) return visitCreature(creature);
     const trip = travel(creature.room, creature, {

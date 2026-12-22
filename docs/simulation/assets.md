@@ -298,7 +298,8 @@ shared `useItem` task applies it only on completion. Lunch uses
 `restoresNeeds: { hunger: 1, thirst: 1 }` to fill both needs. Cans use
 `restoresNeeds: { thirst: { min: 0.45, max: 0.65 } }` to add a random 45–65%
 of hydration capacity. Restoration is capped at the need's maximum and clears
-its debuff once the meter rises above the debuff's threshold.
+its debuff once the meter rises above the debuff's threshold. An action's optional
+`satisfaction` fraction cheers up whoever finishes it (see [Satisfaction](behavior.md#satisfaction)).
 Lunch uses the normal item rendering,
 pickup, storage and editor systems.
 

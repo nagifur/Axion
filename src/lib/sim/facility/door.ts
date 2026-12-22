@@ -292,11 +292,11 @@ export class PassageDoor {
   }
 
   /** One roll per working component when an authorized agent approaches. */
-  breakOnUse(): ('door' | 'panel')[] {
+  breakOnUse(multiplier = 1): ('door' | 'panel')[] {
     if (this.forcedOpen || !this.powered || this.broken || this.panelBroken) return [];
     const broken: ('door' | 'panel')[] = [];
-    if (this.panelStatuses.breakOnUse()) broken.push('panel');
-    if (this.statuses.breakOnUse()) broken.push('door');
+    if (this.panelStatuses.breakOnUse(multiplier)) broken.push('panel');
+    if (this.statuses.breakOnUse(multiplier)) broken.push('door');
     return broken;
   }
 

@@ -6,6 +6,7 @@ import { Item, ITEM_REACH, itemActions, type ItemAction } from './item.ts';
 import { breakPropOnUse } from '../actors/tasks.ts';
 import { tryElectricalShock } from '../props/electrical.ts';
 import { NEED_IDS, replenishNeed } from '../actors/needs.ts';
+import { changeSatisfaction } from '../actors/satisfaction.ts';
 import { range } from '../random.ts';
 
 // Tasks for picking up, using, setting down and dispensing items.
@@ -39,6 +40,7 @@ export function useItem(action: ItemAction): Task {
         const fraction = typeof restoration === 'number' ? restoration : range(restoration.min, restoration.max);
         replenishNeed(agent, need, agent.stats[need].max * fraction);
       }
+      changeSatisfaction(agent, action.satisfaction);
       if (action.consumes) agent.consumeItem();
       if (action.done) world.log(`${agent.character.name} ${action.done} in the ${agent.room.name}.`, 'muted');
       return true;

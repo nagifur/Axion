@@ -20,6 +20,7 @@ import { ROOM_TYPES, roomPreference, roomTypeDefinition, type RoomType } from '.
 import { ownedRoom } from '../rooms/roomAssignments.ts';
 import { planNeeds } from './needsPlanning.ts';
 import { planCreatureCare } from './creatureCare.ts';
+import { MORALE_BREAK, onMoraleBreak } from './satisfaction.ts';
 
 // Decision making: what an idle agent does next.
 
@@ -144,7 +145,8 @@ export function planNext(agent: Agent, world: World): Task[] {
   const options = AGENT_ACTIVITIES.flatMap((activity): readonly ActivityOption[] => {
     const choices = 'options' in activity ? activity.options(context)
       : [{ weight: activity.weight(context), build: () => activity.build(context) }];
-    return choices.map((choice) => ({ ...choice, weight: choice.weight * (activityWeights?.[activity.id] ?? 1) }));
+    return choices.map((choice) => ({ ...choice, weight: choice.weight * (activityWeights?.[activity.id] ?? 1) *
+      (context.seekingRelief ? MORALE_BREAK.activityWeights[activity.id] ?? 1 : 1) }));
   });
   return weightedPick(options)?.build() ?? [wait(2, 'Standing around')];
 }
@@ -157,7 +159,10 @@ function planningContext(agent: Agent, world: World) {
   const stayed = world.time - agent.arrivedAt;
   const inRoom = world.time - agent.enteredRoomAt;
   const crowded = world.presentCount() - world.targetPopulation();
-  const period = scheduleFor(agent.character, world.now());
+  const scheduled = scheduleFor(agent.character, world.now());
+  // Someone fed up treats part of their shift as a break and does whatever cheers them up.
+  const period = scheduled === 'work' && onMoraleBreak(agent, world.time) ? 'break' : scheduled;
+  const seekingRelief = period !== 'work' && !agent.impostor && agent.statuses.has('unhappy');
   const working = period === 'work' && !agent.impostor;
   const workRooms = working ? new Set(world.workRooms(agent.character)) : new Set<Room>();
   const workStep = working ? world.stepTowardWork(agent.character, room, agent) : undefined;
@@ -194,7 +199,7 @@ function planningContext(agent: Agent, world: World) {
       ((prop.kind.occupancy && !prop.occupant) || freeStandingSlots(prop, candidate).length > 0)));
 
   return {
-    agent, world, room, darkness, stayed, inRoom, crowded, period, working, workRooms, workStep, wandering,
+    agent, world, room, darkness, stayed, inRoom, crowded, period, seekingRelief, working, workRooms, workStep, wandering,
     benchSpot, chairSpot, partner, linked, floors, dispensers, looseItems, slipOut, watchedDoors, storedItems, occupiableProps, roomTrips,
   };
 }

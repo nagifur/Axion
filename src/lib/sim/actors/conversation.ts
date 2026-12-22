@@ -3,6 +3,7 @@ import type { Point } from '../rooms/room.ts';
 import type { World } from '../world.ts';
 import { range } from '../random.ts';
 import { walkTo } from './tasks.ts';
+import { recordSatisfaction } from './satisfaction.ts';
 
 /** Seconds each side of a conversation speaks before the other answers. */
 const TURN_SECONDS = 1.6;
@@ -28,6 +29,9 @@ function chatBubble(conversation: Conversation, agent: Agent) {
   agent.bubble = isSpeaking(conversation, agent) ? '…' : null;
 }
 
+/** Sociable people get more out of a finished chat than shy ones. */
+const enjoyChat = (agent: Agent) => recordSatisfaction(agent, 'chat', 0.5 + agent.character.behavior.social);
+
 function talk(conversation: Conversation, seconds: number): Task {
   const { partner } = conversation;
   return {
@@ -40,7 +44,11 @@ function talk(conversation: Conversation, seconds: number): Task {
     update(agent, _world, dt) {
       conversation.elapsed += dt;
       chatBubble(conversation, agent);
-      return conversation.elapsed >= seconds || partner.removed || conversation.ended;
+      if (partner.removed || conversation.ended) return true;
+      if (conversation.elapsed < seconds) return false;
+      enjoyChat(agent);
+      enjoyChat(partner);
+      return true;
     },
     end(agent) {
       conversation.ended = true;

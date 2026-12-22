@@ -131,12 +131,13 @@ export function bindDebugPanel(panel: HTMLElement, controls: DebugControls, list
     actor.stats.hp.current -= DEBUG_HURT_HP;
     return `${name} lost ${DEBUG_HURT_HP} HP.`;
   });
-  const lowerNeed = (need: Need) => onSelected((actor, name) => {
-    const pool = actor.stats[need];
+  const lowerPool = (stat: Need | 'satisfaction') => onSelected((actor, name) => {
+    const pool = actor.stats[stat];
     const before = pool.current;
     pool.current = Math.max(0, before - DEBUG_LOWER_NEED);
-    syncNeedStatus(actor, need);
-    return `${name} lost ${before - pool.current} ${need} (${pool.current} / ${pool.max}).`;
+    // The next update settles the mood.
+    if (stat !== 'satisfaction') syncNeedStatus(actor, stat);
+    return `${name} lost ${Math.round(before - pool.current)} ${stat} (${Math.round(pool.current)} / ${pool.max}).`;
   });
 
   let timePreset = 0;
@@ -179,8 +180,9 @@ export function bindDebugPanel(panel: HTMLElement, controls: DebugControls, list
     'status-apply': () => changeStatus(true),
     'status-remove': () => changeStatus(false),
     hurt,
-    hunger: () => lowerNeed('hunger'),
-    thirst: () => lowerNeed('thirst'),
+    hunger: () => lowerPool('hunger'),
+    thirst: () => lowerPool('thirst'),
+    satisfaction: () => lowerPool('satisfaction'),
   };
   const onClick = (event: MouseEvent) => {
     const action = (event.target as HTMLElement).closest<HTMLElement>('[data-debug]')?.dataset.debug;

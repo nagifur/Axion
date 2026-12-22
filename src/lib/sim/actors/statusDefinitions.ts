@@ -6,6 +6,7 @@ import type { Prop } from '../props/prop.ts';
 import type { World } from '../world.ts';
 import { VORE_TUNING, VORE_TYPES } from '../vore/vore.ts';
 import { NEEDS } from './needs.ts';
+import { SATISFACTION } from './satisfaction.ts';
 
 export type StatusTarget =
   | { kind: 'agent'; entity: Agent }
@@ -66,6 +67,12 @@ export interface StatusEffectDefinition {
   avoidsRoom?: boolean;
   /** Multiplicative walking/running speed modifier. */
   speedMultiplier?: number;
+  /** Multiplies the chance that things this actor uses or trips into break. */
+  breakChanceMultiplier?: number;
+  /** Multiplies the pace of timed jobs: repairs, refills and creature care. */
+  workSpeedMultiplier?: number;
+  /** Fractions of satisfaction capacity: once when the effect starts, and per simulated minute while active. */
+  satisfaction?: { onset?: number; perMinute?: number };
   /** Simulation seconds; omitted means permanent until removed. */
   duration?: number;
   /** Never expires or receives a duration override; explicit removal is still allowed. */
@@ -114,21 +121,45 @@ function remainsForm(label: string, look: string, icon: string, color: string, b
 export const STATUS_EFFECTS: Record<string, StatusEffectDefinition> = {
   hungry: {
     label: 'Hungry', polarity: 'negative', targets: ['agent', 'creature'],
+    satisfaction: { perMinute: -0.03 },
     popup: { color: '#e6b65b' },
   },
   thirsty: {
     label: 'Thirsty', polarity: 'negative', targets: ['agent', 'creature'],
+    satisfaction: { perMinute: -0.03 },
     popup: { color: '#67cfff' },
   },
   starving: {
     label: 'Starving', polarity: 'negative', targets: ['agent', 'creature'],
     speedMultiplier: NEEDS.hunger.speedMultiplier,
+    satisfaction: { perMinute: -0.1 },
     popup: { color: '#f0aa55' },
   },
   dehydrated: {
     label: 'Dehydrated', polarity: 'negative', targets: ['agent', 'creature'],
     speedMultiplier: NEEDS.thirst.speedMultiplier,
+    satisfaction: { perMinute: -0.1 },
     popup: { color: '#e2c26b' },
+  },
+  // Follows the satisfaction pool (satisfaction.ts). Setting it by hand moves the pool to match, so it sticks.
+  unhappy: {
+    label: 'Unhappy', polarity: 'negative', targets: ['agent', 'creature'],
+    breakChanceMultiplier: 4,
+    workSpeedMultiplier: 0.6,
+    popup: {
+      icon: new URL('../../../sim_assets/icons/unhappy.svg', import.meta.url).href,
+      color: '#8f9dff',
+    },
+    onApply(target) {
+      if (!isActor(target)) return;
+      const pool = target.entity.stats.satisfaction;
+      pool.current = Math.min(pool.current, pool.max * SATISFACTION.unhappyAt);
+    },
+    onRemove(target) {
+      if (!isActor(target)) return;
+      const pool = target.entity.stats.satisfaction;
+      pool.current = Math.max(pool.current, pool.max * SATISFACTION.recoverAt);
+    },
   },
   dead: {
     label: 'Dead',
@@ -172,6 +203,7 @@ export const STATUS_EFFECTS: Record<string, StatusEffectDefinition> = {
     targets: ['agent'],
     tripChancePerSecond: 0.012,
     avoidsRoom: true,
+    satisfaction: { perMinute: -0.03 },
     popup: {
       icon: new URL('../../../sim_assets/icons/darkness.svg', import.meta.url).href,
       color: '#a9b4df',
@@ -185,6 +217,7 @@ export const STATUS_EFFECTS: Record<string, StatusEffectDefinition> = {
     blocksActions: true,
     wakeable: true,
     activity: { label: 'Napping', priority: 20 },
+    satisfaction: { perMinute: 0.25 },
     popup: {
       icon: new URL('../../../sim_assets/icons/napping.svg', import.meta.url).href,
       color: '#9ec5ff',
@@ -208,6 +241,7 @@ export const STATUS_EFFECTS: Record<string, StatusEffectDefinition> = {
     }],
     blocksActions: true,
     activity: { label: 'Shocked', priority: 60 },
+    satisfaction: { onset: -0.1 },
     popup: {
       icon: new URL('../../../sim_assets/icons/shocked.svg', import.meta.url).href,
       color: '#ffbc00',
@@ -233,6 +267,7 @@ export const STATUS_EFFECTS: Record<string, StatusEffectDefinition> = {
     polarity: 'negative',
     targets: ['agent'],
     duration: SCARED_SECONDS,
+    satisfaction: { onset: -0.1 },
     popup: {
       icon: new URL('../../../sim_assets/icons/scared.svg', import.meta.url).href,
       color: '#ffffff',
@@ -258,6 +293,7 @@ export const STATUS_EFFECTS: Record<string, StatusEffectDefinition> = {
     polarity: 'negative',
     targets: ['agent', 'creature'],
     replaces: ['napping'],
+    satisfaction: { perMinute: -0.6 },
     popup: { color: '#3dff5a', background: 'rgba(8, 60, 18, 0.92)' },
     onUpdate(target, _world, dt) {
       if (target.kind !== 'agent' && target.kind !== 'creature') return;

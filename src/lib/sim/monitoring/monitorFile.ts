@@ -7,13 +7,14 @@ import { roomTitle } from '../rooms/roomTitles.ts';
 import { entityDisplayName } from '../actors/roster.ts';
 import { scheduleFor } from '../actors/schedule.ts';
 import type { LiveStats } from '../actors/stats.ts';
+import { MOOD_LABELS, moodOf } from '../actors/satisfaction.ts';
 import { voreTypeLabel } from '../vore/vore.ts';
 import type { CameraActor, World } from '../world.ts';
 
 const SCHEDULE_LABELS = { work: 'Working hours', lunch: 'Lunch break', break: 'Short break', free: 'Free time' } as const;
 const STAT_LABELS = [
   ['hp', 'HP'], ['stamina', 'Stamina'], ['magic', 'Magic'],
-  ['hunger', 'Hunger'], ['thirst', 'Thirst'],
+  ['hunger', 'Hunger'], ['thirst', 'Thirst'], ['satisfaction', 'Satisfaction'],
 ] as const;
 
 /** True while the agent's badge ID is shared with an undetected shapeshifter. */
@@ -173,7 +174,9 @@ export class MonitorFile {
   private updateStats(actor: CameraActor) {
     for (const [key, node] of this.statNodes) {
       const { current, max } = actor.stats[key];
-      setText(node, key === 'magic' && !actor.hasMagic ? 'None' : `${Math.round(current)} / ${max}`);
+      const value = `${Math.round(current)} / ${max}`;
+      setText(node, key === 'magic' && !actor.hasMagic ? 'None'
+        : key === 'satisfaction' ? `${value} · ${MOOD_LABELS[moodOf(actor)]}` : value);
     }
   }
 }

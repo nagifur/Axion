@@ -105,7 +105,7 @@ export class PassageNetwork {
       const previous = this.users.get(state);
       for (const agent of users) {
         if (previous?.has(agent)) continue;
-        for (const broken of state.breakOnUse()) {
+        for (const broken of state.breakOnUse(agent.statuses.breakChanceMultiplier)) {
           const endpoint = endpoints.find(({ room }) => room === agent.room)!;
           world.log(`${agent.character.name} broke the ${endpoint.door.id} door${broken === 'panel' ? ' panel' : ''} in ${endpoint.room.name}.`, 'warn');
           agent.say('!', 1.5);

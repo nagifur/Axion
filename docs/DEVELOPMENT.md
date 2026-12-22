@@ -280,8 +280,8 @@ so it is not a substitute for pause. Preserve these handoffs when changing the l
 2. **Advance the world clock and events.** Tick facility events first, then each
    floor's active events, power timers and optional floor hook. Their changes to
    power, passages and actors are visible to the later phases.
-3. **Tick items, statuses and needs.** Settle pending agent deaths and
-   update items. Refresh darkness, tick statuses, then update staff and creature needs and
+3. **Tick items, statuses, needs and satisfaction.** Settle pending agent deaths and
+   update items. Refresh darkness, tick statuses, then update staff and creature needs and moods and
    settle any newly dead agents. Each item and status collection ticks once,
    including those on held, riding or swallowed staff and on shared doors and
    panels. Capture action-blocked time before statuses expire so actor execution

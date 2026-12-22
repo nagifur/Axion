@@ -30,7 +30,7 @@ also allows starting to follow it. Camera switching is suspended while dragging 
 Character frontmatter supports optional `stats` capacity overrides; see the
 [stats authoring reference](../../templates/README.md#optional-simulation-stats).
 [`stats.ts`](../../src/lib/sim/actors/stats.ts) defines the defaults: HP and stamina 100,
-magic 0 (disabled), hunger and thirst 100. Each spawned agent and creature gets its own
+magic 0 (disabled), hunger, thirst and satisfaction 100. Each spawned agent and creature gets its own
 `stats` pools (`LiveStats`) with `current` and `max`; all pools start full, including
 hunger/thirst (100 by default). Zero hunger/thirst means depleted.
 `hasMagic` is true only with a positive magic capacity.
@@ -375,6 +375,8 @@ and slides it away.
   `shownFor(actor)` filter. Health goes green (60%+) → orange (30%+) → red, and
   mana only shows for actors with magic capacity. Stamina appears as soon as it
   drops below full and hides once it has fully recharged.
+  [Satisfaction](behavior.md#satisfaction) also shows once below full, and pulses at the
+  level where **Unhappy** starts. The file panel adds the mood by name.
   Lost HP leaves a pale trail that
   holds for `TRAIL_HOLD_MS`, then catches up (`trailFraction`).
 - **Status rows** list `statusBadges(actor.statuses.active)`: the effect's popup icon
@@ -382,7 +384,7 @@ and slides it away.
   [polarity](behavior.md#status-effects), the label, and a thin timer for timed effects. Rows
   slide in when an effect starts and out when it ends; an effect reapplied while
   sliding out slides straight back. Effects hidden by `hidesPopups` are skipped here too.
-  Hunger and thirst appear here as [need statuses](behavior.md#hunger-and-thirst)
+  **Unhappy** also appears here. Hunger and thirst appear here as [need statuses](behavior.md#hunger-and-thirst)
   once they become urgent, not as bars.
 - **Permanent effects** (any `permanent` effect, such as **Dead** or a
   [remains status](behavior.md#remains-statuses) like **Bones**) get their own group above the
@@ -709,7 +711,7 @@ turns them into a pile). Removing **Dead** restores full HP; removing a remains 
 restores the original actor, who stays dead unless **Dead** is removed too. The row
 also has a **Hurt −20 HP** button, for previewing the
 [vitals HUD](#selected-actor-vitals-hud) and [remains statuses](behavior.md#remains-statuses).
-**Hunger −20** and **Thirst −20** lower the selected agent or creature's corresponding
+**Hunger −20**, **Thirst −20** and **Satisfaction −20** lower the selected agent or creature's corresponding
 pool, clamped at zero. Depletion applies **Starving** or **Dehydrated** immediately,
 including while paused; health damage waits for simulation updates.
-Creature metabolism remains disabled, so these buttons do not enable creature depletion damage.
+A satisfaction change shows its mood on the next update.

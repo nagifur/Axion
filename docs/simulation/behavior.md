@@ -16,7 +16,7 @@ from its `PROP_TYPES` entry, or automatically detected power-off and broken artw
 | `breakable` | Can break. Nobody picks a seat on a broken prop, and anyone sitting on it or walking to it gives up. |
 | `impactArea` | Optional frame-relative rectangle used to measure distance from a tripping agent; defaults to the visible artwork's bounding box and is mirrored for flipped props. |
 | `dispenses` | Item type agents can get from the prop while it is stocked and working (see [Dispensers](assets.md#dispensers)). |
-| `creatureProvision` | Need, fraction of capacity restored and seconds per serving for a [creature-only station](#creature-care). |
+| `creatureProvision` | Need, fraction of capacity restored, seconds and optional satisfaction per serving for a [creature-only station](#creature-care). |
 | `stockCapacity` | Number of successful handoffs before a dispenser needs refilling. Defaults to 12. |
 | `occupancy` | Allows one actor inside, hiding them until they leave; defines an activity, duration range, optional `flushRemains`, and optional `statuses` to refresh during use. Stalls and bathtubs opt in. |
 | `standingUse` | Visible staff use: an activity, duration range, normalized `positions` along the interaction side, and optional `statuses` to refresh during use. Each position is one reserved slot. Set `purpose: 'work'` for scheduled workstation use rather than leisure. |
@@ -32,7 +32,7 @@ from its `PROP_TYPES` entry, or automatically detected power-off and broken artw
 Code changes state with `prop.setOn()`, `prop.break()` and `prop.repair()`.
 
 Breakable props have a 1% chance to break per use in both autonomous and drag-and-drop
-interactions. [`StatusEffects.breakOnUse()`](../../src/lib/sim/actors/statusEffects.ts)
+interactions, or 4% when the user is [unhappy](#satisfaction). [`StatusEffects.breakOnUse()`](../../src/lib/sim/actors/statusEffects.ts)
 handles the same roll for props, passage doors, and their panels.
 The roll happens when seated use starts, when a valid dispenser attempt finishes,
 or when a manual switch/inspection starts, never on every simulation tick or preview.
@@ -231,6 +231,10 @@ colour. Most built-in effects are `negative`, while `napping` is `neutral`. A de
   never retroactively change existing ones, and cannot multiply an untimed effect.
 - `remains: { look }`: makes it a [remains status](#remains-statuses); whoever has it
   becomes that pile.
+- `satisfaction: { onset, perMinute }`: changes [satisfaction](#satisfaction) once when the
+  effect starts and steadily while it lasts.
+- `breakChanceMultiplier` and `workSpeedMultiplier`: scale breakage from use and the pace of
+  repairs, refills and creature care. Multiple effects multiply.
 - `blocksActions`: pauses an agent's or creature's current task, movement, and autonomous
   reactions. Blocking alone does not replace a plan, but the world ends hidden prop
   occupancy for a blocked actor and the agent runner still checks task reservations.
@@ -442,6 +446,75 @@ This is configured as `SIM_OVERRIDES.reef.trespassResponse` (`swallowChance: 0.1
 `sizeRatio: 1`), not a character-ID branch in the AI. The same policy can be assigned
 to other staff; a zero chance makes them always escort. Disguises never inherit it.
 
+### Satisfaction
+
+Agents and creatures share a `satisfaction` pool. It starts full, and
+[`satisfaction.ts`](../../src/lib/sim/actors/satisfaction.ts) owns its rules. All
+changes are fractions of the actor's own capacity.
+
+| Mood | When | Creatures | Staff |
+| --- | --- | --- | --- |
+| Satisfied | 70% or more | Rarely try to get away | Normal |
+| Content | In between | Base escape chances | Normal |
+| **Unhappy** | From 30% down, until back at 45% | Try to get away far more often | Careless, slower and avoid desk work |
+
+`unhappy` is an ordinary [status effect](#status-effects) that follows the pool. The gap
+between `unhappyAt` and `recoverAt` stops it flickering. Applying or removing the status
+directly (for example from the debug panel) moves the pool to match. The activity feed
+reports each change once.
+
+**Creatures and escapes.** Mood scales `ESCAPE_CHANCE` (an opening cell door) and
+`RESIST_CHANCE` (breaking free from an escort) through `ESCAPE_URGE`:
+
+| Chance per door opening | Satisfied | Content | Unhappy |
+| --- | --- | --- | --- |
+| Class M | 4% | 40% | 72% |
+| Class C / unknown | 0.3% | 6% | 22% |
+| Class S | 0.06% | 3% | 9% |
+
+The multiplier applies to the hazard, `1 - (1 - p) ^ multiplier`, so odds never pass 100%
+and scripted chances of 0 or 1 stay exact. Containment failures still force every resident
+out. Mood does not change attacks, hunting, or what a loose creature does.
+
+Creatures lose 3% per minute, or 1.8% while hunger and thirst are both at 60% or more.
+Finished [care visits](#creature-care) restore 20–25%, and meals and drinks 5–8%, so food
+alone only slows the decline.
+
+**Unhappy staff:**
+
+- Break what they use four times as often (`breakChanceMultiplier`), including doors they
+  open and props they trip into.
+- Work at 60% pace (`workSpeedMultiplier`) on repairs, refills and creature care.
+- Alternate two minutes of skipping workstations with one minute of work (`MORALE_BREAK`).
+  A morale break follows the ordinary break routine and favours cheering activities.
+  Security, repairs and creature care are never skipped.
+
+| Staff source | Change |
+| --- | --- |
+| Chatting to the end | +10%, scaled 0.6–1.3× by sociability |
+| Eating lunch / drinking a can | +10% / +8% |
+| Napping | +25% per minute |
+| Bath / resting on a seat off duty / toilet | +15% / +4% / +2% |
+| Recapturing a creature, getting a room | +15% |
+| Petting a loose creature (both sides) | +12% |
+| Repair or breaker reset / creature care / refill | +10% / +6% / +5% |
+| Finishing a workstation session | +2% |
+| Working / running / walking / idle | −4.5% / −3% / −1.5% / −1% per minute |
+| On guard duty (replaces the row above) | −1% per minute |
+| Hungry, thirsty or in darkness, each | −3% per minute |
+| Starving or dehydrated, each | −10% per minute |
+| Attacked / scared or shocked / tripping | −20% / −10% / −3% |
+| Being digested | −60% per minute |
+
+Only completed activities count. Satisfaction adds no random rolls, so it does not shift
+seeded runs by itself.
+
+**Adding a source.** Put a `satisfaction` value with the thing that causes it: an item
+action, a prop's `standingUse`, `occupancy` or `creatureProvision`, a care visit, or a
+status effect (`satisfaction: { onset, perMinute }`). For anything else, add an entry to
+`SATISFACTION_EVENTS` and call `recordSatisfaction(actor, event)`. Future recreational
+props for creatures can grant it the same way once creatures have a plan for using them.
+
 ### Hunger and thirst
 
 [`needs.ts`](../../src/lib/sim/actors/needs.ts) owns reusable metabolism and replenishment;
@@ -499,8 +572,8 @@ When no reachable station needs a refill, caretakers visit calm, contained
 creatures. Visits alternate between socializing (5 seconds) and brushing (8 seconds)
 with a three-minute pause per resident after completion. The caretaker must stay
 near the creature with a clear floor line; an interrupted visit does not advance
-the rotation. Visits produce activity feed and speech-bubble feedback, not a
-happiness, satisfaction, or relationship stat.
+the rotation. Each finished visit raises the creature's [satisfaction](#satisfaction).
+[Unhappy](#satisfaction) residents are visited first and are due again after one minute.
 
 Training affects autonomous creature hunt selection, not swallow eligibility.
 Relative to otherwise eligible staff, a caretaker gets 2% of ordinary hunt weight
@@ -510,7 +583,7 @@ staff predators.
 
 **Tuning:** Set the need, restored fraction, serving duration, capacity, and
 interaction side in [`propTypes.ts`](../../src/lib/sim/props/propTypes.ts). Set
-the job title, refill threshold, visit rotation, and per-class protection
+the job title, refill threshold, visit rotation and satisfaction, and per-class protection
 in [`creatureCareTuning.ts`](../../src/lib/sim/actors/creatureCareTuning.ts).
 New caretakers need only that job title and appropriate access in their profiles;
 new stations need the provision capability and a reachable standing point, not a

@@ -15,13 +15,14 @@ import { canContinueDisposal, DISPOSAL_TRAVEL_ACTIVITY } from '../vore/remainsDi
 import { canUseDoor, headFor, planCreatureDisposal, planCreatureProvision, planFlight, planIdle, provisionVerb, type CreaturePlan as Plan } from './creaturePlanning.ts';
 import { replenishNeed, type Exertion } from './needs.ts';
 import { containmentTier } from './creatureCareTuning.ts';
+import { changeSatisfaction, escapeOdds, moodOf, recordSatisfaction } from './satisfaction.ts';
 export { containmentTier, type ContainmentTier } from './creatureCareTuning.ts';
 
 const CONTAINED_LABELS = { rest: 'Resting', watch: 'Watching the cell', pace: 'Pacing the cell' };
 const LOOSE_LABELS = { rest: 'Lurking', watch: 'Looking around', pace: 'Prowling' };
-/** Chance of making a break for it each time its cell door swings fully open, by containment class. */
+/** Chance of making a break for it each time its cell door swings fully open, by containment class. Mood scales it (ESCAPE_URGE). */
 export const ESCAPE_CHANCE = { maximum: 0.4, containment: 0.06, safe: 0.03 };
-/** Probability of breaking an escort's grasp over one second on open floor. */
+/** Probability of breaking an escort's grasp over one second on open floor. Mood scales it (ESCAPE_URGE). */
 export const RESIST_CHANCE = { maximum: 0.04, containment: 0.015, safe: 0.005 };
 /** Probability of starting an attack over one second with an eligible target in the room. */
 export const ATTACK_CHANCE = { maximum: 0.08, containment: 0.025, safe: 0.005 };
@@ -265,6 +266,11 @@ export class Creature {
     if (plan) this.plan = plan;
   }
 
+  /** A happy creature seldom takes a chance to get away; an unhappy one is quick to. */
+  private getawayOdds(probability: number, seconds = 1): number {
+    return escapeOdds(probability, containmentTier(this.character.containmentClass), moodOf(this), seconds);
+  }
+
   private injure(world: World, target: Agent) {
     const { damage, cooldown, recoverySeconds } = CREATURE_TUNING.attack;
     this.attackCooldown = cooldown;
@@ -278,6 +284,7 @@ export class Creature {
         x: x - size / 2, y: y - height * 0.45, w: size, h: size, floorY: y,
       }, y + 0.5);
     }
+    recordSatisfaction(target, 'attacked');
     target.finishDeath(world);
     target.moving = false;
     if (!target.dead) {
@@ -426,7 +433,7 @@ export class Creature {
       if (this.noticed.has(door) && !failure) continue;
       this.noticed.add(door);
       if (this.escaping || this.plan.action === 'attack' || this.plan.action === 'swallow' || !canUseDoor(this, world, door)) continue;
-      if (!failure && !chance(this.contained ? escapeChance(this.character.containmentClass) : CREATURE_TUNING.looseNoticeChance)) continue;
+      if (!failure && !chance(this.contained ? this.getawayOdds(escapeChance(this.character.containmentClass)) : CREATURE_TUNING.looseNoticeChance)) continue;
       const plan = headFor(this, door);
       if (!plan) continue;
       this.plan = plan;
@@ -536,7 +543,7 @@ export class Creature {
       const guard = this.escort;
       // Keep doorway fades and completed deliveries atomic.
       if (this.room !== this.home && guard.alpha === 1 && guard.layer === 'room' && this.room.isWalkable(guard) &&
-        chance(1 - (1 - RESIST_CHANCE[containmentTier(this.character.containmentClass)]) ** dt)) {
+        chance(this.getawayOdds(RESIST_CHANCE[containmentTier(this.character.containmentClass)], dt))) {
         this.breakFree(world, guard);
       }
       return;
@@ -609,6 +616,7 @@ export class Creature {
       const serving = prop.takeCreatureServing();
       if (serving) {
         replenishNeed(this, serving.need, this.stats[serving.need].max * serving.fraction);
+        changeSatisfaction(this, serving.satisfaction);
         if (prop.empty) world.log(`The ${prop.type.replaceAll('_', ' ')} in the ${this.room.name} needs a refill.`, 'warn');
       }
     }

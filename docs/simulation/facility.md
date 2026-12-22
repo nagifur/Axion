@@ -634,7 +634,8 @@ Creatures watch their cell's physical doors. Each time one swings fully open
 (cleared staff walking past, or stuck open after a power cut), the resident rolls
 once to dash for it: `ESCAPE_CHANCE` gives Maximum Containment (M) creatures a 40%
 chance, Containment (C, also used for unknown classes such as Unassigned) 6%, and
-Safe (S) 3%. A door that is still at least half open can be squeezed through, and a
+Safe (S) 3%. The creature's [satisfaction](behavior.md#satisfaction) lowers or raises
+these odds. A door that is still at least half open can be squeezed through, and a
 creature in the doorway keeps it from closing; if it shuts first, the creature gives
 up after two seconds. Once out, a loose creature keeps its cell reservation and roams
 any room on camera through passable doors (open archways, or doors at least half

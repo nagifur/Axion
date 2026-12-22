@@ -20,16 +20,18 @@ stats:
   magic: 0
   hunger: 100
   thirst: 100
+  satisfaction: 100
 ```
 
-These are maximum capacities. All pools start full (hunger/thirst default to 100);
+These are maximum capacities. All pools start full (hunger, thirst and satisfaction default to 100);
 hunger and thirst represent remaining nourishment/hydration, so zero is depleted.
 Magic is disabled at 0; set a positive capacity only for magic users.
 Other capacities must be positive finite numbers. Unknown stat names are rejected.
 The monitoring panel shows live values. Stamina drains while running. Staff hunger
 and thirst drain over time, faster during work or movement; depleted needs cause
 health loss and slow movement. Food/drinks restore needs, and absorption also restores
-hunger. Creature needs start full but do not drain yet. Magic does not drain yet.
+hunger. Creature needs drain too, and creatures use their own feeders and drinkers.
+Satisfaction drains over time and is restored by care, company, food and rest. Magic does not drain yet.
 Stats reset on a new spawn or page reload and are not saved.
 Personnel, contained creatures, and shapeshifting entities currently spawn in
 monitoring; synthetic stats are accepted for future use.

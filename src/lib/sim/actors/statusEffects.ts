@@ -1,5 +1,6 @@
 import type { World } from '../world.ts';
 import { chance } from '../random.ts';
+import { changeSatisfaction } from './satisfaction.ts';
 import { STATUS_EFFECTS, type StatusEffectDefinition, type StatusPolarity, type StatusRemovalReason, type StatusTarget } from './statusDefinitions.ts';
 
 export * from './statusDefinitions.ts';
@@ -59,10 +60,28 @@ export class StatusEffects {
     return this.effects.has(id);
   }
 
-  get speedMultiplier(): number {
+  private product(modifier: 'speedMultiplier' | 'breakChanceMultiplier' | 'workSpeedMultiplier'): number {
     let multiplier = 1;
-    for (const { definition } of this.effects.values()) multiplier *= definition.speedMultiplier ?? 1;
+    for (const { definition } of this.effects.values()) multiplier *= definition[modifier] ?? 1;
     return multiplier;
+  }
+
+  get speedMultiplier(): number {
+    return this.product('speedMultiplier');
+  }
+
+  get breakChanceMultiplier(): number {
+    return this.product('breakChanceMultiplier');
+  }
+
+  get workSpeedMultiplier(): number {
+    return this.product('workSpeedMultiplier');
+  }
+
+  get satisfactionPerMinute(): number {
+    let rate = 0;
+    for (const { definition } of this.effects.values()) rate += definition.satisfaction?.perMinute ?? 0;
+    return rate;
   }
 
   get tripChancePerSecond(): number {
@@ -129,9 +148,9 @@ export class StatusEffects {
     return woke;
   }
 
-  /** Rolls for use damage on an intact component whose caller has checked eligibility. */
-  breakOnUse(): boolean {
-    return !this.has('broken') && chance(0.01) && this.apply('broken');
+  /** Rolls for use damage on an intact component whose caller has checked eligibility; careless users raise the chance. */
+  breakOnUse(multiplier = 1): boolean {
+    return !this.has('broken') && chance(0.01 * multiplier) && this.apply('broken');
   }
 
   get(id: string): ActiveStatusEffect | undefined {
@@ -168,6 +187,8 @@ export class StatusEffects {
     if (!existing) {
       this.changed?.(id, true);
       definition.onApply?.(this.target);
+      const { kind, entity } = this.target;
+      if (kind === 'agent' || kind === 'creature') changeSatisfaction(entity, definition.satisfaction?.onset);
     }
     for (const interaction of interactions) interaction.onApply?.(this.target);
     return true;

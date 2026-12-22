@@ -5,6 +5,7 @@ export interface SimStats {
   magic: number;
   hunger: number;
   thirst: number;
+  satisfaction: number;
 }
 
 export const DEFAULT_STATS: Readonly<SimStats> = Object.freeze({
@@ -13,6 +14,7 @@ export const DEFAULT_STATS: Readonly<SimStats> = Object.freeze({
   magic: 0,
   hunger: 100,
   thirst: 100,
+  satisfaction: 100,
 });
 
 export function resolveStats(overrides: Partial<SimStats> = {}): SimStats {
@@ -87,5 +89,6 @@ export function createLiveStats(overrides?: Partial<SimStats>, onDeath?: () => v
     magic: { current: max.magic, max: max.magic },
     hunger: { current: max.hunger, max: max.hunger },
     thirst: { current: max.thirst, max: max.thirst },
+    satisfaction: { current: max.satisfaction, max: max.satisfaction },
   };
 }

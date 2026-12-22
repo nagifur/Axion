@@ -11,6 +11,7 @@ import { walkTo } from '../actors/tasks.ts';
 import { headToNextRoom, rideElevatorOut } from './transport.ts';
 import type { World } from '../world.ts';
 import { tryElectricalShock } from '../props/electrical.ts';
+import { recordSatisfaction } from '../actors/satisfaction.ts';
 
 export const REPAIR_SECONDS = 12;
 export const REFILL_SECONDS = 8;
@@ -87,11 +88,12 @@ function service(target: RepairTarget): Task {
         checkedShock = true;
         if (target.kind === 'prop' && tryElectricalShock(agent, world, target.prop)) return false;
       }
-      left -= Math.max(0, dt);
+      left -= Math.max(0, dt) * agent.statuses.workSpeedMultiplier;
       if (left > 0) return false;
       const done = target.kind === 'passage' ? target.state.setBroken(target.part, false)
         : target.kind === 'reset' ? target.prop.setOn(true)
           : target.kind === 'refill' ? target.prop.refill() : target.prop.repair();
+      if (done) recordSatisfaction(agent, target.kind === 'refill' ? 'refill' : 'repair');
       if (done) world.log(`${agent.character.name} ${target.kind === 'reset' ? 'reset' : `${verb}ed`} the ${name} in the ${target.room.name}.`, 'ok');
       return true;
     },

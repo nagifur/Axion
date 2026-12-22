@@ -469,8 +469,8 @@ export class Prop implements PlacedProp {
     return count;
   }
 
-  breakOnUse(): boolean {
-    return this.breakable && this.statuses.breakOnUse();
+  breakOnUse(multiplier = 1): boolean {
+    return this.breakable && this.statuses.breakOnUse(multiplier);
   }
 
   /** Returns whether anything changed. */

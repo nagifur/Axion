@@ -11,6 +11,7 @@ import type { VoreActor } from '../vore/vore.ts';
 import type { World } from '../world.ts';
 import { roomTypeDefinition, type RoomType } from '../rooms/roomTypes.ts';
 import { scheduleFor } from '../actors/schedule.ts';
+import { changeSatisfaction, onMoraleBreak, recordSatisfaction } from '../actors/satisfaction.ts';
 
 const standingUsers = new WeakMap<Prop, Map<Agent, number>>();
 
@@ -52,6 +53,7 @@ function completeCheckIn(agent: Agent, world: World, prop: Prop) {
     return;
   }
   prop.showConfirmation(checkIn.confirmSeconds);
+  recordSatisfaction(agent, 'roomAssigned');
   world.log(`${agent.character.name} checked in and was assigned ${room.name}.`);
 }
 
@@ -167,6 +169,8 @@ export function useStandingProp(prop: Prop): Task {
       remaining -= dt;
       if (remaining > 0) return false;
       if (prop.kind.checkIn) completeCheckIn(agent, world, prop);
+      if (work) recordSatisfaction(agent, 'workSession');
+      changeSatisfaction(agent, use.satisfaction);
       return true;
     },
     end: release,
@@ -197,6 +201,7 @@ export function useProp(prop: Prop, seconds: number, activity: string, complete?
       refreshStatuses(agent, use);
       remaining -= dt;
       if (remaining > 0) return false;
+      changeSatisfaction(agent, use.satisfaction);
       complete?.(agent, world);
       return true;
     },
@@ -256,7 +261,7 @@ function stationPreferences(agent: Agent): StationPreference[] {
 /** Workstations share ordinary prop routing and reservations, but only on the agent's work floors. */
 export function planWork(agent: Agent, world: World, target?: PropTarget): Task[] | undefined {
   agent.updateDarkness();
-  if (!onWorkDuty(agent, world) || agent.statuses.avoidsRoom) {
+  if (!onWorkDuty(agent, world) || agent.statuses.avoidsRoom || onMoraleBreak(agent, world.time)) {
     if (target) agent.propTrip = undefined;
     agent.workStint = undefined;
     return undefined;

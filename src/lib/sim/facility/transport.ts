@@ -256,7 +256,9 @@ export function enterThroughDoor(door: Door): Task {
       const physical = door.appearance || door.to ? world.passageDoorFor(door) : undefined;
       if (physical && !world.canAgentCross(agent, door)) {
         world.log(`Access denied: ${agent.character.name} cannot enter through the ${door.id} door in ${agent.room.name}.`, 'warn');
-        if (agent.alpha < 1) world.remove(agent, door.id);
+        // Someone coming from another room is already inside; only refused arrivals from outside are turned away.
+        if (door.to) giveUpOnDoor(agent, world, door);
+        else if (agent.alpha < 1) world.remove(agent, door.id);
         return true;
       }
       if (physical && !physical.passable) return false;
