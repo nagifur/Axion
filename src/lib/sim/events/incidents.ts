@@ -6,8 +6,8 @@ import type { LogTone } from '../world.ts';
 // for the monitoring feed. Everything shown is defined in the tables below; simulation code only
 // reports step IDs with the people and places involved.
 
-/** What a reported step is about. Templates read from it, and incidents group by `creature`. */
-export interface IncidentContext {
+/** Shared context for formatting and lookup; callers use the step-specific types below. */
+interface IncidentContext {
   /** The incident's subject: steps about the same creature join the same incident. */
   creature?: Creature;
   /** Someone else involved: the responding guard, a victim, or a predator. */
@@ -132,6 +132,34 @@ export const INCIDENT_STEPS = {
 
 export type IncidentStepId = keyof typeof INCIDENT_STEPS;
 
+type FloorContext = { level: number };
+type CreatureContext = { creature: Creature; room?: Room };
+type InteractionContext = CreatureContext & { other: NonNullable<IncidentContext['other']> };
+
+type IncidentContexts = {
+  'failure-started': FloorContext;
+  'failure-ended': FloorContext;
+  escaped: CreatureContext;
+  fled: CreatureContext;
+  roamed: CreatureContext & { room: Room };
+  dispatched: InteractionContext & { room: Room };
+  captured: InteractionContext;
+  'broke-free': InteractionContext;
+  attacked: InteractionContext;
+  'swallowed-someone': InteractionContext;
+  swallowed: InteractionContext;
+  'spat-out': InteractionContext;
+  absorbed: InteractionContext;
+  'absorbed-someone': InteractionContext;
+  recontained: CreatureContext & Pick<IncidentContext, 'other'>;
+};
+
+// Indexing by registry IDs requires a context for every step. Inferring from
+// parameter positions intersects the requirements when the ID is a union.
+type ContextFor<Id extends IncidentStepId> = {
+  [Step in Id]: (context: IncidentContexts[Step]) => void;
+}[Id] extends (context: infer Context) => void ? Context : never;
+
 /** Resolved incidents kept for the feed; active ones are always kept. */
 export const INCIDENT_HISTORY = 8;
 /** Steps kept per incident; the opening step is always kept. */
@@ -192,6 +220,7 @@ export class IncidentTracker {
   }
 
   /** Matches an active incident by default. A linked follow-up can add to a retained, resolved incident. */
+  record<Id extends IncidentStepId>(id: Id, context: NoInfer<ContextFor<Id>>, linked?: Incident): Incident | undefined;
   record(id: IncidentStepId, context: IncidentContext, linked?: Incident): Incident | undefined {
     const step: IncidentStepDefinition = INCIDENT_STEPS[id];
     const incident = linked

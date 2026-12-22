@@ -429,8 +429,11 @@ Simulation code only reports step IDs:
 world.incidents.record('captured', { creature, other: guard, room });
 ```
 
-To add an incident kind, add a type, add its steps, and call `record` where they
-happen. Rendering lives in [`monitorIncidents.ts`](../../src/lib/sim/monitoring/monitorIncidents.ts).
+To add an incident kind, add it to `INCIDENT_TYPES`. For each new step, add its
+entry to `INCIDENT_STEPS` and define its required context in `IncidentContexts`,
+then call `record` where it happens. If the step ID is chosen at runtime, supply
+the context required by every possible ID. Rendering lives in
+[`monitorIncidents.ts`](../../src/lib/sim/monitoring/monitorIncidents.ts).
 
 ## Adding a Room
 
