@@ -9,7 +9,7 @@
     "glow": "#ff00ff"
   },
   "palettes": {
-    "level-0": { "base": "#979797", "glow": "#03ffcd" },
+    "level-0": { "base": "#c5c5c5", "glow": "#03e6ff" },
     "level-1": { "base": "#859098", "shade": "#717d86", "dark": "#4f565c" },
     "level-2": { "base": "#005e79", "shade": "#004b60", "dark": "#002f3b" },
     "level-3": { "base": "#6eb899", "shade": "#428166", "dark": "#386653", "glow": "#3dffd6" },
