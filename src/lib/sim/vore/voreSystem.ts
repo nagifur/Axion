@@ -1,6 +1,6 @@
 import { Agent } from '../actors/agent.ts';
 import type { Incident } from '../events/incidents.ts';
-import { chance, weightedPick } from '../random.ts';
+import { chance, random, weightedPick } from '../random.ts';
 import type { Remains } from './remains.ts';
 import type { Prop } from '../props/prop.ts';
 import { RemainsLifecycle } from './remainsLifecycle.ts';
@@ -8,21 +8,28 @@ import type { Room } from '../rooms/room.ts';
 import { wait } from '../actors/tasks.ts';
 import { isTrespassing, trespassResponseFor } from '../facility/trespass.ts';
 import {
-  ABSORPTION_HOOKS, VORE_STAFF_RULES, VORE_TUNING, VORE_TYPES, absorbSeconds, cooldownSeconds, fighterOf, hasVoreTypes,
-  heightOf, huntRate, outcomeFor, pickVoreType, rolls, pickRemainsOutcome, startInsideAction, voreTypeLabel,
-  type HuntReason, type Ingestion, type VoreActor, type VoreOutcome, type VoreType,
+  VORE_TUNING, absorbSeconds, cooldownSeconds, fighterOf, huntRate, outcomeFor, pickVoreType, pickRemainsOutcome,
+  voreTypeLabel, type HuntReason, type VoreActor, type VoreType,
 } from './vore.ts';
+import { VORE_TYPES, type VoreOutcome } from './voreTypes.ts';
+import { ABSORPTION_HOOKS, startInsideAction, type Ingestion } from './voreState.ts';
+import { isFreeToHunt, isGone, isGrounded, isOnCamera, maySwallow } from './voreEligibility.ts';
 import { stalk } from './voreTasks.ts';
 import type { World } from '../world.ts';
-import { replenishNeed, urgentNeeds } from '../actors/needs.ts';
-import { starvationEmergency } from '../actors/needsPlanning.ts';
+import { replenishNeed } from '../actors/needs.ts';
 import { containmentTier, CREATURE_CARE, isCaretaker } from '../actors/creatureCareTuning.ts';
+
+/** True with the given per-second rate over a frame; rates are small so this stays linear. */
+function rolls(ratePerSecond: number, dt: number): boolean {
+  return ratePerSecond > 0 && random() < ratePerSecond * dt;
+}
 
 /**
  * Runs every swallow in the world: who goes after whom, carrying prey inside their predator, the
- * acid and the absorption, and the remains the predator leaves behind. The rules (who may swallow
- * whom, the ways of doing it, what prey do inside) are in vore.ts; each character's own state is
- * its VoreState. The world owns one as `world.vore`.
+ * acid and the absorption, and the remains the predator leaves behind. The rules (the ways of
+ * swallowing, who may swallow whom) are in vore.ts, voreTypes.ts and voreEligibility.ts; each
+ * character's own state, and what prey do inside, is its VoreState in voreState.ts. The world owns
+ * one VoreSystem as `world.vore`.
  *
  * Each stage is also the prey's status (acid → absorbing → a remains form like bones), and the statuses
  * lead: giving anyone a remains status turns them into that pile, swallowed or not.
@@ -54,7 +61,7 @@ export class VoreSystem {
 
   /** Prey inside predators that are on `room`'s camera, so their status popups can follow the predator. */
   swallowedIn(room: Room): VoreActor[] {
-    return this.ingestions.filter(({ predator }) => predator.room === room && this.onCamera(predator)).map(({ prey }) => prey);
+    return this.ingestions.filter(({ predator }) => predator.room === room && isOnCamera(this.world, predator)).map(({ prey }) => prey);
   }
 
   /**
@@ -62,33 +69,7 @@ export class VoreSystem {
    * the same room and free to be caught, and room inside. Distance doesn't matter.
    */
   eligible(predator: VoreActor, prey: VoreActor, reason: HuntReason = 'ordinary'): boolean {
-    const hunter = fighterOf(predator);
-    const target = fighterOf(prey);
-    if (predator === prey || predator.room !== prey.room || predator.dead || !this.grounded(predator) ||
-      predator.vore.contents.length >= (hunter.vore?.capacity ?? 0) ||
-      !hasVoreTypes(hunter.vore) || !this.catchable(prey)) return false;
-    if (reason === 'starvation') {
-      if (!(predator instanceof Agent) || predator.statuses.blocksActions || predator.vore.cooldown > 0 ||
-        !starvationEmergency(predator, this.world)) return false;
-      if (hunter.vore?.anySize) return true;
-      const ratio = prey instanceof Agent ? VORE_TUNING.staffSizeRatio : VORE_TUNING.predatorSizeRatio;
-      const required = heightOf(target) * ratio;
-      return heightOf(hunter) >= required - Number.EPSILON * Math.abs(required);
-    }
-    if (predator instanceof Agent && prey instanceof Agent) {
-      const response = trespassResponseFor(predator);
-      if (response && isTrespassing(prey)) {
-        return response.swallowChance > 0 && heightOf(hunter) >= heightOf(target) * response.sizeRatio;
-      }
-      const requiredHeight = heightOf(target) * VORE_TUNING.staffSizeRatio;
-      return VORE_STAFF_RULES.predatorRoles.includes(hunter.vore?.role ?? 'none') &&
-        VORE_STAFF_RULES.preyRoles.includes(target.vore?.role ?? 'none') &&
-        heightOf(hunter) >= requiredHeight - Number.EPSILON * Math.abs(requiredHeight) &&
-        (!VORE_STAFF_RULES.requirePrivacy ||
-          !this.world.agentsIn(predator.room).some((other) => other !== predator && other !== prey && !other.insideProp)) &&
-        huntRate(hunter, target) > 0;
-    }
-    return huntRate(hunter, target) > 0;
+    return maySwallow(this.world, predator, prey, reason);
   }
 
   /** Swallows `prey` whole. Returns false, changing nothing, when the rules don't allow it right now. */
@@ -159,55 +140,29 @@ export class VoreSystem {
     }
   }
 
-  private onCamera(actor: VoreActor): boolean {
-    return actor instanceof Agent ? this.world.agents.includes(actor) : actor.onCamera;
-  }
-
-  /** Standing on a room's floor, free to act there. */
-  private grounded(actor: VoreActor): boolean {
-    return actor instanceof Agent ? actor.exposed && this.world.agents.includes(actor) : actor.exposed;
-  }
-
-  /** Can be picked up and swallowed. Shapeshifters in disguise and ghosts can't; nor can anyone already inside or holding someone. */
-  private catchable(prey: VoreActor): boolean {
-    const { vore } = prey;
-    if (prey.dead || vore.inside || vore.full || vore.safeFor > 0) return false;
-    return prey instanceof Agent ? prey.exposed && !prey.impostor && !prey.ghost : prey.exposed;
-  }
-
-  /** Whoever won't be around to look after prey: gone from the facility or dead. */
-  private gone(actor: VoreActor): boolean {
-    return actor instanceof Agent ? actor.removed || actor.dead : actor.dead || actor.escaped || actor.consumed;
-  }
-
-  /** A predator with nothing else on its mind. */
-  private ready(actor: VoreActor): boolean {
-    if (actor instanceof Agent) {
-      return actor.exposed && !actor.statuses.blocksActions && actor.interruptible && !actor.disposingRemains && !actor.conversation &&
-        !actor.security && !actor.staffEscort && !actor.impostor && !actor.meetingNeeds && !actor.caringForCreatures &&
-        !urgentNeeds(actor).length;
-    }
-    return actor.idle && !actor.disposingRemains && !actor.meetingNeeds;
-  }
-
   private hunt(dt: number) {
     for (const swallower of [...this.world.agents, ...this.world.creatures]) {
       const role = swallower.character.vore?.role ?? 'none';
-      if (role === 'none' || swallower.vore.cooldown > 0 || !this.ready(swallower)) continue;
-      const targets = this.world.actorsIn(swallower.room)
-        .filter((other) => !(swallower instanceof Agent && trespassResponseFor(swallower) && other instanceof Agent && isTrespassing(other)) &&
-          this.eligible(swallower, other))
-        .map((target) => {
-          const protection = swallower.actorKind === 'creature' && target.actorKind === 'agent' && isCaretaker(target)
-            ? CREATURE_CARE.huntMultiplier[containmentTier(swallower.character.containmentClass)] : 1;
-          return { target, weight: huntRate(fighterOf(swallower), fighterOf(target)) * protection };
-        });
+      if (role === 'none' || swallower.vore.cooldown > 0 || !isFreeToHunt(swallower)) continue;
+      const targets = this.huntTargets(swallower);
       const total = targets.reduce((sum, { weight }) => sum + weight, 0);
       if (!rolls(total, dt)) continue;
       const prey = weightedPick(targets)?.target;
       // Pathfinding is the costly check, so it only happens once someone has decided to go.
       if (prey && swallower.room.canReach(swallower, prey, swallower instanceof Agent && swallower.ghost)) this.startHunt(swallower, prey);
     }
+  }
+
+  /** Everyone in the room the swallower could go after, weighted by how readily it would. Trespassers are for the guard's response, not the hunt. */
+  private huntTargets(swallower: VoreActor): { target: VoreActor; weight: number }[] {
+    return this.world.actorsIn(swallower.room)
+      .filter((other) => !(swallower instanceof Agent && trespassResponseFor(swallower) && other instanceof Agent && isTrespassing(other)) &&
+        this.eligible(swallower, other))
+      .map((target) => {
+        const protection = swallower.actorKind === 'creature' && target.actorKind === 'agent' && isCaretaker(target)
+          ? CREATURE_CARE.huntMultiplier[containmentTier(swallower.character.containmentClass)] : 1;
+        return { target, weight: huntRate(fighterOf(swallower), fighterOf(target)) * protection };
+      });
   }
 
   private startHunt(swallower: VoreActor, prey: VoreActor) {
@@ -229,7 +184,7 @@ export class VoreSystem {
 
   private advance(ingestion: Ingestion, dt: number) {
     const { predator, prey, phase } = ingestion;
-    if (this.gone(predator)) {
+    if (isGone(predator)) {
       this.release(predator);
       return;
     }
@@ -244,7 +199,7 @@ export class VoreSystem {
     phase.action.remaining -= dt;
     if (phase.action.remaining > 0) return;
     const odds = phase.action.escapeChance * VORE_TYPES[ingestion.type].escape;
-    if (odds > 0 && this.grounded(predator) && chance(odds)) this.eject(ingestion);
+    if (odds > 0 && isGrounded(this.world, predator) && chance(odds)) this.eject(ingestion);
     else phase.action = startInsideAction();
   }
 
@@ -304,7 +259,7 @@ export class VoreSystem {
       if (!form || actor.vore.ownRemains) continue;
       const ingestion = actor.vore.inside;
       if (ingestion) this.finish(ingestion, outcomeFor(ingestion.type, form));
-      else if (this.onCamera(actor)) {
+      else if (isOnCamera(this.world, actor)) {
         this.release(actor);
         this.remains.collapse(actor, form);
       }
@@ -369,7 +324,7 @@ export class VoreSystem {
     for (const host of [...this.world.everyone(), ...this.world.creatures]) {
       if (!host.vore.remains.length) continue;
       for (const remains of host.vore.remains) remains.wait -= dt;
-      if (this.gone(host)) for (const remains of [...host.vore.remains]) this.remains.drop(host, remains);
+      if (isGone(host)) for (const remains of [...host.vore.remains]) this.remains.drop(host, remains);
     }
   }
 
@@ -381,7 +336,7 @@ export class VoreSystem {
   finishDisposal(host: VoreActor, remains: Remains, prop?: Prop) {
     const inFlushingProp = prop && prop.kind.occupancy?.flushRemains && prop.occupant === host &&
       host.insideProp === prop && host.room.props.includes(prop) && !prop.broken;
-    if (!host.vore.remains.includes(remains) || host.dead || (prop ? !inFlushingProp : !this.grounded(host))) {
+    if (!host.vore.remains.includes(remains) || host.dead || (prop ? !inFlushingProp : !isGrounded(this.world, host))) {
       throw new Error('Cannot dispose of remains without a valid carrier and disposal site.');
     }
     if (prop) this.remains.flush(host, remains);

@@ -8,7 +8,7 @@ import { Room } from '../src/lib/sim/rooms/room.ts';
 import { loadRoom } from '../src/lib/sim/rooms/roomLoader.ts';
 import { World } from '../src/lib/sim/world.ts';
 import { toSimCharacter, toSimCreature } from '../src/lib/sim/actors/roster.ts';
-import { VORE_TYPES } from '../src/lib/sim/vore/vore.ts';
+import { VORE_TYPES } from '../src/lib/sim/vore/voreTypes.ts';
 
 const staff = (id) => ({
   id, name: id, href: '/', tint: '#fff', scale: 1, accessLevel: 'Admin',

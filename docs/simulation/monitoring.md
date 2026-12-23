@@ -534,7 +534,7 @@ main extension points are:
 | `SIM_OVERRIDES` in [`roster.ts`](../../src/lib/sim/actors/roster.ts) | Per-profile behavior, starting items, vore settings and trespass responses, keyed by profile slug. Behavior overrides apply after trait rules. |
 | `AGENT_ACTIVITIES` in [`agentActivities.ts`](../../src/lib/sim/actors/agentActivities.ts) | Named ordinary activities with `weight(context)` and `build(context)`. Add or replace entries without editing the planner. |
 | `CREATURE_TUNING` in [`creatureTuning.ts`](../../src/lib/sim/actors/creatureTuning.ts) | Movement, attack damage/reach/timing, roaming and door behavior. Existing containment-class chance tables remain independently configurable. |
-| `VORE_PROFILE_RULES`, `VORE_STAFF_RULES`, `VORE_TYPES`, `VORE_TUNING` in [`vore.ts`](../../src/lib/sim/vore/vore.ts) | Size/capacity defaults, staff restrictions, type definitions and lifecycle tuning. |
+| `VORE_PROFILE_RULES`, `VORE_STAFF_RULES`, `VORE_TUNING` in [`vore.ts`](../../src/lib/sim/vore/vore.ts); `VORE_TYPES` in [`voreTypes.ts`](../../src/lib/sim/vore/voreTypes.ts) | Size/capacity defaults, staff restrictions, type definitions and lifecycle tuning. |
 
 For example, an activity can be appended at initialization:
 
@@ -683,7 +683,7 @@ never flicker.
 | [`src/lib/sim/facility/repairs.ts`](../../src/lib/sim/facility/repairs.ts) | Maintenance staff noticing, claiming, and repairing damaged equipment. |
 | [`src/lib/sim/items/itemTasks.ts`](../../src/lib/sim/items/itemTasks.ts) | Item tasks: using, picking up, setting down, and getting items from dispensers. |
 | [`src/lib/sim/actors/conversation.ts`](../../src/lib/sim/actors/conversation.ts) | Chats between two agents: meeting points, turns, and speech bubbles. |
-| [`src/lib/sim/vore/vore.ts`](../../src/lib/sim/vore/vore.ts) | Vore rules and tuning: roles from `vorePreference`, who may swallow whom, the ways of swallowing, and what prey do inside. |
+| [`src/lib/sim/vore/vore.ts`](../../src/lib/sim/vore/vore.ts) | Vore profiles and tuning: roles from `vorePreference`, size and staff rules, hunt rates. [`voreTypes.ts`](../../src/lib/sim/vore/voreTypes.ts) is the table of ways of swallowing; [`voreEligibility.ts`](../../src/lib/sim/vore/voreEligibility.ts) decides who may swallow whom right now; [`voreState.ts`](../../src/lib/sim/vore/voreState.ts) is each character's `VoreState` and what prey do inside. |
 | [`src/lib/sim/vore/voreSystem.ts`](../../src/lib/sim/vore/voreSystem.ts) | `world.vore`: hunts, swallowing, absorption, and release. [`remainsLifecycle.ts`](../../src/lib/sim/vore/remainsLifecycle.ts) tracks pile ownership, disposal, and restoration. |
 | [`src/lib/sim/vore/voreTasks.ts`](../../src/lib/sim/vore/voreTasks.ts) | The `stalk` task an agent runs while closing in on prey. |
 | [`src/lib/sim/vore/remains.ts`](../../src/lib/sim/vore/remains.ts) | `Remains`: what is left of absorbed prey until its predator drops it on the floor. |

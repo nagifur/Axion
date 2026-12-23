@@ -13,7 +13,7 @@ import type { RepairTarget } from '../facility/repairs.ts';
 import { StatusEffects } from './statusEffects.ts';
 import type { SecurityDuty } from '../facility/security.ts';
 import type { StaffEscort } from '../facility/trespass.ts';
-import { VoreState, insideActivity } from '../vore/vore.ts';
+import { VoreState, insideActivity } from '../vore/voreState.ts';
 import type { Exertion } from './needs.ts';
 import type { Crowd } from './crowd.ts';
 import type { Creature } from './creature.ts';

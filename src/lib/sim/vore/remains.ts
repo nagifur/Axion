@@ -3,7 +3,8 @@ import { GRAVITY } from '../rooms/particles.ts';
 import type { Room } from '../rooms/room.ts';
 import { DEFAULT_SCALE } from '../actors/roster.ts';
 import { STATUS_EFFECTS } from '../actors/statusEffects.ts';
-import type { VoreActor, VoreDisposal, VoreType } from './vore.ts';
+import type { VoreActor, VoreType } from './vore.ts';
+import type { VoreDisposal } from './voreTypes.ts';
 
 interface RemainsData {
   /** Who this was; clicking the pile pulls up their file. */
@@ -20,6 +21,8 @@ interface RemainsData {
 
 /** Landing bounces slower than this (pixels per second) settle the pile. */
 const REMAINS_SETTLE_SPEED = 20;
+/** Share of sideways speed a pile keeps after each landing. */
+const REMAINS_LANDING_FRICTION = 0.5;
 
 /**
  * What is left of someone once they've been absorbed, or given a remains status directly. No longer an agent
@@ -73,7 +76,7 @@ export class Remains {
     flight.lift += flight.vlift * dt;
     if (flight.lift > 0) return;
     flight.lift = 0;
-    flight.vx *= 0.5;
+    flight.vx *= REMAINS_LANDING_FRICTION;
     flight.vlift = -flight.vlift * flight.bounce;
     if (flight.vlift < REMAINS_SETTLE_SPEED) this.flight = null;
   }

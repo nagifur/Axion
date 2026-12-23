@@ -16,7 +16,7 @@ import { stepTowardCreatureRoom, stepTowardRoom } from '../src/lib/sim/facility/
 import { propFrame, propCellOccupancy } from '../src/lib/sim/rendering/sprites.ts';
 import { wait } from '../src/lib/sim/actors/tasks.ts';
 import { WET_SECONDS } from '../src/lib/sim/actors/statusEffects.ts';
-import { VORE_TYPES } from '../src/lib/sim/vore/vore.ts';
+import { VORE_TYPES } from '../src/lib/sim/vore/voreTypes.ts';
 import { World } from '../src/lib/sim/world.ts';
 import sharp from 'sharp';
 

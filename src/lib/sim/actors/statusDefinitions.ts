@@ -4,7 +4,8 @@ import type { PassageDoor } from '../facility/door.ts';
 import type { Item } from '../items/item.ts';
 import type { Prop } from '../props/prop.ts';
 import type { World } from '../world.ts';
-import { VORE_TUNING, VORE_TYPES } from '../vore/vore.ts';
+import { VORE_TUNING } from '../vore/vore.ts';
+import { VORE_TYPES } from '../vore/voreTypes.ts';
 import { NEEDS } from './needs.ts';
 import { SATISFACTION } from './satisfaction.ts';
 
