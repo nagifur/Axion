@@ -1,5 +1,5 @@
 import { Creature } from '../actors/creature.ts';
-import type { EventListeners } from './monitorDom.ts';
+import { setText, type EventListeners } from './monitorDom.ts';
 import type { SelectionChange } from './feedback/feedback.ts';
 import { followCameraRoom } from './monitorFollow.ts';
 import { actorIdentity } from './monitorTags.ts';
@@ -7,35 +7,42 @@ import type { CameraActor, World } from '../world.ts';
 import type { Room } from '../rooms/room.ts';
 import type { AchievementId } from '../events/facilityEvents.ts';
 
+const canFollow = (actor: CameraActor) =>
+  !(actor instanceof Creature ? actor.consumed : actor.removed) || !!actor.vore.ownRemains;
+
+/** The follow button and the status line beside it; both are optional in the page. */
+function followControls(root: HTMLElement, world: World) {
+  const toggle = root.querySelector<HTMLButtonElement>('[data-monitor-toggle-follow]');
+  const status = root.querySelector<HTMLElement>('[data-monitor-follow-status]');
+  return {
+    toggle,
+    render(selected: CameraActor | null, followed: CameraActor | null) {
+      if (toggle) {
+        toggle.disabled = !followed && (!selected || !canFollow(selected));
+        setText(toggle, followed ? 'Stop following' : 'Follow selected');
+        const pressed = String(!!followed);
+        if (toggle.getAttribute('aria-pressed') !== pressed) toggle.setAttribute('aria-pressed', pressed);
+      }
+      if (status) {
+        setText(status, followed
+          ? `Following ${actorIdentity(followed).name}${followCameraRoom(world, followed) ? '' : ' (off camera)'}`
+          : '');
+      }
+    },
+  };
+}
+
 export function bindSelection(
   root: HTMLElement, world: World, listeners: EventListeners,
   identify: (id: string) => void, achieve: (id: AchievementId) => void,
   /** Told about every selection and follow change, e.g. to play interaction feedback. */
   onChange: (change: SelectionChange) => void = () => {},
 ) {
-  const followToggle = root.querySelector<HTMLButtonElement>('[data-monitor-toggle-follow]');
-  const followStatus = root.querySelector<HTMLElement>('[data-monitor-follow-status]');
+  const controls = followControls(root, world);
   let selected: CameraActor | null = null;
   let followed: CameraActor | null = null;
 
-  const canFollow = (actor: CameraActor) =>
-    !(actor instanceof Creature ? actor.consumed : actor.removed) || !!actor.vore.ownRemains;
-
-  const updateFollowControls = () => {
-    if (followToggle) {
-      followToggle.disabled = !followed && (!selected || !canFollow(selected));
-      const label = followed ? 'Stop following' : 'Follow selected';
-      if (followToggle.textContent !== label) followToggle.textContent = label;
-      const pressed = String(!!followed);
-      if (followToggle.getAttribute('aria-pressed') !== pressed) followToggle.setAttribute('aria-pressed', pressed);
-    }
-    if (followStatus) {
-      const text = followed
-        ? `Following ${actorIdentity(followed).name}${followCameraRoom(world, followed) ? '' : ' (off camera)'}`
-        : '';
-      if (followStatus.textContent !== text) followStatus.textContent = text;
-    }
-  };
+  const updateFollowControls = () => controls.render(selected, followed);
 
   const stopFollowing = (lost = false) => {
     const previous = followed;
@@ -69,7 +76,7 @@ export function bindSelection(
     achieve('first-contact');
   };
 
-  if (followToggle) listeners.listen(followToggle, 'click', () => {
+  if (controls.toggle) listeners.listen(controls.toggle, 'click', () => {
     if (followed) stopFollowing();
     else if (selected) toggleFollowing(selected);
   });

@@ -3,7 +3,24 @@ import type { World } from '../world.ts';
 import type { Room } from '../rooms/room.ts';
 import { roomTitle } from '../rooms/roomTitles.ts';
 
+/** How long the channel-change static stays on screen. */
 const SWITCH_STATIC_MS = 220;
+
+function markActive(button: HTMLElement, active: boolean) {
+  button.classList.toggle('is-active', active);
+  button.setAttribute('aria-pressed', String(active));
+}
+
+/** A burst of static over the screen, like a real CCTV feed changing channel. */
+function flashStatic(screen: HTMLElement, previousTimer: number) {
+  screen.classList.remove('is-switching');
+  void screen.offsetWidth;
+  screen.classList.add('is-switching');
+  window.clearTimeout(previousTimer);
+  return window.setTimeout(() => screen.classList.remove('is-switching'), SWITCH_STATIC_MS);
+}
+
+const queryAll = <T extends HTMLElement>(root: HTMLElement, selector: string) => [...root.querySelectorAll<T>(selector)];
 
 export interface CameraControlHooks {
   /** Replaces the feed heading (e.g. while the floor overview is open). */
@@ -18,11 +35,11 @@ export function bindCameraControls(
 ) {
   const screen = root.querySelector<HTMLElement>('[data-monitor-screen]');
   const camTitle = root.querySelector<HTMLElement>('[data-monitor-cam-title]');
-  const cameraButtons = [...root.querySelectorAll<HTMLButtonElement>('[data-monitor-camera]')];
-  const levelButtons = [...root.querySelectorAll<HTMLButtonElement>('[data-monitor-level]')];
-  const levelRows = [...root.querySelectorAll<HTMLElement>('[data-monitor-level-row]')];
-  const cameraGroups = [...root.querySelectorAll<HTMLElement>('[data-monitor-camera-group]')]
-    .map((element) => ({ element, revealedBy: new Set(element.dataset.monitorCameraGroup!.split(' ')) }));
+  const cameraButtons = queryAll<HTMLButtonElement>(root, '[data-monitor-camera]');
+  const levelButtons = queryAll<HTMLButtonElement>(root, '[data-monitor-level]');
+  const levelRows = queryAll(root, '[data-monitor-level-row]');
+  const cameraGroups = queryAll(root, '[data-monitor-camera-group]')
+    .map((element) => ({ element, revealedBy: new Set((element.dataset.monitorCameraGroup ?? '').split(' ')) }));
   let staticTimer = 0;
   const lastRoomOnLevel = new Map<number, Room>();
 
@@ -40,29 +57,14 @@ export function bindCameraControls(
     // The screen keeps one size for every camera; CSS fits the room inside it from its aspect.
     stage?.style.setProperty('--room-aspect', String(room.width / room.height));
     canvas.style.aspectRatio = `${room.width} / ${room.height}`;
-    if (changed && !quiet && screen) {
-      // A burst of static, like a real CCTV feed changing channel.
-      screen.classList.remove('is-switching');
-      void screen.offsetWidth;
-      screen.classList.add('is-switching');
-      window.clearTimeout(staticTimer);
-      staticTimer = window.setTimeout(() => screen.classList.remove('is-switching'), SWITCH_STATIC_MS);
-    }
+    if (changed && !quiet && screen) staticTimer = flashStatic(screen, staticTimer);
     labelFeed(room);
-    for (const button of cameraButtons) {
-      const active = button.dataset.monitorCamera === room.id;
-      button.classList.toggle('is-active', active);
-      button.setAttribute('aria-pressed', String(active));
-    }
+    for (const button of cameraButtons) markActive(button, button.dataset.monitorCamera === room.id);
     for (const group of cameraGroups) group.element.hidden = !group.revealedBy.has(room.id);
     // Show this floor's row of cameras.
     lastRoomOnLevel.set(room.level, room);
     for (const row of levelRows) row.hidden = Number(row.dataset.monitorLevelRow) !== room.level;
-    for (const button of levelButtons) {
-      const active = Number(button.dataset.monitorLevel) === room.level;
-      button.classList.toggle('is-active', active);
-      button.setAttribute('aria-pressed', String(active));
-    }
+    for (const button of levelButtons) markActive(button, Number(button.dataset.monitorLevel) === room.level);
   }
 
   const onCameraClick = (event: MouseEvent) => {

@@ -1,7 +1,10 @@
-import type { EventListeners } from './monitorDom.ts';
+import { setText, type EventListeners } from './monitorDom.ts';
 import type { Point } from '../rooms/room.ts';
 
 const ZOOM_LEVELS = [1, 1.5, 2, 3, 4];
+const LAST_ZOOM = ZOOM_LEVELS.length - 1;
+/** The point of the room kept in the middle of the screen when nothing is being followed. */
+const FIT_CENTER: Readonly<Point> = { x: 0.5, y: 0.5 };
 
 /**
  * The rung below 100%: a whole-floor overview that takes over the zoom buttons while it is open.
@@ -35,34 +38,55 @@ export function viewportFrame(
   return { width, height, left: offset(width, screen.width, center.x), top: offset(height, screen.height, center.y), scale };
 }
 
-export function bindViewport(root: HTMLElement, stage: HTMLElement | null, listeners: EventListeners) {
-  const screen = root.querySelector<HTMLElement>('[data-monitor-screen]');
+type StageFrame = ReturnType<typeof viewportFrame>;
+
+/** The zoom buttons and readout, each optional in the page; `render` mirrors the zoom state onto them. */
+function zoomControls(root: HTMLElement) {
   const zoomIn = root.querySelector<HTMLButtonElement>('[data-monitor-zoom-in]');
   const zoomOut = root.querySelector<HTMLButtonElement>('[data-monitor-zoom-out]');
   const reset = root.querySelector<HTMLButtonElement>('[data-monitor-zoom-reset]');
   const label = root.querySelector<HTMLElement>('[data-monitor-zoom-level]');
+  const resetLabel = reset?.textContent ?? '';
+  return {
+    zoomIn, zoomOut, reset,
+    render(level: number, locked: boolean, floor: FloorZoom | null) {
+      const overview = floor?.active ? floor : null;
+      if (zoomIn) zoomIn.disabled = overview ? false : locked || level === LAST_ZOOM;
+      if (zoomOut) zoomOut.disabled = overview ? !overview.canZoomOut : locked || (level === 0 && !floor?.available);
+      if (reset) {
+        reset.disabled = overview ? !overview.canReset : locked || level === 0;
+        setText(reset, overview ? 'Fit floor' : resetLabel);
+      }
+      if (label) setText(label, overview ? 'Floor' : `${ZOOM_LEVELS[level] * 100}%`);
+    },
+    restoreResetLabel() {
+      if (reset) reset.textContent = resetLabel;
+    },
+  };
+}
+
+/** Moves the stage only when its geometry actually changed. */
+function placeStage(stage: HTMLElement, next: StageFrame, previous: StageFrame | null) {
+  if (previous && next.width === previous.width && next.height === previous.height &&
+    next.left === previous.left && next.top === previous.top) return;
+  stage.style.width = `${next.width}px`;
+  stage.style.height = `${next.height}px`;
+  stage.style.left = `${next.left}px`;
+  stage.style.top = `${next.top}px`;
+}
+
+export function bindViewport(root: HTMLElement, stage: HTMLElement | null, listeners: EventListeners) {
+  const screen = root.querySelector<HTMLElement>('[data-monitor-screen]');
+  const controls = zoomControls(root);
   let level = 0;
-  let center: Point = { x: 0.5, y: 0.5 };
-  let frame: ReturnType<typeof viewportFrame> | null = null;
+  let center: Point = FIT_CENTER;
+  let frame: StageFrame | null = null;
   let room = { width: 1, height: 1 };
   let focus: Point | null = null;
   let locked = false;
   let floor: FloorZoom | null = null;
-  const resetLabel = reset?.textContent ?? '';
 
-  function refreshControls() {
-    const overview = floor?.active ? floor : null;
-    const zoom = ZOOM_LEVELS[level];
-    if (zoomIn) zoomIn.disabled = overview ? false : locked || level === ZOOM_LEVELS.length - 1;
-    if (zoomOut) zoomOut.disabled = overview ? !overview.canZoomOut : locked || (level === 0 && !floor?.available);
-    if (reset) {
-      reset.disabled = overview ? !overview.canReset : locked || level === 0;
-      const text = overview ? 'Fit floor' : resetLabel;
-      if (reset.textContent !== text) reset.textContent = text;
-    }
-    const text = overview ? 'Floor' : `${zoom * 100}%`;
-    if (label && label.textContent !== text) label.textContent = text;
-  }
+  const refreshControls = () => controls.render(level, locked, floor);
 
   function update(nextRoom = room, nextFocus = focus, disabled = locked) {
     room = nextRoom;
@@ -72,14 +96,8 @@ export function bindViewport(root: HTMLElement, stage: HTMLElement | null, liste
     const zoom = ZOOM_LEVELS[level];
     if (focus && zoom > 1 && !locked) center = { x: focus.x / room.width, y: focus.y / room.height };
     const next = viewportFrame(room, { width: screen.clientWidth, height: screen.clientHeight },
-      zoom, zoom === 1 ? { x: 0.5, y: 0.5 } : center, zoom > 1 && (!!focus || locked));
-    if (!frame || next.width !== frame.width || next.height !== frame.height ||
-      next.left !== frame.left || next.top !== frame.top) {
-      stage.style.width = `${next.width}px`;
-      stage.style.height = `${next.height}px`;
-      stage.style.left = `${next.left}px`;
-      stage.style.top = `${next.top}px`;
-    }
+      zoom, zoom === 1 ? FIT_CENTER : center, zoom > 1 && (!!focus || locked));
+    placeStage(stage, next, frame);
     frame = next;
     if (zoom > 1) center = {
       x: (screen.clientWidth / 2 - next.left) / next.width,
@@ -102,12 +120,12 @@ export function bindViewport(root: HTMLElement, stage: HTMLElement | null, liste
       refreshControls();
       return;
     }
-    level = Math.max(0, Math.min(ZOOM_LEVELS.length - 1, level + step));
+    level = Math.max(0, Math.min(LAST_ZOOM, level + step));
     update();
   };
-  if (zoomIn) listeners.listen(zoomIn, 'click', () => change(1));
-  if (zoomOut) listeners.listen(zoomOut, 'click', () => change(-1));
-  if (reset) listeners.listen(reset, 'click', () => {
+  if (controls.zoomIn) listeners.listen(controls.zoomIn, 'click', () => change(1));
+  if (controls.zoomOut) listeners.listen(controls.zoomOut, 'click', () => change(-1));
+  if (controls.reset) listeners.listen(controls.reset, 'click', () => {
     if (floor?.active) {
       floor.reset();
       refreshControls();
@@ -115,7 +133,7 @@ export function bindViewport(root: HTMLElement, stage: HTMLElement | null, liste
     }
     if (locked) return;
     level = 0;
-    center = { x: 0.5, y: 0.5 };
+    center = FIT_CENTER;
     update();
   });
 
@@ -134,7 +152,7 @@ export function bindViewport(root: HTMLElement, stage: HTMLElement | null, liste
     /** Back to 100%, e.g. before leaving for the overview so returning lands on the fitted room. */
     fit() {
       level = 0;
-      center = { x: 0.5, y: 0.5 };
+      center = FIT_CENTER;
       update();
     },
     /** Give a located subject a close-up without discarding a closer zoom the operator picked. */
@@ -142,7 +160,7 @@ export function bindViewport(root: HTMLElement, stage: HTMLElement | null, liste
       level = Math.max(1, level);
       update();
     },
-    cameraChanged() { center = { x: 0.5, y: 0.5 }; focus = null; },
+    cameraChanged() { center = FIT_CENTER; focus = null; },
     pan(dx: number, dy: number) {
       if (!frame || !level || locked) return;
       center = { x: center.x - dx / frame.width, y: center.y - dy / frame.height };
@@ -150,7 +168,7 @@ export function bindViewport(root: HTMLElement, stage: HTMLElement | null, liste
     },
     dispose() {
       floor = null;
-      if (reset) reset.textContent = resetLabel;
+      controls.restoreResetLabel();
       for (const property of ['width', 'height', 'left', 'top']) stage?.style.removeProperty(property);
       stage?.classList.remove('is-zoomed');
     },
