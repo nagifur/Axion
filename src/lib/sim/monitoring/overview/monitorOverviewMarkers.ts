@@ -17,6 +17,13 @@ interface Pulse {
   element: HTMLElement;
 }
 
+/**
+ * A blip's crossing time is the connector's length times `msPerUnit`, kept between `minMs` and `maxMs`, then scaled
+ * by `OVERVIEW_MOTION.transit` over `referenceTransit`. Its opacity ramps in over the first 1/`fadeIn` of the crossing
+ * and out over the last 1/`fadeOut`.
+ */
+const PULSE = { msPerUnit: 2.2, minMs: 500, maxMs: 1600, referenceTransit: 900, fadeIn: 8, fadeOut: 4 };
+
 /** Screen-space actor pins and the short-lived blips showing movement through connectors. */
 export class OverviewMarkers {
   private readonly layer: HTMLElement;
@@ -50,14 +57,18 @@ export class OverviewMarkers {
         (candidate.from.room === before.id && candidate.to.room === room.id) ||
         (candidate.from.room === room.id && candidate.to.room === before.id));
       if (!link || this.pulses.length >= this.tuning.maxPulses) continue;
-      const points = link.from.room === before.id ? link.points : [...link.points].reverse();
-      const element = el('span', 'monitor-overview-pulse', this.layer);
-      element.style.setProperty('--pulse', actor.character.tint);
-      element.title = actor.character.name;
-      const duration = Math.min(1600, Math.max(500, polylineLength(points) * 2.2)) * (this.tuning.transit / 900);
-      this.pulses.push({ points, start: now, duration, element });
+      this.addPulse(actor, link.from.room === before.id ? link.points : [...link.points].reverse(), now);
     }
     for (const actor of this.lastRooms.keys()) if (!seen.has(actor)) this.lastRooms.delete(actor);
+  }
+
+  private addPulse(actor: CameraActor, points: Point[], now: number) {
+    const element = el('span', 'monitor-overview-pulse', this.layer);
+    element.style.setProperty('--pulse', actor.character.tint);
+    element.title = actor.character.name;
+    const duration = Math.min(PULSE.maxMs, Math.max(PULSE.minMs, polylineLength(points) * PULSE.msPerUnit))
+      * (this.tuning.transit / PULSE.referenceTransit);
+    this.pulses.push({ points, start: now, duration, element });
   }
 
   placePulses(view: View, now: number) {
@@ -69,7 +80,7 @@ export class OverviewMarkers {
       }
       const point = toScreen(view, pointAlong(pulse.points, easeInOutCubic(t)));
       pulse.element.style.transform = `translate(${point.x}px, ${point.y}px)`;
-      pulse.element.style.opacity = String(Math.min(1, (1 - t) * 4, t * 8));
+      pulse.element.style.opacity = String(Math.min(1, (1 - t) * PULSE.fadeOut, t * PULSE.fadeIn));
       return true;
     });
   }
@@ -100,13 +111,7 @@ export class OverviewMarkers {
         el('span', 'monitor-overview-pin-name', pin);
         this.pins.set(key, pin);
       }
-      let point: Point;
-      if (target.subject instanceof Remains) point = { x: target.subject.x, y: target.subject.y };
-      else {
-        renderer.attach(tile.canvas, tile.room, 1);
-        const head = renderer.headPosition(target.subject);
-        point = { x: head.x, y: head.y };
-      }
+      const point = pinPoint(target.subject, tile, renderer);
       const at = placed(tile);
       const screen = toScreen(view, { x: at.x + point.x, y: at.y + point.y });
       pin.hidden = false;
@@ -116,4 +121,12 @@ export class OverviewMarkers {
       setText(pin.firstElementChild as HTMLElement, `${followed ? 'Following ' : ''}${actor.character.name}`);
     }
   }
+}
+
+/** Where a pin sits inside its tile: on the remains, or over the actor's head. */
+function pinPoint(subject: CameraActor | Remains, tile: OverviewTile, renderer: Renderer): Point {
+  if (subject instanceof Remains) return { x: subject.x, y: subject.y };
+  renderer.attach(tile.canvas, tile.room, 1);
+  const head = renderer.headPosition(subject);
+  return { x: head.x, y: head.y };
 }

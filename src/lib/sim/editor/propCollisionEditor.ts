@@ -17,7 +17,7 @@ export interface Handle {
   y: -1 | 0 | 1;
 }
 
-export const COLLISION_PRESETS = ['base', 'artwork'] as const;
+const COLLISION_PRESETS = ['base', 'artwork'] as const;
 export type CollisionPreset = (typeof COLLISION_PRESETS)[number];
 export const isCollisionPreset = (value: unknown): value is CollisionPreset =>
   COLLISION_PRESETS.some((preset) => preset === value);
@@ -37,7 +37,7 @@ const HANDLES: readonly Handle[] = [
 ];
 
 /** Half the size of a drawn resize handle, and its grab distance, in screen pixels. */
-export const HANDLE_RADIUS_PX = 4;
+const HANDLE_RADIUS_PX = 4;
 /** Share of the artwork height the Base preset covers: the floor under a front-facing prop. */
 const BASE_SHARE = 0.25;
 

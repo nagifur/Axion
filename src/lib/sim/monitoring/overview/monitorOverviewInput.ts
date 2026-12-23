@@ -40,7 +40,14 @@ interface Press {
   moved: boolean;
 }
 
-type Hover = { tile: OverviewTile; actor: CameraActor | null; client: Point };
+export type OverviewHover = { tile: OverviewTile; actor: CameraActor | null; client: Point };
+
+/** Wheel deltas in lines count this many pixels. */
+const WHEEL_LINE_PX = 16;
+/** Wheel-zooming in dives into a feed once it is this close to the full-screen scale. */
+const DIVE_SCALE_FRACTION = 0.98;
+/** Tooltip placement: its offset from the pointer, the gap above the pointer when it flips, the edge margin and the occupants it lists. */
+const TIP = { offsetX: 14, offsetY: 18, flipGap: 10, margin: 6, names: 5 };
 
 /** Pointer gestures, keyboard shortcuts and tooltips; the camera controller owns the view. */
 export class OverviewInput {
@@ -49,7 +56,7 @@ export class OverviewInput {
   private press: Press | null = null;
   private suppressClick = false;
   private clickTimer?: ReturnType<typeof setTimeout>;
-  private hover: Hover | null = null;
+  private hover: OverviewHover | null = null;
 
   constructor(options: InputOptions) {
     this.options = options;
@@ -98,7 +105,7 @@ export class OverviewInput {
     return { tile, actor: renderer.hitTest(world, point.x - tile.rect.x, point.y - tile.rect.y) };
   }
 
-  private setHover(next: Hover | null) {
+  private setHover(next: OverviewHover | null) {
     const before = this.hover;
     if (before && before.tile !== next?.tile) {
       before.tile.frame.classList.remove('is-hovered');
@@ -122,24 +129,26 @@ export class OverviewInput {
       this.tip.hidden = true;
       return;
     }
-    const { world } = this.options;
-    let text: string;
-    if (hovered.actor) {
-      const actor = hovered.actor;
-      const kind = actor instanceof Creature ? actor.character.species : actor.character.position;
-      text = `${actor.character.name}${kind ? ` · ${kind}` : ''}\nClick to select · double-click to follow`;
-    } else {
-      const people = world.actorsIn(hovered.tile.room).map((actor) => actor.character.name);
-      const list = people.length ? `${people.slice(0, 5).join(', ')}${people.length > 5 ? ` +${people.length - 5}` : ''}` : 'Nobody on camera';
-      text = `${hovered.tile.room.camera} · ${roomTitle(world, hovered.tile.room)}\n${list}`;
-    }
-    setText(this.tip, text);
+    setText(this.tip, this.tipText(hovered));
     this.tip.hidden = false;
     const local = this.local({ clientX: hovered.client.x, clientY: hovered.client.y });
     const size = this.options.size();
-    const x = Math.min(local.x + 14, size.width - this.tip.offsetWidth - 6);
-    const y = local.y + 18 + this.tip.offsetHeight > size.height ? local.y - this.tip.offsetHeight - 10 : local.y + 18;
-    this.tip.style.transform = `translate(${Math.max(6, x)}px, ${Math.max(6, y)}px)`;
+    const x = Math.min(local.x + TIP.offsetX, size.width - this.tip.offsetWidth - TIP.margin);
+    const y = local.y + TIP.offsetY + this.tip.offsetHeight > size.height
+      ? local.y - this.tip.offsetHeight - TIP.flipGap : local.y + TIP.offsetY;
+    this.tip.style.transform = `translate(${Math.max(TIP.margin, x)}px, ${Math.max(TIP.margin, y)}px)`;
+  }
+
+  private tipText(hovered: OverviewHover): string {
+    const { world } = this.options;
+    if (hovered.actor) {
+      const actor = hovered.actor;
+      const kind = actor instanceof Creature ? actor.character.species : actor.character.position;
+      return `${actor.character.name}${kind ? ` · ${kind}` : ''}\nClick to select · double-click to follow`;
+    }
+    const people = world.actorsIn(hovered.tile.room).map((actor) => actor.character.name);
+    const list = people.length ? `${people.slice(0, TIP.names).join(', ')}${people.length > TIP.names ? ` +${people.length - TIP.names}` : ''}` : 'Nobody on camera';
+    return `${hovered.tile.room.camera} · ${roomTitle(world, hovered.tile.room)}\n${list}`;
   }
 
   private learned() {
@@ -228,13 +237,13 @@ export class OverviewInput {
     if (this.options.busy()) return;
     this.learned();
     const size = this.options.size();
-    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? size.height : 1;
+    const unit = event.deltaMode === 1 ? WHEEL_LINE_PX : event.deltaMode === 2 ? size.height : 1;
     const factor = Math.exp(-event.deltaY * unit * this.options.tuning.wheel);
     this.options.zoom(factor, this.local(event), false);
     const picked = factor > 1 ? this.pick(event) : null;
     if (picked) {
       const frame = viewportFrame(picked.tile.room, size, 1, { x: 0.5, y: 0.5 });
-      if (this.options.view().scale >= frame.width / picked.tile.room.width * 0.98) this.options.dive(picked.tile.room);
+      if (this.options.view().scale >= frame.width / picked.tile.room.width * DIVE_SCALE_FRACTION) this.options.dive(picked.tile.room);
     }
   }
 

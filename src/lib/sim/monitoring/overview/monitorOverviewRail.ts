@@ -6,7 +6,7 @@ import { appendEl as el, setText, type EventListeners } from '../monitorDom.ts';
 import type { World } from '../../world.ts';
 
 /** Warning lights on a floor's button, most urgent first; every one that matches is lit. Colours live in the page CSS by id. */
-export const FLOOR_FLAGS = [
+const FLOOR_FLAGS = [
   {
     id: 'breach', label: 'containment breach',
     test: (world: World, level: number) => world.creatures.some((creature) => creature.onCamera && !creature.contained && creature.room.level === level),
@@ -19,6 +19,8 @@ export const FLOOR_FLAGS = [
 
 interface Stop {
   level: number;
+  /** The list item holding the button, whose offsets position the car. */
+  item: HTMLElement;
   button: HTMLButtonElement;
   count: HTMLElement;
   flags: string;
@@ -26,7 +28,7 @@ interface Stop {
 }
 
 /** People on camera on a floor, as counted on the floor buttons under the feed. */
-export const peopleOnLevel = (world: World, level: number) =>
+const peopleOnLevel = (world: World, level: number) =>
   world.agents.filter((agent) => agent.room.level === level).length +
   world.creatures.filter((creature) => creature.onCamera && creature.room.level === level).length;
 
@@ -59,13 +61,14 @@ export class FloorRail {
     this.car = el('span', 'monitor-overview-rail-car', list);
     this.car.setAttribute('aria-hidden', 'true');
     this.stops = [...levels].sort((a, b) => a - b).map((level) => {
-      const button = el('button', 'monitor-overview-rail-floor', el('li', '', list));
+      const item = el('li', '', list);
+      const button = el('button', 'monitor-overview-rail-floor', item);
       button.type = 'button';
       button.dataset.level = String(level);
       el('span', 'monitor-overview-rail-level', button).textContent = `L${level}`;
       const count = el('span', 'monitor-overview-rail-count', button);
       listeners.listen(button, 'click', () => pick(level));
-      return { level, button, count, flags: '', label: '' };
+      return { level, item, button, count, flags: '', label: '' };
     });
     this.down = step(1, '▼', 'Down one floor');
   }
@@ -104,11 +107,11 @@ export class FloorRail {
     if (!this.stops.length) return;
     let index = this.stops.findIndex((stop) => stop.level >= level);
     if (index < 0) index = this.stops.length - 1;
-    const below = this.stops[index].button.parentElement!;
+    const below = this.stops[index].item;
     const above = this.stops[Math.max(0, index - 1)];
     const span = this.stops[index].level - above.level;
     const k = span ? Math.min(1, Math.max(0, (level - above.level) / span)) : 1;
-    const top = above.button.parentElement!.offsetTop + (below.offsetTop - above.button.parentElement!.offsetTop) * k;
+    const top = above.item.offsetTop + (below.offsetTop - above.item.offsetTop) * k;
     const transform = `translateY(${top}px)`;
     if (this.car.style.transform !== transform) this.car.style.transform = transform;
     this.car.style.height = `${below.offsetHeight}px`;

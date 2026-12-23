@@ -155,7 +155,7 @@ plan, and the heading reads `Level N · Floor overview · K cameras`.
   another level (see [Riding the lift](#riding-the-lift)). PageUp moves to the next level
   number and PageDown to the previous one, as before.
 - Each tile shows its camera code, title, head count and chips (Lift, power, breach). Labels
-  drop detail as tiles shrink (`OVERVIEW_LABELS`). The HUD (top right, with the door legend)
+  drop detail as tiles shrink (`OVERVIEW_LABELS` in `monitorOverviewDeck.ts`). The HUD (top right, with the door legend)
   sums who is on camera on the level. The controls hint stays up until the first scroll, drag
   or key press.
 - A fitted floor stays clear of its corner overlays: if the HUD or the vitals panel
@@ -187,12 +187,24 @@ Connectors are orthogonal and routed through channels with keep-out regions so t
 through a room. Doors leading off-level become short stubs. Parts of a level that no door
 connects sit side by side. Every spacing value lives in `FLOOR_PLAN_STYLE`.
 `planFacility(rooms)` returns one plan per level. It is pure and deterministic, and is
-covered by `tests/sim-floor-plan.test.mjs`.
+covered by `tests/sim-floor-plan.test.mjs`. `floorPlan.ts` is the entry point (`planFloor`,
+`planFacility`); the pieces sit beside it: `floorPlanTypes.ts` (the plan's shapes and
+`FLOOR_PLAN_STYLE`), `floorPlanGeometry.ts` (wall coordinates, door ports, `resolvePlacement`),
+`floorPlanLayout.ts` (`LevelLayout`: placement, banks and connector routing) and
+`floorPlanJoins.ts` (`dockOffset` and `stackFloors`, for glides).
 
 **Runtime.** [`monitorOverview.ts`](../../src/lib/sim/monitoring/overview/monitorOverview.ts) (`FloorOverview`)
-coordinates camera transitions, framing and feed refreshes. Its collaborators have
+sequences opening, closing, floor changes and landing. Its collaborators have
 separate ownership:
 
+- [`monitorOverviewCamera.ts`](../../src/lib/sim/monitoring/overview/monitorOverviewCamera.ts) owns the
+  view over the plane: fitting a floor around the page's chrome, clamping, eased moves and the plane's transform.
+- [`monitorOverviewGlide.ts`](../../src/lib/sim/monitoring/overview/monitorOverviewGlide.ts) starts a
+  camera glide (docked doorway, fly over the plan, or lift ride) and steps the camera along it.
+- [`monitorOverviewFeeds.ts`](../../src/lib/sim/monitoring/overview/monitorOverviewFeeds.ts) redraws the
+  tiles through the shared `Renderer`, in `scheduleTiles` priority order and within the `DrawBudget`.
+- [`monitorOverviewHud.ts`](../../src/lib/sim/monitoring/overview/monitorOverviewHud.ts) owns the heading,
+  head count, door legend, controls hint and the lift's floor indicator.
 - [`monitorOverviewScene.ts`](../../src/lib/sim/monitoring/overview/monitorOverviewScene.ts) owns the
   transformed plane, floor decks, doorway docking and lift stacking/cleanup.
   Use `tileOf` and `placed` for tiles on any deck, not just the home floor.
@@ -214,8 +226,8 @@ hovered and occupied feeds. The per-frame budget backs off when frames run long.
 math (`fitView`, `frameView`, `zoomAbout`, `interpolateView`) is pure and tested in
 `tests/sim-overview-view.test.mjs`; transition, docking, cleanup and reduced-motion
 integration is covered by `tests/sim-monitor-overview.test.mjs`.
-Motion timings are in `OVERVIEW_MOTION` and zoom limits in
-`OVERVIEW_ZOOM`. With `prefers-reduced-motion` or the site's animation toggle off,
+Motion timings (`OVERVIEW_MOTION`) and zoom limits (`OVERVIEW_ZOOM`) are both in
+`overviewView.ts`. With `prefers-reduced-motion` or the site's animation toggle off,
 transitions jump straight to their end.
 
 `monitorViewport.ts` exposes the overview as an optional `FloorZoom` delegate (`setFloor`):
@@ -251,7 +263,7 @@ instead:
 - **Docking.** The destination tile is moved (CSS `translate`) so the two rooms touch at that
   door, and the camera slides straight through it (`slidePath`, which pulls back slightly by
   `CAMERA_GLIDE.slidePullBack`). `planFloor` records every shared doorway as a `PlanDock` on
-  `FloorPlan.docks` (look them up with `docksOf`).
+  `FloorPlan.docks` (`OverviewScene.dockBetween` looks them up).
 - **Placement.** `dockOffset` lines up the door floor points (`exit.base`) along the wall. It
   then presses the rooms together across the wall until their painted art touches, plus
   `FLOOR_PLAN_STYLE.dockGap`. Offsets in the two directions are exact inverses.
@@ -285,7 +297,7 @@ Floors dock at their lift shafts the way rooms dock at doors. Moving to a camera
 level (a lift exit arrow, a floor button, following someone who took the lift) rides the
 elevator instead of cutting:
 
-- **Stacking.** `stackFloors(floors, home, gap)` in `floorPlan.ts` places each floor's plan
+- **Stacking.** `stackFloors(floors, home, gap)` in `floorPlanJoins.ts` places each floor's plan
   above or below the home floor so the chosen lift shaft lines up vertically, `LIFT_RIDE.gap`
   apart, deeper levels lower. It is pure and tested. `shaftBetween` picks the shaft: the lift in
   the rooms being left and entered first, then any shaft that stops on both floors.
@@ -703,7 +715,8 @@ never flicker.
 | [`src/lib/sim/events/levelState.ts`](../../src/lib/sim/events/levelState.ts) | Per-floor state and event lifecycle. |
 | [`src/lib/sim/rendering/render.ts`](../../src/lib/sim/rendering/render.ts) | Composes the feed in draw order. [`renderAssets.ts`](../../src/lib/sim/rendering/renderAssets.ts) loads images and builds pixel masks; [`renderSprites.ts`](../../src/lib/sim/rendering/renderSprites.ts) draws props, items, and particles; [`renderActors.ts`](../../src/lib/sim/rendering/renderActors.ts) draws and hit-tests actors and remains. |
 | [`src/lib/sim/monitoring/monitor.ts`](../../src/lib/sim/monitoring/monitor.ts) | Mounts the monitoring page and connects its panels to [camera navigation](../../src/lib/sim/monitoring/monitorCameras.ts), [selection and following](../../src/lib/sim/monitoring/monitorSelection.ts), [pointer input](../../src/lib/sim/monitoring/monitorInput.ts), [achievement notifications](../../src/lib/sim/monitoring/monitorAchievements.ts), and the [frame loop](../../src/lib/sim/monitoring/monitorFrameLoop.ts). |
-| [`src/lib/sim/monitoring/overview/monitorOverview.ts`](../../src/lib/sim/monitoring/overview/monitorOverview.ts) | Floor overview and camera transition controller; [scene](../../src/lib/sim/monitoring/overview/monitorOverviewScene.ts), [deck](../../src/lib/sim/monitoring/overview/monitorOverviewDeck.ts), [input](../../src/lib/sim/monitoring/overview/monitorOverviewInput.ts) and [markers](../../src/lib/sim/monitoring/overview/monitorOverviewMarkers.ts) own their respective state. |
+| [`src/lib/sim/monitoring/overview/monitorOverview.ts`](../../src/lib/sim/monitoring/overview/monitorOverview.ts) | Floor overview and camera transition controller; [camera](../../src/lib/sim/monitoring/overview/monitorOverviewCamera.ts), [glide](../../src/lib/sim/monitoring/overview/monitorOverviewGlide.ts), [feeds](../../src/lib/sim/monitoring/overview/monitorOverviewFeeds.ts), [HUD](../../src/lib/sim/monitoring/overview/monitorOverviewHud.ts), [scene](../../src/lib/sim/monitoring/overview/monitorOverviewScene.ts), [deck](../../src/lib/sim/monitoring/overview/monitorOverviewDeck.ts), [input](../../src/lib/sim/monitoring/overview/monitorOverviewInput.ts) and [markers](../../src/lib/sim/monitoring/overview/monitorOverviewMarkers.ts) own their respective state. |
+| [`src/lib/sim/monitoring/overview/floorPlan.ts`](../../src/lib/sim/monitoring/overview/floorPlan.ts) | Pure floor-plan layout (`planFloor`, `planFacility`); [types and style](../../src/lib/sim/monitoring/overview/floorPlanTypes.ts), [geometry](../../src/lib/sim/monitoring/overview/floorPlanGeometry.ts), [level layout and routing](../../src/lib/sim/monitoring/overview/floorPlanLayout.ts) and [glide joins](../../src/lib/sim/monitoring/overview/floorPlanJoins.ts) sit beside it. |
 | [`src/lib/sim/editor/propEditor.ts`](../../src/lib/sim/editor/propEditor.ts) | Authored layout changes, gestures and save snapshots. [`propEditorDraw.ts`](../../src/lib/sim/editor/propEditorDraw.ts) draws overlays from live geometry without editing the layout. |
 
 Add `?debug` to the URL to show buttons that trigger events, speed up simulation time, and open

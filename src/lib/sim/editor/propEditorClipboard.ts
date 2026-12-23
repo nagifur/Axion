@@ -7,7 +7,7 @@ import type { Point } from '../rooms/room.ts';
 import { unionBounds, type EditorObject } from './propEditorSelection.ts';
 
 /** How far each paste without a cursor shifts from the copied objects, in room pixels. */
-export const PASTE_OFFSET = 10;
+const PASTE_OFFSET = 10;
 
 type Snapshot = { kind: 'prop'; data: PlacedProp } | { kind: 'item'; data: PlacedItem };
 
