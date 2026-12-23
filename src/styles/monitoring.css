@@ -246,7 +246,7 @@ main:has(> .monitor-page){ max-width:1640px }
     radial-gradient(ellipse at center, transparent 62%, color-mix(in srgb, var(--feed-bg) 50%, transparent) 100%);
 }
 .monitor-status{
-  position:absolute; inset:0; display:grid; place-items:center; margin:0;
+  position:absolute; inset:0; display:grid; place-items:center; margin:0; max-width:none;
   background:var(--feed-bg); color:var(--feed-danger); letter-spacing:0.24em; text-transform:uppercase; font-size:var(--fs-sm);
 }
 .monitor-status[hidden]{ display:none }
