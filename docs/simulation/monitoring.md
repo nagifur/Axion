@@ -500,7 +500,8 @@ threshold still leaves fading or boarding to a later update.
 The `ElevatorOpening` type in [`room.ts`](../../src/lib/sim/rooms/room.ts) describes
 room geometry; the `Elevator` class in [`elevator.ts`](../../src/lib/sim/facility/elevator.ts)
 owns the car's requests and animation state.
-`World` owns off-camera journeys between cars. Removing an agent cancels its pending
+`World` owns off-camera journeys between cars through
+[`ElevatorRides`](../../src/lib/sim/facility/elevatorRides.ts). Removing an agent cancels its pending
 journey as well as its camera membership, so a later arrival cannot restore a removed
 passenger. Death alone does not cancel a journey; the body still arrives.
 
@@ -687,7 +688,10 @@ never flicker.
 | [`src/lib/sim/vore/voreTasks.ts`](../../src/lib/sim/vore/voreTasks.ts) | The `stalk` task an agent runs while closing in on prey. |
 | [`src/lib/sim/vore/remains.ts`](../../src/lib/sim/vore/remains.ts) | `Remains`: what is left of absorbed prey until its predator drops it on the floor. |
 | [`src/lib/sim/facility/transport.ts`](../../src/lib/sim/facility/transport.ts) | Leaving and entering rooms through doors and elevators, and leaving the facility. |
-| [`src/lib/sim/world.ts`](../../src/lib/sim/world.ts) | Coordinates rooms, actors, transfers, and per-frame update order. [`worldPopulation.ts`](../../src/lib/sim/actors/worldPopulation.ts) handles staffing and arrivals; [`roomEffects.ts`](../../src/lib/sim/rooms/roomEffects.ts) handles lighting, debris, and sparks. |
+| [`src/lib/sim/world.ts`](../../src/lib/sim/world.ts) | Coordinates rooms, actors, transfers, and per-frame update order. [`worldStatuses.ts`](../../src/lib/sim/worldStatuses.ts) ticks items, statuses, needs, and moods; [`worldPopulation.ts`](../../src/lib/sim/actors/worldPopulation.ts) handles staffing and arrivals; [`roomEffects.ts`](../../src/lib/sim/rooms/roomEffects.ts) handles lighting, debris, and sparks. |
+| [`src/lib/sim/facility/arrivals.ts`](../../src/lib/sim/facility/arrivals.ts) | Spawning an agent and starting its arrival by elevator, door, or through the wall. |
+| [`src/lib/sim/facility/elevatorRides.ts`](../../src/lib/sim/facility/elevatorRides.ts) | `ElevatorRides`: people in transit between floors on camera, and delivering them on arrival. |
+| [`src/lib/sim/facility/passageAccess.ts`](../../src/lib/sim/facility/passageAccess.ts) | Who may use, pry, or slip through a passage door: cards, duty clearance, and personal-room ownership. |
 | [`src/lib/sim/facility/routing.ts`](../../src/lib/sim/facility/routing.ts) | Which rooms an agent may visit and which door or floor leads toward work or the exit. |
 | [`src/lib/sim/facility/elevator.ts`](../../src/lib/sim/facility/elevator.ts) | Elevator cars: requests, door timing, and passenger layout. |
 | [`src/lib/sim/facility/passages.ts`](../../src/lib/sim/facility/passages.ts) | Live state of passage doors between rooms (locks, panels, who is passing). |

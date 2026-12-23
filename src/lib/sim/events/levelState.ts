@@ -1,7 +1,7 @@
 import type { Room } from '../rooms/room.ts';
 import type { World } from '../world.ts';
 import { EventState, type ActiveEvent, type ActiveEventAlert, type EventDefinition } from './eventState.ts';
-import { FloorPower } from '../facility/floorPower.ts';
+import { FloorPower, BLACKOUT_EVENT } from '../facility/floorPower.ts';
 
 export type LevelVariable = boolean | number | string | null;
 export type LevelPower = 'normal' | 'off' | 'backup';
@@ -34,7 +34,7 @@ export class LevelState {
     this.definition = definition;
     this.variables = new Map(Object.entries(definition.variables ?? {}));
     this.events = new EventState(this, world, `Level ${number}`, definition.events ?? {});
-    this.power = new FloorPower(world, number, rooms, () => this.stopEvent('blackout'));
+    this.power = new FloorPower(world, number, rooms, () => this.stopEvent(BLACKOUT_EVENT));
   }
 
   hasEvent(id: string): boolean {
@@ -59,7 +59,7 @@ export class LevelState {
 
   /** Starts one instance; an already-active event is not restarted or extended. */
   startEvent(id: string, duration?: number): boolean {
-    if (id === 'blackout' && this.power.hasBreakers) {
+    if (id === BLACKOUT_EVENT && this.power.hasBreakers) {
       if (duration !== undefined) throw new Error('Blackouts on floors with a breaker end after a breaker reset, not a timer.');
       return this.events.startEvent(id);
     }
@@ -67,7 +67,7 @@ export class LevelState {
   }
 
   stopEvent(id: string): boolean {
-    if (id === 'blackout' && !this.power.breakersReady) return false;
+    if (id === BLACKOUT_EVENT && !this.power.breakersReady) return false;
     return this.events.stopEvent(id);
   }
 

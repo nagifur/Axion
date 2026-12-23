@@ -17,7 +17,7 @@ export const REPAIR_SECONDS = 12;
 export const REFILL_SECONDS = 8;
 export const BREAKER_RESET_SECONDS = 2;
 /** Simulation seconds between fruitless facility-wide maintenance searches. */
-export const REPAIR_DISPATCH_SECONDS = 5;
+const REPAIR_DISPATCH_SECONDS = 5;
 
 export type RepairTarget =
   | { kind: 'prop' | 'refill' | 'reset'; room: Room; prop: Prop }
@@ -55,14 +55,35 @@ function targetName(target: RepairTarget): string {
     : `${target.door.id} door${target.part === 'panel' ? ' panel' : ''}`;
 }
 
-const serviceVerb = (target: RepairTarget) =>
-  target.kind === 'reset' ? 'reset' : target.kind === 'refill' ? 'refill' : 'repair';
+interface ServiceKind {
+  /** For "Going to {verb} the ..." and "Heading to {verb} ...". */
+  verb: string;
+  /** For the activity and the log line when work starts. */
+  action: string;
+  seconds: number;
+  /** For the log line when the work is done. */
+  past: string;
+}
+
+const REPAIR_SERVICE: ServiceKind = { verb: 'repair', action: 'Repairing', seconds: REPAIR_SECONDS, past: 'repaired' };
+const SERVICES: Record<RepairTarget['kind'], ServiceKind> = {
+  reset: { verb: 'reset', action: 'Resetting', seconds: BREAKER_RESET_SECONDS, past: 'reset' },
+  refill: { verb: 'refill', action: 'Refilling', seconds: REFILL_SECONDS, past: 'refilled' },
+  prop: REPAIR_SERVICE,
+  passage: REPAIR_SERVICE,
+};
+
+/** Carries out the fix; false if it did not take effect. */
+function completeService(target: RepairTarget): boolean {
+  if (target.kind === 'passage') return target.state.setBroken(target.part, false);
+  if (target.kind === 'reset') return target.prop.setOn(true);
+  return target.kind === 'refill' ? target.prop.refill() : target.prop.repair();
+}
 
 function service(target: RepairTarget): Task {
-  const verb = serviceVerb(target);
-  const action = target.kind === 'reset' ? 'Resetting' : target.kind === 'refill' ? 'Refilling' : 'Repairing';
+  const { action, seconds, past } = SERVICES[target.kind];
   const name = targetName(target);
-  let left = target.kind === 'reset' ? BREAKER_RESET_SECONDS : target.kind === 'refill' ? REFILL_SECONDS : REPAIR_SECONDS;
+  let left = seconds;
   let started = false;
   let checkedShock = false;
   return {
@@ -90,11 +111,10 @@ function service(target: RepairTarget): Task {
       }
       left -= Math.max(0, dt) * agent.statuses.workSpeedMultiplier;
       if (left > 0) return false;
-      const done = target.kind === 'passage' ? target.state.setBroken(target.part, false)
-        : target.kind === 'reset' ? target.prop.setOn(true)
-          : target.kind === 'refill' ? target.prop.refill() : target.prop.repair();
-      if (done) recordSatisfaction(agent, target.kind === 'refill' ? 'refill' : 'repair');
-      if (done) world.log(`${agent.character.name} ${target.kind === 'reset' ? 'reset' : `${verb}ed`} the ${name} in the ${target.room.name}.`, 'ok');
+      if (completeService(target)) {
+        recordSatisfaction(agent, target.kind === 'refill' ? 'refill' : 'repair');
+        world.log(`${agent.character.name} ${past} the ${name} in the ${target.room.name}.`, 'ok');
+      }
       return true;
     },
   };
@@ -102,7 +122,7 @@ function service(target: RepairTarget): Task {
 
 export function planLocalService(target: RepairTarget, stand: Point): Task[] {
   return [
-    { ...walkTo(stand, `Going to ${serviceVerb(target)} the ${targetName(target)}`), repairTarget: target },
+    { ...walkTo(stand, `Going to ${SERVICES[target.kind].verb} the ${targetName(target)}`), repairTarget: target },
     service(target),
   ];
 }
@@ -192,7 +212,7 @@ function dispatchRepair(agent: Agent, world: World, maintenance: boolean, claime
   agent.workOrderClearance = Math.max(agent.workOrderClearance ?? -1, orderClearance(target));
   // Object.assign keeps transport getters (e.g. draggable) live.
   return [Object.assign('inside' in step ? headToNextRoom(world, step) : rideElevatorOut(step),
-    { repairTarget: target, activity: `Heading to ${serviceVerb(target)} the ${targetName(target)} in the ${target.room.name}` })];
+    { repairTarget: target, activity: `Heading to ${SERVICES[target.kind].verb} the ${targetName(target)} in the ${target.room.name}` })];
 }
 
 /** With the work order done, head back to a cleared floor; the order's clearance lapses on arrival. */

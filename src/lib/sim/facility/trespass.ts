@@ -21,6 +21,12 @@ export interface StaffEscort {
 
 const ESCORT_REACH = 14;
 const APPROACH_SECONDS = 20;
+/** Speed multiplier while hurrying after a trespasser. */
+const APPROACH_SPEED = 1.8;
+/** Seconds between re-planning the path to a trespasser who keeps moving. */
+const APPROACH_REROUTE_SECONDS = 1;
+/** Seconds to wait before looking again when no floor is within the trespasser's clearance. */
+const NO_FLOOR_WAIT_SECONDS = 5;
 
 export const trespassResponseFor = (agent: Agent) => !agent.impostor ? agent.character.trespassResponse : undefined;
 export const isTrespassing = (agent: Agent) => !canAgentVisit(agent, agent.room);
@@ -58,7 +64,7 @@ function approachTrespasser(target: Agent): Task {
         const destination = escortRoute(agent, target, world, agent.room.level);
         if (!destination) {
           world.log(`${agent.character.name} cannot escort ${target.character.name}: no floor is within their clearance.`, 'warn');
-          agent.setPlan(world, [{ ...wait(5, 'Waiting for an accessible floor'), interruptible: false }]);
+          agent.setPlan(world, [{ ...wait(NO_FLOOR_WAIT_SECONDS, 'Waiting for an accessible floor'), interruptible: false }]);
           return false;
         }
         target.setPlan(world, []);
@@ -77,14 +83,14 @@ function approachTrespasser(target: Agent): Task {
       }
       reroute -= dt;
       if (!path.length || reroute <= 0) {
-        reroute = 1;
+        reroute = APPROACH_REROUTE_SECONDS;
         path = agent.room.route(agent, target, agent.ghost) ?? [];
         if (!path.length) {
           world.log(`${agent.character.name} cannot reach ${target.character.name} for an escort.`, 'warn');
           return true;
         }
       }
-      agent.moveAlongPath(path, dt, 1.8, world.crowd);
+      agent.moveAlongPath(path, dt, APPROACH_SPEED, world.crowd);
       return false;
     },
   };
@@ -145,7 +151,7 @@ export function planEscortedStaff(agent: Agent, escort: StaffEscort): Task[] {
   return [{ ...wait(1, 'Waiting for the escort'), interruptible: false }];
 }
 
-/** Keep the escorted person beside Reef, except while they take their separate elevator places. */
+/** Keep the escorted person beside their leader, except while they take their separate elevator places. */
 export function syncStaffEscorts(world: World) {
   for (const leader of world.agents) {
     const escort = leader.staffEscort;

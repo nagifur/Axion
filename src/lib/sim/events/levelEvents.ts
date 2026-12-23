@@ -2,9 +2,9 @@ import type { LevelDefinitions, LevelEventDefinition, LevelState } from './level
 import type { Incident } from './incidents.ts';
 import type { Creature } from '../actors/creature.ts';
 import type { PassageDoor } from '../facility/door.ts';
+import { BLACKOUT_EVENT } from '../facility/floorPower.ts';
 import type { World } from '../world.ts';
 
-export { BLACKOUT_BACKUP_SECONDS, BLACKOUT_RESTORE_SECONDS } from '../facility/floorPower.ts';
 const containmentFailures = new WeakMap<LevelState, {
   incident: Incident;
   pending: Set<Creature>;
@@ -53,7 +53,7 @@ export function restoreCellContainment(world: World, creature: Creature) {
 
 /** Shared floor events; nothing triggers them automatically. */
 export const LEVEL_EVENTS: Readonly<Record<string, LevelEventDefinition>> = {
-  blackout: {
+  [BLACKOUT_EVENT]: {
     label: 'Blackout',
     onStart(level, world) {
       level.power.trip();

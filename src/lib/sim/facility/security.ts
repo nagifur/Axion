@@ -49,17 +49,18 @@ function escortHome(agent: Agent, world: World, creature: Creature): Task {
     : wait(2, `Waiting for a passage to ${creature.home.name}`);
 }
 
-/** Prioritize local calls, keep claims through door transitions, and finish escorts before changing shift. */
-export function planSecurity(agent: Agent, world: World, duty: SecurityDuty): Task[] {
-  const { post, target } = duty;
-  if (duty.relieved) {
-    if (agent.room === post && post.elevator && post.canReach(agent, post.elevator.front)) {
-      agent.leaving = true;
-      return [rideElevatorOut()];
-    }
-    return leaveFacility(agent, world);
+/** A relieved guard takes the post's elevator out when in reach of it, otherwise leaves by the nearest exit. */
+function leaveShift(agent: Agent, world: World, post: Room): Task[] {
+  if (agent.room === post && post.elevator && post.canReach(agent, post.elevator.front)) {
+    agent.leaving = true;
+    return [rideElevatorOut()];
   }
+  return leaveFacility(agent, world);
+}
 
+/** Continues the guard's claimed creature: chase it, catch it, or deliver it home; undefined once the claim lapses. */
+function handleTarget(agent: Agent, world: World, duty: SecurityDuty): Task[] | undefined {
+  const { post, target } = duty;
   if (target?.escort === agent) {
     if (agent.room !== target.home) return [escortHome(agent, world, target)];
     world.recontain(target);
@@ -84,17 +85,12 @@ export function planSecurity(agent: Agent, world: World, duty: SecurityDuty): Ta
     }
     duty.target = undefined;
   }
+  return undefined;
+}
 
-  // Open calls outrank the walk back and the shift change: guards take the next loose creature wherever they are.
-  const call = dispatch(agent, world, duty);
-  if (call) return [call];
-
-  const power = planRepair(agent, world);
-  if (power) return power;
-
-  const disposal = planRemainsDisposal(agent, world);
-  if (disposal) return disposal;
-
+/** Nothing else to do: return to the elevator post, guard it, or hand over at the end of the shift. */
+function holdPost(agent: Agent, world: World, duty: SecurityDuty): Task[] {
+  const { post } = duty;
   const at = postPoint(post);
   if (agent.room !== post || !post.canReach(agent, at)) {
     const step = stepTowardRoom(world, agent, post, at);
@@ -110,6 +106,26 @@ export function planSecurity(agent: Agent, world: World, duty: SecurityDuty): Ta
     return [rideElevatorOut()];
   }
   return [{ ...wait(1, 'Guarding the elevator', 'front'), exertion: 'working' }];
+}
+
+/** Prioritize local calls, keep claims through door transitions, and finish escorts before changing shift. */
+export function planSecurity(agent: Agent, world: World, duty: SecurityDuty): Task[] {
+  if (duty.relieved) return leaveShift(agent, world, duty.post);
+
+  const handled = handleTarget(agent, world, duty);
+  if (handled) return handled;
+
+  // Open calls outrank the walk back and the shift change: guards take the next loose creature wherever they are.
+  const call = dispatch(agent, world, duty);
+  if (call) return [call];
+
+  const power = planRepair(agent, world);
+  if (power) return power;
+
+  const disposal = planRemainsDisposal(agent, world);
+  if (disposal) return disposal;
+
+  return holdPost(agent, world, duty);
 }
 
 /** An unassigned guard can be dispatched while voluntarily disposing of remains. */

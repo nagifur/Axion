@@ -10,6 +10,26 @@ import { roomTypeDefinition } from '../rooms/roomTypes.ts';
 
 // Tasks that move agents between rooms or in and out of the facility: doors, elevators and walls.
 
+/** Longest an agent waits at a closed passage before abandoning the crossing. */
+const DOOR_WAIT_LIMIT = 5;
+/** Seconds one person needs to haul a jammed door from closed to fully open. */
+const PRY_SECONDS = 6;
+/** Speed multiplier for hurried exits, such as an unmasked impostor running for the door. */
+const HURRY_SPEED = 2.2;
+/** Room pixels around the elevator's front where riders wait or step out, so they do not stack. */
+const ELEVATOR_WAIT_SPREAD = 10;
+const ELEVATOR_EXIT_SPREAD = { x: 14, y: { min: 2, max: 14 } };
+/** Chance a ghost leaves through the wall when it also has a door or elevator to use. */
+const GHOST_WALL_EXIT_CHANCE = 0.5;
+/** Chance to take the elevator when both it and an exit door are within reach. */
+const ELEVATOR_EXIT_CHANCE = 0.65;
+/** Ghosts phase through walls at this fraction of the walking speed. */
+const WALL_PHASE_SPEED = 0.6;
+/** The wall line sits above the floor's top edge by `wall`; ghosts fade between it and `floor` below that edge. */
+export const WALL_PHASE_OFFSET = { wall: 3, floor: 7 };
+/** How long someone with no reachable way out stands by before looking again. */
+const NO_EXIT_WAIT_SECONDS = 2;
+
 /** Walks to the elevator, waits for the car, and rides it to `destination` (another floor on camera) or off camera. */
 export function rideElevatorOut(destination?: Room): Task {
   let path: Point[] = [];
@@ -30,16 +50,10 @@ export function rideElevatorOut(destination?: Room): Task {
     start(agent, world) {
       if (request) return; // Resuming in the queue must keep the original place in line.
       const { front } = agent.room.elevator!;
-      const waitSpot = agent.room.nearestWalkable({ x: front.x + Math.round(range(-10, 10)), y: front.y });
-      const route = agent.room.route(agent, waitSpot, agent.ghost);
-      if (!route) {
-        unreachable = true;
-        world.log(`${agent.character.name} cannot reach the elevator in ${agent.room.name}.`, 'warn');
-        agent.leaving = false;
-        agent.setPlan(world, []);
-        return;
-      }
-      path = route;
+      const waitSpot = agent.room.nearestWalkable({ x: front.x + Math.round(range(-ELEVATOR_WAIT_SPREAD, ELEVATOR_WAIT_SPREAD)), y: front.y });
+      const route = routeOrDropTrip(agent, world, waitSpot, 'the elevator');
+      if (route) path = route;
+      else unreachable = true;
     },
     update(agent, world, dt) {
       if (unreachable) return true;
@@ -81,8 +95,8 @@ export function rideElevatorIn(request: ElevatorRequest): Task {
       if (!request.board) return false;
       const elevator = agent.room.elevator!;
       exit ??= agent.room.nearestWalkable({
-        x: elevator.front.x + Math.round(range(-14, 14)),
-        y: elevator.front.y + Math.round(range(2, 14)),
+        x: elevator.front.x + Math.round(range(-ELEVATOR_EXIT_SPREAD.x, ELEVATOR_EXIT_SPREAD.x)),
+        y: elevator.front.y + Math.round(range(ELEVATOR_EXIT_SPREAD.y.min, ELEVATOR_EXIT_SPREAD.y.max)),
       });
       const done = agent.moveToward(exit, dt);
       if (agent.y > elevator.thresholdY) {
@@ -122,19 +136,12 @@ export function exitThroughDoor(door: Door, speedMul = 1, activity = 'Heading ou
       if (door.cell && !door.to) {
         unreachable = true;
         world.log(`${agent.character.name} cannot enter the ${door.id} cell in ${agent.room.name}: no cell room is connected.`, 'warn');
-        agent.leaving = false;
-        agent.setPlan(world, []);
+        dropTrip(agent, world);
         return;
       }
-      const route = agent.room.route(agent, door.inside, agent.ghost);
-      if (!route) {
-        unreachable = true;
-        world.log(`${agent.character.name} cannot reach the ${door.id} door in ${agent.room.name}.`, 'warn');
-        agent.leaving = false;
-        agent.setPlan(world, []);
-        return;
-      }
-      path = route;
+      const route = routeOrDropTrip(agent, world, door.inside, `the ${door.id} door`);
+      if (route) path = route;
+      else unreachable = true;
     },
     update(agent, world, dt) {
       if (unreachable) return true;
@@ -175,9 +182,6 @@ export function exitThroughDoor(door: Door, speedMul = 1, activity = 'Heading ou
   };
 }
 
-/** Longest an agent waits at a closed passage before abandoning the crossing. */
-const DOOR_WAIT_LIMIT = 5;
-
 /** Intentionally opens a passage without crossing it. */
 export function openPassageDoor(door: Door): Task {
   return {
@@ -200,18 +204,33 @@ export function openPassageDoor(door: Door): Task {
   };
 }
 
+/** Clears the failed trip: the agent stops leaving and drops its plan. */
+function dropTrip(agent: Agent, world: World) {
+  agent.leaving = false;
+  agent.setPlan(world, []);
+}
+
+/** Routes to `to` inside the agent's room; when no route exists, logs it and drops the trip. */
+function routeOrDropTrip(agent: Agent, world: World, to: Point, destination: string): Point[] | undefined {
+  const route = agent.room.route(agent, to, agent.ghost);
+  if (route) return route;
+  world.log(`${agent.character.name} cannot reach ${destination} in ${agent.room.name}.`, 'warn');
+  dropTrip(agent, world);
+  return undefined;
+}
+
 /** Puts the agent back at the threshold, visible and pickable, and drops the failed trip. */
-function giveUpOnDoor(agent: Agent, world: World, door: Door) {
+export function returnToThreshold(agent: Agent, world: World, door: Door) {
   agent.x = door.inside.x;
   agent.y = door.inside.y;
   agent.alpha = 1;
-  agent.leaving = false;
-  agent.setPlan(world, []);
-  agent.say('?', 1.5);
+  dropTrip(agent, world);
 }
 
-/** Walks through a door into the neighbouring room on camera. */
-export const PRY_SECONDS = 6;
+function giveUpOnDoor(agent: Agent, world: World, door: Door) {
+  returnToThreshold(agent, world, door);
+  agent.say('?', 1.5);
+}
 
 /** Desperate staff walk up to a jammed door and haul it fully open; it then stays stuck open until repaired. */
 export function pryDoorOpen(door: Door): Task {
@@ -242,6 +261,7 @@ export function pryDoorOpen(door: Door): Task {
   };
 }
 
+/** Walks through a door into the neighbouring room on camera. */
 export function headToNextRoom(world: World, door: Door, speedMul = 1): Task {
   return exitThroughDoor(door, speedMul, `Heading to the ${world.room(door.to!.room)?.name ?? 'next room'}`);
 }
@@ -289,13 +309,13 @@ export function phaseThroughWall(direction: 'in' | 'out'): Task {
     transport: true,
     start(agent) {
       const top = agent.room.topFloorY(agent.x) ?? agent.y;
-      wallY = top - 3;
-      floorY = top + 7;
+      wallY = top - WALL_PHASE_OFFSET.wall;
+      floorY = top + WALL_PHASE_OFFSET.floor;
       path = direction === 'out' ? [{ x: agent.x, y: floorY }, { x: agent.x, y: wallY }] : [{ x: agent.x, y: floorY }];
     },
     update(agent, world, dt) {
       if (!path.length) return true;
-      agent.moveAlongPath(path, dt, 0.6);
+      agent.moveAlongPath(path, dt, WALL_PHASE_SPEED);
       if (direction === 'out' && path.length <= 1) {
         agent.alpha = Math.max(0, (agent.y - wallY) / (floorY - wallY));
         if (!path.length) world.remove(agent, 'wall');
@@ -306,35 +326,46 @@ export function phaseThroughWall(direction: 'in' | 'out'): Task {
   };
 }
 
+/**
+ * A weighted pick among other rooms with a busier entrance than this one, which people
+ * would rather leave through (see `entranceWeight`); undefined when none is reachable.
+ */
+function preferredExitTrip(agent: Agent, world: World, hasExit: boolean): Task | undefined {
+  const { room } = agent;
+  const currentWeight = hasExit ? roomTypeDefinition(room).entranceWeight ?? 1 : 1;
+  const preferred = world.rooms.flatMap((candidate) => {
+    const weight = roomTypeDefinition(candidate).entranceWeight ?? 1;
+    if (candidate === room || candidate.cell || weight <= currentWeight) return [];
+    const points = [
+      ...(candidate.elevator ? [candidate.elevator.front] : []),
+      ...candidate.outerDoors.filter((door) => world.canAgentUsePassage(agent, door)).map((door) => door.inside),
+    ];
+    for (const point of points) {
+      const step = stepTowardRoom(world, agent, candidate, point);
+      if (step) return [{ weight, step }];
+    }
+    return [];
+  });
+  const trip = weightedPick(preferred);
+  if (!trip) return undefined;
+  return 'inside' in trip.step ? headToNextRoom(world, trip.step) : rideElevatorOut(trip.step);
+}
+
 /** Tasks that take the agent out of the facility: through this room's way out, or towards the nearest room with one. */
 export function leaveFacility(agent: Agent, world: World, hurry = false): Task[] {
   const { room } = agent;
   const doors = room.outerDoors.filter((door) => room.canReach(agent, door.inside, agent.ghost) && world.canAgentCross(agent, door));
   const elevator = room.elevator && room.canReach(agent, room.elevator.front, agent.ghost);
   const hasExit = !!elevator || doors.length > 0;
-  const speed = hurry ? 2.2 : 1;
+  const speed = hurry ? HURRY_SPEED : 1;
   agent.leaving = true;
 
   if (!hurry && !agent.ghost && !agent.security && !agent.impostor) {
-    const currentWeight = hasExit ? roomTypeDefinition(room).entranceWeight ?? 1 : 1;
-    const preferred = world.rooms.flatMap((candidate) => {
-      const weight = roomTypeDefinition(candidate).entranceWeight ?? 1;
-      if (candidate === room || candidate.cell || weight <= currentWeight) return [];
-      const points = [
-        ...(candidate.elevator ? [candidate.elevator.front] : []),
-        ...candidate.outerDoors.filter((door) => world.canAgentUsePassage(agent, door)).map((door) => door.inside),
-      ];
-      for (const point of points) {
-        const step = stepTowardRoom(world, agent, candidate, point);
-        if (step) return [{ weight, step }];
-      }
-      return [];
-    });
-    const trip = weightedPick(preferred);
-    if (trip) return ['inside' in trip.step ? headToNextRoom(world, trip.step) : rideElevatorOut(trip.step)];
+    const trip = preferredExitTrip(agent, world, hasExit);
+    if (trip) return [trip];
   }
 
-  if (agent.ghost && (chance(0.5) || !hasExit)) {
+  if (agent.ghost && (chance(GHOST_WALL_EXIT_CHANCE) || !hasExit)) {
     return [walkTo(room.randomFloorPoint()), phaseThroughWall('out')];
   }
   if (hurry) {
@@ -350,8 +381,8 @@ export function leaveFacility(agent: Agent, world: World, hurry = false): Task[]
     const step = world.doorTowardExit(room, false, agent, true);
     if (step) return [headToNextRoom(world, step, speed)];
     agent.leaving = false;
-    return [wait(2, 'Waiting for an exit')];
+    return [wait(NO_EXIT_WAIT_SECONDS, 'Waiting for an exit')];
   }
-  if (elevator && (!doors.length || chance(0.65))) return [rideElevatorOut()];
+  if (elevator && (!doors.length || chance(ELEVATOR_EXIT_CHANCE))) return [rideElevatorOut()];
   return [exitThroughDoor(pick(doors), speed)];
 }

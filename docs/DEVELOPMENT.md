@@ -229,7 +229,9 @@ and the [world update order](#world-update-order).
 | [`editor/`](../src/lib/sim/editor/) | The debug layout and collision editors; [`server/`](../src/lib/sim/editor/server/) owns the dev-only save endpoints. |
 
 [`world.ts`](../src/lib/sim/world.ts) and [`random.ts`](../src/lib/sim/random.ts) stay
-at the root as the simulation coordinator and shared random source.
+at the root as the simulation coordinator and shared random source;
+[`worldStatuses.ts`](../src/lib/sim/worldStatuses.ts) holds the per-step status upkeep
+that `World.update` delegates to.
 
 #### Simulation lifecycle
 
@@ -364,7 +366,8 @@ so it is not a substitute for pause. Preserve these handoffs when changing the l
   seat approaches), and `Room.route` for actual waypoints. The
   [`transport.ts`](../src/lib/sim/facility/transport.ts) tasks approach and cross
   doorways or coordinate with a local elevator's request queue; `World` performs
-  the room transfer and owns the off-camera ride. Planning a route does not
+  the room transfer and its [`ElevatorRides`](../src/lib/sim/facility/elevatorRides.ts)
+  own the off-camera ride. Planning a route does not
   guarantee a crossing: tasks check live doors and wait on the car.
 - **Presentation and input.** Draw the state that the world produced; don't
   advance gameplay because a camera is visible or a tile is redrawn. Player

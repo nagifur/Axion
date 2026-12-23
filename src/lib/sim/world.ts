@@ -1,19 +1,20 @@
 import { Agent } from './actors/agent.ts';
 import type { Creature } from './actors/creature.ts';
 import { assignCellOccupants } from './facility/cellOccupants.ts';
-import { enterThroughDoor, leaveFacility, phaseThroughWall, rideElevatorIn } from './facility/transport.ts';
+import { Arrivals } from './facility/arrivals.ts';
+import { ElevatorRides } from './facility/elevatorRides.ts';
+import { enterThroughDoor, leaveFacility, returnToThreshold } from './facility/transport.ts';
 import type { SimCharacter, SimCreature, SimImpostor } from './actors/roster.ts';
-import { directionTo, type Door, type Point, type Room, type Spot } from './rooms/room.ts';
+import type { Door, Point, Room, Spot } from './rooms/room.ts';
 import { ParticleSystem } from './rooms/particles.ts';
 import { RoomEffects } from './rooms/roomEffects.ts';
 import { WorldPopulation } from './actors/worldPopulation.ts';
 import type { PassageDoor, PassagePart } from './facility/door.ts';
 import { Elevator } from './facility/elevator.ts';
 import { PassageNetwork } from './facility/passages.ts';
+import { PassageAccess } from './facility/passageAccess.ts';
 import * as routing from './facility/routing.ts';
 import { maybePick } from './random.ts';
-import { Item, accessCardLevel, startingItemTypes } from './items/item.ts';
-import type { StatusEffects } from './actors/statusEffects.ts';
 import { checkElectricalApproach } from './props/electrical.ts';
 import { reactToCreatures } from './actors/creatureReactions.ts';
 import { reactToTrespassing, syncStaffEscorts } from './facility/trespass.ts';
@@ -23,15 +24,12 @@ import { LEVEL_DEFINITIONS, LEVEL_EVENTS, restoreCellContainment } from './event
 import { IncidentTracker } from './events/incidents.ts';
 import { EventState, type EventDefinition } from './events/eventState.ts';
 import { FACILITY_EVENTS, type AchievementId } from './events/facilityEvents.ts';
-import { updateNeeds, urgentNeeds } from './actors/needs.ts';
-import { creatureSatisfactionRate, SATISFACTION, updateSatisfaction } from './actors/satisfaction.ts';
 import { Crowd } from './actors/crowd.ts';
+import { updateStatuses } from './worldStatuses.ts';
 
 export type LogTone = 'default' | 'muted' | 'ok' | 'warn' | 'alert';
 export type CameraActor = Agent | Creature;
 
-/** Seconds the car takes between floors on camera: a fixed part plus a part per level travelled. */
-const RIDE_SECONDS = { base: 2, perLevel: 2 };
 /** How far apart, in room pixels, two agents can be to start a chat. */
 const CHAT_RANGE = 260;
 
@@ -49,14 +47,6 @@ export interface WorldHooks {
   /** `room` is set for things that only count when seen on that room's camera. */
   achieve?: (id: AchievementId, room?: Room) => void;
   removed?: (agent: Agent) => void;
-}
-
-/** Someone riding the elevator between two floors on camera. They are on no camera meanwhile. */
-interface Ride {
-  agent: Agent;
-  from: Room;
-  to: Room;
-  arrivesAt: number;
 }
 
 export class World {
@@ -78,7 +68,9 @@ export class World {
   private readonly roomEffects = new RoomEffects();
   private readonly elevators = new Map<Room, Elevator>();
   private readonly passages: PassageNetwork;
-  private rides: Ride[] = [];
+  private readonly access: PassageAccess;
+  private readonly rides = new ElevatorRides(this);
+  private readonly arrivals = new Arrivals(this);
   private readonly population = new WorldPopulation();
 
   constructor(options: WorldOptions) {
@@ -102,6 +94,7 @@ export class World {
       }));
     }
     this.passages = new PassageNetwork(this.rooms, (id) => this.room(id));
+    this.access = new PassageAccess(this.passages, (id) => this.room(id));
   }
 
   log(text: string, tone: LogTone = 'default') {
@@ -147,57 +140,28 @@ export class World {
     return this.passages.stateFor(door);
   }
 
-  /** Personal-room identity replaces clearance; leaving a personal room is unrestricted. */
-  private personalPassageAccess(character: SimCharacter, door: Door): boolean | undefined {
-    const destination = door.to && this.room(door.to.room);
-    if (destination?.personal) return destination.allowsEntry(character.id);
-    if (this.passages.roomFor(door)?.personal) return true;
-    return undefined;
-  }
-
+  /** Whether someone with this character's starting loadout could use the door; see `PassageAccess`. */
   canUsePassage(character: SimCharacter, door: Door): boolean {
-    const state = this.passageDoorFor(door);
-    const personal = this.personalPassageAccess(character, door);
-    if (personal !== undefined) return personal && !state?.blocked;
-    return !state || (!state.blocked && (state.clearance === 0 || state.stuckOpen ||
-      startingItemTypes(character).some((type) => (accessCardLevel({ type }) ?? -1) >= state.clearance)));
+    return this.access.canUse(character, door);
   }
 
   canAgentUsePassage(agent: Agent, door: Door, clearance = -1): boolean {
-    const state = this.passageDoorFor(door);
-    const personal = this.personalPassageAccess(agent.character, door);
-    if (personal !== undefined) return personal && !state?.blocked;
-    return !state || (!state.blocked && this.authorizedFor(agent, state, clearance));
+    return this.access.agentCanUse(agent, door, clearance);
   }
 
   /** Desperate staff may pry a jammed door they would otherwise be cleared to use. */
   canAgentForcePassage(agent: Agent, door: Door, clearance = -1): boolean {
-    const state = this.passageDoorFor(door);
-    if (!state?.jammed) return false;
-    return this.personalPassageAccess(agent.character, door) ?? this.authorizedFor(agent, state, clearance);
+    return this.access.agentCanForce(agent, door, clearance);
   }
 
-  /**
-   * Whether the agent could use, or desperately pry, this passage once `part` is repaired.
-   * Fixing only the panel leaves a broken leaf impassable; fixing the leaf of a dead panel makes it pryable.
-   */
+  /** Whether the agent could use, or desperately pry, this passage once `part` is repaired. */
   canAgentUseRepairedPassage(agent: Agent, door: Door, part: PassagePart, clearance = -1): boolean {
-    const state = this.passageDoorFor(door);
-    if (!state) return true;
-    if (part === 'panel' && state.broken && !state.forcedOpen) return false;
-    return this.personalPassageAccess(agent.character, door) ?? this.authorizedFor(agent, state, clearance);
-  }
-
-  /** `clearance`: extra clearance for a trip being considered, on top of the agent's cards and duties. */
-  private authorizedFor(agent: Agent, state: PassageDoor, clearance = -1): boolean {
-    return state.clearance === 0 || state.stuckOpen || !!agent.impostor || agent.hasAccessCard(state.clearance) ||
-      Math.max(agent.dutyClearance, clearance) >= state.clearance;
+    return this.access.agentCanUseRepaired(agent, door, part, clearance);
   }
 
   /** Locked doors need authorization; anyone may slip through a door that is at least half open. */
   canAgentCross(agent: Agent, door: Door): boolean {
-    const state = this.passageDoorFor(door);
-    return this.canAgentUsePassage(agent, door) || (!!state && state.passable);
+    return this.access.agentCanCross(agent, door);
   }
 
   /** Other rooms on camera that `room`'s elevator stops at, ordered by level. */
@@ -205,7 +169,7 @@ export class World {
     return routing.elevatorStops(this, room);
   }
 
-  /** Authored workplaces on the highest allowed work floor, or legacy floor preferences. */
+  /** Authored work rooms on the highest allowed work floor, or any enterable room there when none are authored. */
   workRooms(character: SimCharacter): Room[] {
     return routing.workRooms(this, character);
   }
@@ -217,11 +181,11 @@ export class World {
 
   /** Everyone in the facility, including people riding the elevator between floors and anyone swallowed. */
   everyone(): Agent[] {
-    return [...this.agents, ...this.rides.map((ride) => ride.agent), ...this.vore.swallowedAgents()];
+    return [...this.agents, ...this.rides.riders(), ...this.vore.swallowedAgents()];
   }
 
   isRiding(agent: Agent) {
-    return this.rides.some((ride) => ride.agent === agent);
+    return this.rides.has(agent);
   }
 
   isNight() {
@@ -301,16 +265,8 @@ export class World {
     return this.population.staffSecurityPost(this, post, initial);
   }
 
-  spawn(character: SimCharacter, room: Room, at: { x: number; y: number }, impostor?: SimImpostor) {
-    const agent = new Agent(character, room, at, impostor);
-    agent.arrivedAt = this.time;
-    agent.enteredRoomAt = this.time;
-    this.addToCamera(agent);
-    if (impostor) {
-      const resident = this.creatures.find((creature) => creature.character.id === impostor.id);
-      if (resident?.contained) resident.away = true;
-    }
-    return agent;
+  spawn(character: SimCharacter, room: Room, at: Point, impostor?: SimImpostor) {
+    return this.arrivals.spawn(character, room, at, impostor);
   }
 
   pickArrival(): SimCharacter | undefined {
@@ -318,36 +274,15 @@ export class World {
   }
 
   arriveByElevator(character: SimCharacter, room: Room, impostor?: SimImpostor) {
-    const agent = this.spawn(character, room, room.elevator!.inside, impostor);
-    agent.layer = 'inside';
-    agent.facing = 'front';
-    agent.setPlan(this, [rideElevatorIn(this.elevatorFor(room)!.request('arrive', agent))]);
-    this.log(`${character.name} arrived on ${room.label} by elevator.`, 'muted');
-    return agent;
+    return this.arrivals.byElevator(character, room, impostor);
   }
 
   arriveByDoor(character: SimCharacter, room: Room, door: Door, impostor?: SimImpostor) {
-    if (door.cell) {
-      throw new Error(`${character.name} cannot enter ${room.name} through ${door.id}: containment cells are not facility entrances.`);
-    }
-    if (!room.allowsEntry(character.id) ||
-      this.passageDoorFor(door)?.blocked || (!impostor && !this.canUsePassage(character, door))) {
-      throw new Error(`${character.name} cannot enter ${room.name} through ${door.id}: door blocked, insufficient clearance, or personal-room access denied.`);
-    }
-    const agent = this.spawn(character, room, door.outside, impostor);
-    agent.alpha = 0;
-    agent.setPlan(this, [enterThroughDoor(door)]);
-    this.log(`${character.name} entered the ${room.name} from the ${door.id} corridor.`, 'muted');
-    return agent;
+    return this.arrivals.byDoor(character, room, door, impostor);
   }
 
   arriveThroughWall(character: SimCharacter, room: Room) {
-    const { x } = room.randomFloorPoint();
-    const agent = this.spawn(character, room, { x, y: (room.topFloorY(x) ?? room.height) - 3 });
-    agent.alpha = 0;
-    agent.setPlan(this, [phaseThroughWall('in')]);
-    this.log(`${character.name} drifted into the ${room.name} through the wall.`, 'muted');
-    return agent;
+    return this.arrivals.throughWall(character, room);
   }
 
   /** Brings a new person (or a disguised impostor) into the facility through one of its ways in. */
@@ -363,11 +298,7 @@ export class World {
       this.log(unlinkedCell
         ? `${agent.character.name} cannot enter the ${door.id} cell in ${agent.room.name}: no cell room is connected.`
         : `Access denied: ${agent.character.name} cannot use the ${door.id} door in ${agent.room.name}.`, 'warn');
-      agent.x = door.inside.x;
-      agent.y = door.inside.y;
-      agent.alpha = 1;
-      agent.leaving = false;
-      agent.setPlan(this, []);
+      returnToThreshold(agent, this, door);
       return;
     }
     const room = door.to && this.room(door.to.room);
@@ -389,44 +320,7 @@ export class World {
 
   /** The car has left `agent.room` with the agent inside: off camera, or to another floor on camera. */
   elevatorDeparted(agent: Agent, destination?: Room) {
-    if (!destination) {
-      this.remove(agent, 'elevator');
-      return;
-    }
-    const from = agent.room;
-    this.removeFromCamera(agent);
-    agent.setPlan(this, [], !agent.leaving);
-    agent.spot = undefined;
-    agent.room = destination;
-    agent.activity = `Riding the elevator to ${destination.label}`;
-    const levels = Math.abs(destination.level - from.level);
-    this.rides.push({ agent, from, to: destination, arrivesAt: this.time + RIDE_SECONDS.base + RIDE_SECONDS.perLevel * levels });
-  }
-
-  /** The car reaches the rider's floor: they appear inside it and wait for the doors. */
-  private deliver(ride: Ride) {
-    const { agent, from, to } = ride;
-    if (agent.removed) return;
-    const elevator = this.elevatorFor(to);
-    if (!elevator || !to.elevator) {
-      this.remove(agent, 'elevator');
-      return;
-    }
-    agent.x = to.elevator.inside.x;
-    agent.y = to.elevator.inside.y;
-    agent.layer = 'inside';
-    agent.facing = 'front';
-    agent.alpha = 1;
-    agent.enteredRoomAt = this.time;
-    this.addToCamera(agent);
-    if (agent.dead) {
-      agent.layer = 'room';
-      return;
-    }
-    const request = elevator.request('arrive', agent, { direction: directionTo(from, to) });
-    const onward = agent.leaving ? leaveFacility(agent, this, agent.revealed) : [];
-    agent.setPlan(this, [rideElevatorIn(request), ...onward], !agent.leaving);
-    this.log(`${agent.character.name} took the elevator from ${from.label} to ${to.label}.`, 'muted');
+    this.rides.depart(agent, destination);
   }
 
   remove(agent: Agent, via: string) {
@@ -435,7 +329,7 @@ export class World {
     agent.removed = true;
     agent.setPlan(this, []);
     this.removeFromCamera(agent);
-    this.rides = this.rides.filter((ride) => ride.agent !== agent);
+    this.rides.cancel(agent);
     const name = agent.character.name;
     const { room } = agent;
 
@@ -489,70 +383,48 @@ export class World {
     return null;
   }
 
-  private updateMood(actor: CameraActor, dt: number, perMinute: number) {
-    const change = updateSatisfaction(actor, dt, perMinute);
-    const { name } = actor.character;
-    if (change === 'recovered') this.log(`${name} is feeling better.`, 'muted');
-    else if (change) {
-      this.log(actor.actorKind === 'creature' ? `${name} is unhappy and may try to escape.` : `${name} is unhappy.`, 'warn');
+  /** Actors leave a prop that broke, was taken over or can no longer be used by them. */
+  private endInvalidPropUse() {
+    for (const actor of [...this.everyone(), ...this.creatures]) {
+      const prop = actor.insideProp;
+      if (!prop || (!prop.broken && prop.occupant === actor && actor.room.props.includes(prop) &&
+        !actor.dead && !actor.held && !actor.swallowed && !actor.statuses.blocksActions)) continue;
+      if (actor instanceof Agent) actor.setPlan(this, []);
+      else actor.stopPropUse();
     }
   }
 
-  /** Tick items, statuses, metabolism and moods once, retaining blocked time when an effect expires. */
-  private updateStatuses(dt: number): Map<CameraActor, number> {
-    const statuses = new Set<StatusEffects>();
-    const items = new Set<Item>();
-    const blockedSeconds = new Map<CameraActor, number>();
-    for (const actor of [...this.everyone(), ...this.creatures]) {
-      if (actor instanceof Agent) {
-        if (actor.removed) continue;
-        actor.finishDeath(this);
-      }
-      blockedSeconds.set(actor, Math.min(dt, actor.statuses.actionBlockRemaining));
-      statuses.add(actor.statuses);
-      if (actor instanceof Agent) {
-        if (actor.item) items.add(actor.item);
-        for (const item of actor.inventory) items.add(item);
-      }
-      for (const remains of actor.vore.remains) {
-        for (const item of remains.items) items.add(item);
-      }
+  /** Whether the agent sits out this step: removed, held, dead, swallowed, or being moved by their escort leader. */
+  private skipsUpdate(agent: Agent): boolean {
+    return agent.removed || agent.held || agent.dead || agent.swallowed ||
+      (agent.staffEscort?.target === agent && !agent.staffEscort.lift);
+  }
+
+  /** Whoever is sitting on, or heading for, a prop that broke gives up on it. */
+  private dropInvalidSeat(agent: Agent) {
+    if (agent.spot && !agent.room.spots.includes(agent.spot)) {
+      agent.setPlan(this, []);
     }
-    for (const room of this.rooms) {
-      for (const prop of room.props) statuses.add(prop.statuses);
-      for (const item of room.items) items.add(item);
-      for (const remains of room.remains) {
-        for (const item of remains.items) items.add(item);
+    const seat = agent.spot?.prop;
+    if (seat?.broken && !agent.tripping) {
+      if (agent.sitting) {
+        agent.say('!', 1.5);
+        this.log(`${agent.character.name}'s ${seat.type} broke in the ${agent.room.name}.`, 'warn');
       }
-      for (const door of room.doors) {
-        const state = this.passageDoorFor(door);
-        if (!state) continue;
-        statuses.add(state.statuses);
-        statuses.add(state.panelStatuses);
-      }
+      agent.setPlan(this, []);
     }
-    for (const item of items) {
-      item.update(dt);
-      statuses.add(item.statuses);
+  }
+
+  private updateAgent(agent: Agent, dt: number, blockedSeconds: number) {
+    this.dropInvalidSeat(agent);
+    const from = { x: agent.x, y: agent.y };
+    const room = agent.room;
+    if (!agent.staffEscort) {
+      reactToCreatures(agent, this);
+      reactToTrespassing(agent, this);
     }
-    for (const agent of this.everyone()) agent.updateDarkness();
-    for (const effects of statuses) effects.update(this, dt);
-    for (const agent of this.everyone()) {
-      if (!agent.removed) {
-        const exertion = this.isRiding(agent) ? 'idle' : agent.needsExertion;
-        updateNeeds(agent, dt, exertion);
-        const { perMinute } = SATISFACTION;
-        this.updateMood(agent, dt, agent.security ? perMinute.guard : perMinute.agent[exertion]);
-        if (urgentNeeds(agent).length) agent.statuses.wake();
-      }
-    }
-    for (const agent of this.everyone()) agent.finishDeath(this);
-    for (const creature of this.creatures) {
-      if (creature.away || creature.escaped || creature.consumed) continue;
-      updateNeeds(creature, dt, creature.needsExertion);
-      this.updateMood(creature, dt, creatureSatisfactionRate(creature));
-    }
-    return blockedSeconds;
+    agent.update(this, dt, blockedSeconds);
+    if (dt > 0 && agent.moving && agent.room === room) checkElectricalApproach(agent, this, from);
   }
 
   update(dt: number) {
@@ -563,51 +435,19 @@ export class World {
     this.time += dt;
     this.events.update(frameStart, dt);
     for (const level of this.levels.values()) level.update(frameStart, dt);
-    const blockedSeconds = this.updateStatuses(dt);
-    for (const actor of [...this.everyone(), ...this.creatures]) {
-      const prop = actor.insideProp;
-      if (!prop || (!prop.broken && prop.occupant === actor && actor.room.props.includes(prop) &&
-        !actor.dead && !actor.held && !actor.swallowed && !actor.statuses.blocksActions)) continue;
-      if (actor instanceof Agent) actor.setPlan(this, []);
-      else actor.stopPropUse();
-    }
+    const blockedSeconds = updateStatuses(this, dt);
+    this.endInvalidPropUse();
     this.vore.update(dt);
     for (const elevator of this.elevators.values()) elevator.update(this, dt);
     this.passages.update(this, dt);
-
-    const arrived = this.rides.filter((ride) => ride.arrivesAt <= this.time);
-    if (arrived.length) {
-      this.rides = this.rides.filter((ride) => ride.arrivesAt > this.time);
-      for (const ride of arrived) this.deliver(ride);
-    }
+    this.rides.deliverDue();
 
     this.population.update(this, dt);
     this.crowd.beginFrame(this);
 
+    // The snapshot keeps people who left the camera mid-step (swallowed, say), so each turn rechecks eligibility.
     for (const agent of [...this.agents]) {
-      // Someone swallowed earlier this frame is still in the copy.
-      if (agent.removed || agent.held || agent.dead || agent.swallowed ||
-        (agent.staffEscort?.target === agent && !agent.staffEscort.lift)) continue;
-      if (agent.spot && !agent.room.spots.includes(agent.spot)) {
-        agent.setPlan(this, []);
-      }
-      // Whoever is sitting on, or heading for, a prop that broke gives up on it.
-      const seat = agent.spot?.prop;
-      if (seat?.broken && !agent.tripping) {
-        if (agent.sitting) {
-          agent.say('!', 1.5);
-          this.log(`${agent.character.name}'s ${seat.type} broke in the ${agent.room.name}.`, 'warn');
-        }
-        agent.setPlan(this, []);
-      }
-      const from = { x: agent.x, y: agent.y };
-      const room = agent.room;
-      if (!agent.staffEscort) {
-        reactToCreatures(agent, this);
-        reactToTrespassing(agent, this);
-      }
-      agent.update(this, dt, blockedSeconds.get(agent) ?? 0);
-      if (dt > 0 && agent.moving && agent.room === room) checkElectricalApproach(agent, this, from);
+      if (!this.skipsUpdate(agent)) this.updateAgent(agent, dt, blockedSeconds.get(agent) ?? 0);
     }
 
     syncStaffEscorts(this);

@@ -33,6 +33,9 @@ const ELEVATOR_SECONDS = {
 /** Standing positions inside a big car, in room pixels. */
 const CAR_LAYOUT = { columns: 5, margin: 12, rowSpacing: 10 };
 
+/** Whether the request still has someone who will board: it was not cancelled and its rider is still around. */
+const isActive = (request: ElevatorRequest) => !request.cancelled && !request.agent.removed;
+
 /** The doors, lights and queue of one elevator stop. */
 export class Elevator {
   /** 0 = closed, 1 = fully open. */
@@ -63,73 +66,82 @@ export class Elevator {
   }
 
   update(world: World, dt: number) {
-    const current = this.current;
     if (this.phase === 'arriving' || this.phase === 'opening' || this.phase === 'holding') this.addRiders();
     switch (this.phase) {
-      case 'idle': {
-        this.light = null;
-        this.queue = this.queue.filter((request) => !request.cancelled && !request.agent.removed);
-        const next = this.queue.shift();
-        if (!next) return;
-        this.current = [next];
-        this.assignSpot(next, 0);
-        this.addRiders();
-        this.phase = 'arriving';
-        this.timer = ELEVATOR_SECONDS.arriving;
-        this.light = next.direction;
-        return;
+      case 'idle': return this.startNextRequest();
+      case 'arriving': return this.updateArriving(dt);
+      case 'opening': return this.updateOpening(dt);
+      case 'holding': return this.updateHolding(dt);
+      case 'closing': return this.updateClosing(dt);
+      case 'leaving': return this.updateLeaving(world, dt);
+    }
+  }
+
+  private startNextRequest() {
+    this.light = null;
+    this.queue = this.queue.filter(isActive);
+    const next = this.queue.shift();
+    if (!next) return;
+    this.current = [next];
+    this.assignSpot(next, 0);
+    this.addRiders();
+    this.phase = 'arriving';
+    this.timer = ELEVATOR_SECONDS.arriving;
+    this.light = next.direction;
+  }
+
+  private updateArriving(dt: number) {
+    this.timer -= dt;
+    if (this.timer <= 0) {
+      this.light = null;
+      if (this.current.some(isActive)) this.phase = 'opening';
+      else this.finish();
+    }
+  }
+
+  private updateOpening(dt: number) {
+    this.open = Math.min(1, this.open + dt / ELEVATOR_SECONDS.doors);
+    if (this.open >= 1) {
+      this.phase = 'holding';
+      this.timer = ELEVATOR_SECONDS.arrivalHold;
+      for (const request of this.current) request.board = true;
+    }
+  }
+
+  private updateHolding(dt: number) {
+    this.timer -= dt;
+    // Departing riders are always waited for (unless they change plans); arrivals have a safety timeout.
+    const timedOut = this.timer <= 0 && this.current[0]?.type === 'arrive';
+    if (this.current.every((request) => request.ready || !isActive(request)) || timedOut) this.phase = 'closing';
+  }
+
+  private updateClosing(dt: number) {
+    this.open = Math.max(0, this.open - dt / ELEVATOR_SECONDS.doors);
+    if (this.open > 0) return;
+    const departing = this.current.find((request) => request.type === 'depart' && request.ready && isActive(request));
+    if (departing) {
+      this.phase = 'leaving';
+      this.timer = ELEVATOR_SECONDS.leaving;
+      this.light = departing.direction;
+    } else {
+      this.finish();
+    }
+  }
+
+  private updateLeaving(world: World, dt: number) {
+    this.timer -= dt;
+    if (this.timer <= 0) {
+      for (const request of this.current) {
+        if (request.ready && isActive(request)) world.elevatorDeparted(request.agent, request.destination);
       }
-      case 'arriving':
-        this.timer -= dt;
-        if (this.timer <= 0) {
-          this.light = null;
-          if (current.some((request) => !request.agent.removed && !request.cancelled)) this.phase = 'opening';
-          else this.finish();
-        }
-        return;
-      case 'opening':
-        this.open = Math.min(1, this.open + dt / ELEVATOR_SECONDS.doors);
-        if (this.open >= 1) {
-          this.phase = 'holding';
-          this.timer = ELEVATOR_SECONDS.arrivalHold;
-          for (const request of current) request.board = true;
-        }
-        return;
-      case 'holding': {
-        this.timer -= dt;
-        // Departing riders are always waited for (unless they change plans); arrivals have a safety timeout.
-        const timedOut = this.timer <= 0 && current[0]?.type === 'arrive';
-        if (current.every((request) => request.ready || request.cancelled || request.agent.removed) || timedOut) this.phase = 'closing';
-        return;
-      }
-      case 'closing':
-        this.open = Math.max(0, this.open - dt / ELEVATOR_SECONDS.doors);
-        if (this.open > 0) return;
-        const departing = current.find((request) => request.type === 'depart' && request.ready && !request.cancelled && !request.agent.removed);
-        if (departing) {
-          this.phase = 'leaving';
-          this.timer = ELEVATOR_SECONDS.leaving;
-          this.light = departing.direction;
-        } else {
-          this.finish();
-        }
-        return;
-      case 'leaving':
-        this.timer -= dt;
-        if (this.timer <= 0) {
-          for (const request of current) {
-            if (request.ready && !request.cancelled && !request.agent.removed) world.elevatorDeparted(request.agent, request.destination);
-          }
-          this.finish();
-        }
-        return;
+      this.finish();
     }
   }
 
   private addRiders() {
-    const first = this.current.find((request) => !request.cancelled && !request.agent.removed);
+    const first = this.current.find(isActive);
     if (!first) return;
-    this.queue = this.queue.filter((request) => !request.cancelled && !request.agent.removed);
+    this.queue = this.queue.filter(isActive);
     for (let i = 0; i < this.queue.length && this.current.length < this.capacity;) {
       const request = this.queue[i];
       if (request.type !== first.type || request.direction !== first.direction || request.destination !== first.destination) {

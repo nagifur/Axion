@@ -65,7 +65,7 @@ export const INCIDENT_TYPES = {
 
 export type IncidentTypeId = keyof typeof INCIDENT_TYPES;
 
-export const INCIDENT_STEPS = {
+const INCIDENT_STEPS = {
   'failure-started': {
     opens: 'containment-failure', holds: true, tone: 'alert',
     text: () => 'Cell doors opening one by one. Security team notified.',
@@ -166,7 +166,7 @@ type ContextFor<Id extends IncidentStepId> = {
 /** Resolved incidents kept for the feed; active ones are always kept. */
 export const INCIDENT_HISTORY = 8;
 /** Steps kept per incident; the opening step is always kept. */
-export const INCIDENT_MAX_STEPS = 100;
+const INCIDENT_MAX_STEPS = 100;
 
 export interface IncidentStep {
   id: IncidentStepId;

@@ -1,5 +1,5 @@
 import type { Agent } from '../actors/agent.ts';
-import { canVisitLevel, type SimCharacter } from '../actors/roster.ts';
+import { canVisitLevel, clearanceLevel, type SimCharacter } from '../actors/roster.ts';
 import type { Door, Point, Room } from '../rooms/room.ts';
 import type { PassageDoor, PassagePart } from './door.ts';
 import type { World } from '../world.ts';
@@ -66,12 +66,15 @@ export function elevatorStops(world: World, room: Room): Room[] {
 const enterable = (world: World, character: SimCharacter) => world.rooms.filter((room) =>
   !room.cell && room.allowsEntry(character.id) && canVisitLevel(character, room.level));
 
-/** Prefer authored work rooms, then the legacy work-floor policy when none are available. */
+/**
+ * Authored work rooms the character may enter, or every enterable room when there are none,
+ * limited to the highest floor among them (Admin may work anywhere).
+ */
 export function workRooms(world: World, character: SimCharacter): Room[] {
   const allowed = enterable(world, character);
   const authored = allowed.filter((room) => roomTypeDefinition(room).work);
   const candidates = authored.length ? authored : allowed;
-  if (!candidates.length || /^admin$/i.test(character.accessLevel.trim())) return candidates;
+  if (!candidates.length || clearanceLevel(character.accessLevel) === Infinity) return candidates;
   const level = Math.max(...candidates.map((room) => room.level));
   return candidates.filter((room) => room.level === level);
 }
