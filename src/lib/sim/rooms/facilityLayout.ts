@@ -1,3 +1,7 @@
+// Facility-wide layout rules over loaded rooms: linking doors in both directions, checking
+// elevator shafts, and placing rooms and camera groups on each level's camera map.
+// No filesystem access, so the monitoring page can use it too.
+
 import { NavMapError, type DoorSide } from './navMap.ts';
 import type { ExitLink, RoomData } from './room.ts';
 

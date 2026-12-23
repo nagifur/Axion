@@ -1,0 +1,41 @@
+---
+import type { RoomData } from '../../lib/sim/rooms/room';
+import cameraArrow from '../../sim_assets/icons/arrow.png';
+import cameraArrowSide from '../../sim_assets/icons/arrow_side.png';
+
+/** The live feed canvas, its overlays (door arrows, name tags, effects), the floor overview mount and the status lines. */
+interface Props {
+  room: RoomData;
+}
+
+const { room } = Astro.props;
+const roomAspect = room.width / room.height;
+const doorArrowStyle = [
+  `--door-arrow:url("${cameraArrow.src}")`,
+  `--door-arrow-width:${cameraArrow.width}`, `--door-arrow-height:${cameraArrow.height}`,
+  `--door-arrow-side:url("${cameraArrowSide.src}")`,
+  `--door-arrow-side-width:${cameraArrowSide.width}`, `--door-arrow-side-height:${cameraArrowSide.height}`,
+].join(';');
+---
+<div class="monitor-screen" data-monitor-screen>
+  <canvas class="monitor-backdrop" data-monitor-backdrop width="48" height="22" aria-hidden="true"></canvas>
+  <div class="monitor-stage" data-monitor-stage style={`--room-aspect:${roomAspect}`} tabindex="0" aria-label="Camera view. When zoomed in, drag empty space or use arrow keys to pan.">
+    <canvas
+      data-monitor-canvas
+      width={room.width}
+      height={room.height}
+      style={`aspect-ratio:${room.width} / ${room.height}`}
+      role="img"
+      aria-label={`Live camera feed of the Level ${room.level} ${room.name}. Use the name tags to inspect personnel and entities.`}
+    ></canvas>
+    <div class="monitor-door-nav" data-monitor-door-nav style={doorArrowStyle}></div>
+    <div class="monitor-tags" data-monitor-tags></div>
+    <div class="monitor-fx" data-monitor-fx aria-hidden="true"></div>
+  </div>
+  <div class="monitor-overview" data-monitor-overview aria-label="Floor overview: every camera on this level, live" hidden></div>
+  <div class="monitor-crt" aria-hidden="true"></div>
+  <div class="monitor-vitals" data-monitor-vitals role="group" aria-label="Selected personnel or entity vitals"></div>
+  <p class="monitor-status" data-monitor-status>Connecting to feed…</p>
+  <noscript><p class="monitor-status">Feed requires JavaScript</p></noscript>
+  <p class="monitor-toast" data-monitor-toast role="status" hidden></p>
+</div>

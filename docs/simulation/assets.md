@@ -231,7 +231,7 @@ There is currently no storage capacity limit.
 Every agent starts with a `card_level1` through `card_level5` matching their profile
 clearance. Unknown/redacted clearances get level 1. Level 0 gets `card_level0`, and
 Admin gets a distinct `card_admin` with unrestricted access and its own artwork.
-Level 0 reuses the level-1 artwork until dedicated artwork is available.
+Level 0 reuses the level-1 artwork until dedicated artwork is available (`ITEM_ART_ALIASES` in `item.ts`).
 The supplied card images use 10x8 crops at (43, 44) inside their 96x96 sheets.
 A card opens doors of its own level and below directly from storage or the hand;
 no hand slot or consumable is needed. Losing a card immediately removes its permissions,
@@ -677,7 +677,7 @@ floors shows the camera last watched there, otherwise the room on the same eleva
 shaft. Every camera shares one fixed screen; each room is scaled to fit inside it
 (see [Camera screen and console layout](monitoring.md#camera-screen-and-console-layout)). The
 initial camera is the last one saved in viewer progress, if available; otherwise
-the default comes from `INITIAL_ROOM` in [`monitoring.astro`](../../src/pages/monitoring.astro).
+the default comes from `INITIAL_ROOM` in [`monitorPage.ts`](../../src/lib/monitorPage.ts).
 
 For raised platforms or other deliberately isolated floor sections, set
 `"disconnectedFloors": true` in `room.json`. Keep each section green and leave the

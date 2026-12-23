@@ -1,5 +1,5 @@
 import { INCIDENT_TYPES, type Incident, type IncidentTracker } from '../events/incidents.ts';
-import { clock, el, EventListeners } from './monitorDom.ts';
+import { clock, el, type EventListeners } from './monitorDom.ts';
 import type { Room } from '../rooms/room.ts';
 
 function duration(seconds: number) {

@@ -28,6 +28,26 @@ export const OVERVIEW_ZOOM = {
   keepVisible: 0.25,
 };
 
+/** Feel of the overview. Durations are in milliseconds. */
+export const OVERVIEW_MOTION = {
+  enter: 620,
+  /** How long the watched feed zooms out alone before the rest of the floor fades in around it. */
+  reveal: 140,
+  dive: 560,
+  button: 240,
+  /** Pointer travel before a press becomes a pan rather than a click. */
+  dragThreshold: 4,
+  /** Wheel delta (pixels) to zoom factor exponent. */
+  wheel: 0.0016,
+  /** Arrow-key pan, in screen pixels. */
+  keyPan: 80,
+  /** How long someone takes to cross a connector. */
+  transit: 900,
+  maxPulses: 48,
+  /** How often room labels re-read titles and head counts. */
+  labelRefresh: 250,
+};
+
 export const toScreen = (view: View, point: Point): Point => ({ x: point.x * view.scale + view.x, y: point.y * view.scale + view.y });
 export const toPlan = (view: View, point: Point): Point => ({ x: (point.x - view.x) / view.scale, y: (point.y - view.y) / view.scale });
 export const screenRect = (view: View, rect: Rect): Rect => ({
@@ -112,28 +132,36 @@ export interface GlidePath {
   length: number;
 }
 
+/** Where both ends of a glide look at (plan points c0, c1) and how much plan they show across the screen (w0, w1). */
+function glideEnds(from: View, to: View, screen: Size) {
+  const middle = { x: screen.width / 2, y: screen.height / 2 };
+  return { c0: toPlan(from, middle), c1: toPlan(to, middle), w0: screen.width / from.scale, w1: screen.width / to.scale };
+}
+
+/** The view with plan point (cx, cy) at the middle of the screen, showing `width` plan pixels across it. */
+function viewCentredOn(screen: Size, cx: number, cy: number, width: number): View {
+  const scale = screen.width / width;
+  return { scale, x: screen.width / 2 - cx * scale, y: screen.height / 2 - cy * scale };
+}
+
+/** A path's `at`, pinned to the exact end views at t <= 0 and t >= 1. */
+const pinnedAt = (from: View, to: View, inner: (t: number) => View) => (t: number) => (t <= 0 ? from : t >= 1 ? to : inner(t));
+
 /**
  * The smooth zoom-and-pan path between two views (van Wijk & Nuij, "Smooth and efficient zooming
  * and panning"): it pulls back just enough to bring the destination into sight, travels, and settles
  * in, so a short hop barely zooms and a long one flies over the floor. Views keep `screen`'s aspect.
  */
 export function glidePath(from: View, to: View, screen: Size, rho = CAMERA_GLIDE.rho): GlidePath {
-  const middle = { x: screen.width / 2, y: screen.height / 2 };
-  const c0 = toPlan(from, middle), c1 = toPlan(to, middle);
-  const w0 = screen.width / from.scale, w1 = screen.width / to.scale;
+  const { c0, c1, w0, w1 } = glideEnds(from, to, screen);
   const dx = c1.x - c0.x, dy = c1.y - c0.y;
   const d = Math.hypot(dx, dy);
-  const viewAt = (cx: number, cy: number, width: number): View => {
-    const scale = screen.width / width;
-    return { scale, x: middle.x - cx * scale, y: middle.y - cy * scale };
-  };
-  const ends = (inner: (t: number) => View) => (t: number) => (t <= 0 ? from : t >= 1 ? to : inner(t));
   const rho2 = rho * rho;
 
   // Same centre: a pure zoom, even in log-scale.
   if (d < 1e-6 * Math.max(w0, w1)) {
     const S = Math.log(w1 / w0) / rho;
-    return { length: Math.abs(S), at: ends((t) => viewAt(c0.x + dx * t, c0.y + dy * t, w0 * Math.exp(rho * S * t))) };
+    return { length: Math.abs(S), at: pinnedAt(from, to, (t) => viewCentredOn(screen, c0.x + dx * t, c0.y + dy * t, w0 * Math.exp(rho * S * t))) };
   }
   const b0 = (w1 * w1 - w0 * w0 + rho2 * rho2 * d * d) / (2 * w0 * rho2 * d);
   const b1 = (w1 * w1 - w0 * w0 - rho2 * rho2 * d * d) / (2 * w1 * rho2 * d);
@@ -143,10 +171,10 @@ export function glidePath(from: View, to: View, screen: Size, rho = CAMERA_GLIDE
   const cosh0 = Math.cosh(r0), sinh0 = Math.sinh(r0);
   return {
     length: S,
-    at: ends((t) => {
+    at: pinnedAt(from, to, (t) => {
       const s = t * S;
       const u = (w0 / (rho2 * d)) * (cosh0 * Math.tanh(rho * s + r0) - sinh0);
-      return viewAt(c0.x + u * dx, c0.y + u * dy, (w0 * cosh0) / Math.cosh(rho * s + r0));
+      return viewCentredOn(screen, c0.x + u * dx, c0.y + u * dy, (w0 * cosh0) / Math.cosh(rho * s + r0));
     }),
   };
 }
@@ -160,16 +188,11 @@ export const glideDuration = (length: number) =>
  * log-scale and dips by `pullBack` mid-way. Its length is in the same units as `glidePath`'s.
  */
 export function slidePath(from: View, to: View, screen: Size, pullBack = CAMERA_GLIDE.slidePullBack): GlidePath {
-  const middle = { x: screen.width / 2, y: screen.height / 2 };
-  const c0 = toPlan(from, middle), c1 = toPlan(to, middle);
-  const w0 = screen.width / from.scale, w1 = screen.width / to.scale;
+  const { c0, c1, w0, w1 } = glideEnds(from, to, screen);
   const zoom = Math.log(w1 / w0);
-  const at = (t: number): View => {
-    if (t <= 0) return from;
-    if (t >= 1) return to;
-    const scale = screen.width / (w0 * Math.exp(zoom * t) * (1 + pullBack * Math.sin(Math.PI * t)));
-    return { scale, x: middle.x - (c0.x + (c1.x - c0.x) * t) * scale, y: middle.y - (c0.y + (c1.y - c0.y) * t) * scale };
-  };
+  const at = pinnedAt(from, to, (t) => viewCentredOn(
+    screen, c0.x + (c1.x - c0.x) * t, c0.y + (c1.y - c0.y) * t, w0 * Math.exp(zoom * t) * (1 + pullBack * Math.sin(Math.PI * t)),
+  ));
   return { at, length: Math.hypot(c1.x - c0.x, c1.y - c0.y) / Math.sqrt(w0 * w1) + Math.abs(zoom) };
 }
 
@@ -195,6 +218,16 @@ export const liftPath = (from: View, to: View, screen: Size) => slidePath(from, 
 
 /** How long a ride across `levels` floors takes. */
 export const liftDuration = (levels: number) => Math.min(LIFT_RIDE.max, LIFT_RIDE.base + LIFT_RIDE.perLevel * Math.abs(levels));
+
+/** Flying over the floor plan, sliding through a door between docked rooms, or riding the lift. */
+export type GlideMode = 'fly' | 'dock' | 'lift';
+
+/** How the camera moves for each kind of glide. */
+export const GLIDE_PATHS: Record<GlideMode, (from: View, to: View, screen: Size) => GlidePath> = {
+  fly: glidePath,
+  dock: slidePath,
+  lift: liftPath,
+};
 
 /**
  * Which floor the camera is at, as a fraction between floors: `floors` gives where each floor sits on
@@ -235,6 +268,18 @@ export function scheduleTiles(tiles: readonly TileDemand[]): string[] {
     .map((tile) => tile.id);
 }
 
+/** How many milliseconds of a frame go to drawing feeds, and the frame lengths that move it. */
+const DRAW_BUDGET = {
+  start: 6,
+  min: 2,
+  max: 10,
+  /** A frame longer than this cuts the budget by `backOff`; one shorter than `fastFrame` adds `creep`. */
+  slowFrame: 24,
+  fastFrame: 18,
+  backOff: 0.8,
+  creep: 0.25,
+};
+
 /**
  * Adapts how many milliseconds of each frame go to drawing feeds: backs off when frames run long,
  * creeps back up while they're comfortably fast.
@@ -244,7 +289,7 @@ export class DrawBudget {
   private readonly min: number;
   private readonly max: number;
 
-  constructor(start = 6, min = 2, max = 10) {
+  constructor(start = DRAW_BUDGET.start, min = DRAW_BUDGET.min, max = DRAW_BUDGET.max) {
     this.ms = start;
     this.min = min;
     this.max = max;
@@ -252,8 +297,8 @@ export class DrawBudget {
 
   /** Feeds the length of the last whole frame, in milliseconds. */
   frame(elapsed: number) {
-    if (elapsed > 24) this.ms = Math.max(this.min, this.ms * 0.8);
-    else if (elapsed < 18) this.ms = Math.min(this.max, this.ms + 0.25);
+    if (elapsed > DRAW_BUDGET.slowFrame) this.ms = Math.max(this.min, this.ms * DRAW_BUDGET.backOff);
+    else if (elapsed < DRAW_BUDGET.fastFrame) this.ms = Math.min(this.max, this.ms + DRAW_BUDGET.creep);
   }
 }
 

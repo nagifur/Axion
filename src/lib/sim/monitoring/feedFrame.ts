@@ -13,7 +13,7 @@ export const MIN_FEED_ASPECT = 16 / 9;
 export const MAX_FEED_ASPECT = 12 / 5;
 
 /** Share of a screen with `frame` aspect left empty when a room with `room` aspect is fitted inside it. */
-export function emptyShare(room: number, frame: number): number {
+function emptyShare(room: number, frame: number): number {
   return 1 - Math.min(room / frame, frame / room);
 }
 

@@ -1,5 +1,6 @@
 import { drawItemSprite, drawPropSprite, type Assets } from '../rendering/render.ts';
-import { Prop, propBounds, type PlacedProp } from '../props/prop.ts';
+import { Prop, type PlacedProp } from '../props/prop.ts';
+import { propBounds } from '../props/propGeometry.ts';
 import type { PlacedItem } from '../items/item.ts';
 import type { Point, Room } from '../rooms/room.ts';
 import type { Rect } from '../rooms/navMap.ts';

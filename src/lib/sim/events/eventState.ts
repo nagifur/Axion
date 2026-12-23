@@ -28,6 +28,9 @@ export interface ActiveEventAlert {
   readonly priority: number;
 }
 
+/** The vertical shake runs slightly faster than the horizontal one, so the camera wobbles instead of swinging along a line. */
+const SHAKE_Y_DETUNE = 1.37;
+
 /** Shared lifecycle for floor and facility events; state belongs to one world. */
 export class EventState<Context> {
   private readonly events = new Map<string, {
@@ -78,7 +81,7 @@ export class EventState<Context> {
       if (!shake) continue;
       const phase = (this.world.time - event.startedAt) * shake.speed;
       x += Math.sin(phase) * shake.amplitude;
-      y += Math.sin(phase * 1.37) * shake.amplitude;
+      y += Math.sin(phase * SHAKE_Y_DETUNE) * shake.amplitude;
     }
     return { x, y };
   }

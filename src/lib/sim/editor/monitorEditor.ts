@@ -1,4 +1,5 @@
-import { Prop, isPropLayer, mirrorPropSide } from '../props/prop.ts';
+import { Prop, isPropLayer } from '../props/prop.ts';
+import { mirrorPropSide } from '../props/propGeometry.ts';
 import { ROOM_LAYOUT_SAVE_PATH, type PropEditor } from './propEditor.ts';
 import type { Point } from '../rooms/room.ts';
 import { isPropSide, propTypeOf } from '../props/propTypes.ts';
@@ -18,10 +19,12 @@ export class EditorPanel {
   private collisionsNotice = '';
   private layoutSaving = false;
   private readonly layoutNotices = new Map<string, string>();
+  private readonly panel: HTMLElement | null;
   private readonly cursor: HTMLElement | null;
   private readonly snippet: HTMLTextAreaElement | null;
 
-  constructor(private readonly panel: HTMLElement | null, root: HTMLElement) {
+  constructor(panel: HTMLElement | null, root: HTMLElement) {
+    this.panel = panel;
     this.cursor = root.querySelector<HTMLElement>('[data-editor-cursor]');
     this.snippet = root.querySelector<HTMLTextAreaElement>('[data-editor-snippet]');
     panel?.addEventListener('click', this.onClick);

@@ -229,13 +229,18 @@ and the [world update order](#world-update-order).
 | [`editor/`](../src/lib/sim/editor/) | The debug layout and collision editors; [`server/`](../src/lib/sim/editor/server/) owns the dev-only save endpoints. |
 
 [`world.ts`](../src/lib/sim/world.ts) and [`random.ts`](../src/lib/sim/random.ts) stay
-at the root as the simulation coordinator and shared random source.
+at the root as the simulation coordinator and shared random source;
+[`worldStatuses.ts`](../src/lib/sim/worldStatuses.ts) holds the per-step status upkeep
+that `World.update` delegates to.
 
 #### Simulation lifecycle
 
 1. **Build the configuration.** [`monitoring.astro`](../src/pages/monitoring.astro)
-   loads the linked facility and converts content profiles into rosters. It sends
-   room data, rosters, asset URLs and measured item crops as JSON.
+   calls [`loadMonitorPage`](../src/lib/monitorPage.ts), which loads the linked
+   facility and converts content profiles into rosters. The page sends room data,
+   rosters, asset URLs and measured item crops as JSON and renders its markup from
+   the components in [`src/components/monitoring/`](../src/components/monitoring/);
+   [`cameraMap.ts`](../src/lib/sim/monitoring/cameraMap.ts) lays out the camera buttons.
 2. **Mount the browser world.** [`initMonitor`](../src/lib/sim/monitoring/monitor.ts)
    registers item crops before constructing `Room` objects. `World` assigns cell
    occupants and constructs the facility events, floor state, elevator stops and
@@ -337,11 +342,13 @@ so it is not a substitute for pause. Preserve these handoffs when changing the l
   [status effects](simulation/behavior.md#status-effects).
 - **Planning and execution.** [`planning.ts`](../src/lib/sim/actors/planning.ts)
   can replace an interruptible staff plan for a priority action; it builds a new
-  `Task[]` when no active or queued task remains. The [`Agent`](../src/lib/sim/actors/agent.ts)
-  runs one task at a time; `Task.update` returns `true` when it finishes. Keep activity
+  `Task[]` when no active or queued task remains, drawing ordinary activities from
+  the weighted `AGENT_ACTIVITIES` in [`agentActivities.ts`](../src/lib/sim/actors/agentActivities.ts).
+  The [`Agent`](../src/lib/sim/actors/agent.ts) runs one task at a time; `Task.update` returns `true` when it finishes. Keep activity
   weights side-effect-free and reserve only for the chosen plan.
   [`Creature`](../src/lib/sim/actors/creature.ts) executes its own action records,
-  with helpers from [`creaturePlanning.ts`](../src/lib/sim/actors/creaturePlanning.ts),
+  with helpers from [`creaturePlanning.ts`](../src/lib/sim/actors/creaturePlanning.ts)
+  and [`creatureMotion.ts`](../src/lib/sim/actors/creatureMotion.ts) (movement and chases),
   rather than using the staff task runner. [Creature care](simulation/behavior.md#creature-care)
   uses the staff runner for caretaker duties and creature action records for feeding.
 - **Interruption and reservations.** `interrupt` (such as a trip) suspends the
@@ -362,7 +369,8 @@ so it is not a substitute for pause. Preserve these handoffs when changing the l
   seat approaches), and `Room.route` for actual waypoints. The
   [`transport.ts`](../src/lib/sim/facility/transport.ts) tasks approach and cross
   doorways or coordinate with a local elevator's request queue; `World` performs
-  the room transfer and owns the off-camera ride. Planning a route does not
+  the room transfer and its [`ElevatorRides`](../src/lib/sim/facility/elevatorRides.ts)
+  own the off-camera ride. Planning a route does not
   guarantee a crossing: tasks check live doors and wait on the car.
 - **Presentation and input.** Draw the state that the world produced; don't
   advance gameplay because a camera is visible or a tile is redrawn. Player
@@ -393,7 +401,8 @@ Agents and creatures are distinguished by their readonly `actorKind` discriminan
 the actor implementation at runtime.
 
 Keep filesystem and `sharp` loading in the build-side
-[`roomLoader.ts`](../src/lib/sim/rooms/roomLoader.ts) and
+[`roomLoader.ts`](../src/lib/sim/rooms/roomLoader.ts),
+[`roomPlacements.ts`](../src/lib/sim/rooms/roomPlacements.ts) and
 [`roomAssets.ts`](../src/lib/sim/rooms/roomAssets.ts); the browser uses the
 serialized config and [`renderAssets.ts`](../src/lib/sim/rendering/renderAssets.ts).
 The world can run headlessly without browser rendering. Shared sprite data and
@@ -457,7 +466,16 @@ an intentional facility, camera-ordering, serialization, or asset contract.
 The headless soak runner checks the actual `loadFacility()`, `Room`, `World`,
 population, creature, and facility event implementations. It does not construct
 a renderer or browser DOM. The production frame order is kept: `world.update(dt)`
-then `FacilityEventDirector.update(world, dt)`. The default scenario uses a
+then `FacilityEventDirector.update(world, dt)`. The CLI entry point is
+[`scripts/sim-stress.mjs`](../scripts/sim-stress.mjs); the pieces live beside it:
+[`stress/options.mjs`](../scripts/stress/options.mjs) (arguments and presets),
+[`stress/rosters.mjs`](../scripts/stress/rosters.mjs),
+[`stress/disruptions.mjs`](../scripts/stress/disruptions.mjs) (the scheduled
+interventions), [`stress/runner.mjs`](../scripts/stress/runner.mjs) (the fixed-step
+loop), [`stress/diagnostics.mjs`](../scripts/stress/diagnostics.mjs) (warnings and
+failure reports), [`stress/report.mjs`](../scripts/stress/report.mjs) and the
+invariants in [`sim-stress-invariants.mjs`](../scripts/sim-stress-invariants.mjs).
+The default scenario uses a
 deterministic representative roster converted with the production roster
 converters; it is not the website's Astro-loaded content collection. Its
 positions and traits must match what production rules recognize: repairs need

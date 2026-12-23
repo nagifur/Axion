@@ -3,9 +3,19 @@ import type { Item } from '../items/item.ts';
 import { Remains } from './remains.ts';
 import type { Point, Room } from '../rooms/room.ts';
 import { CHARACTER_FRAMES } from '../rendering/characterSprites.ts';
-import { VORE_TUNING, disposalWait, outcomeFor, type Ingestion, type VoreActor, type VoreOutcome } from './vore.ts';
+import { VORE_TUNING, disposalWait, outcomeFor, type VoreActor } from './vore.ts';
+import type { VoreOutcome } from './voreTypes.ts';
+import type { Ingestion } from './voreState.ts';
 import type { World } from '../world.ts';
 
+/** Release particles: each is this share of the host's sprite height across, */
+const RELEASE_SIZE = 0.06;
+/** starts this share of it ahead of the host, */
+const RELEASE_REACH = 0.12;
+/** and unless the outcome says otherwise starts this share of it above the feet. */
+const RELEASE_DEFAULT_HEIGHT = 0.4;
+/** Nudge that draws the particles just in front of, or behind, the host. */
+const RELEASE_DEPTH_OFFSET = 0.5;
 /** Owns each pile from creation to restoration, whether it's carried or on a room's floor. */
 export class RemainsLifecycle {
   private readonly world: World;
@@ -110,7 +120,7 @@ export class RemainsLifecycle {
     const done = (t: number) => t < start ? 0 : Math.min(spurts, Math.floor((t - start) / release.every) + 1);
     if (done(to) <= done(from)) return;
     const { origin, direction, depth, height } = this.releasePoint(host, release);
-    const size = Math.max(1, height * 0.06);
+    const size = Math.max(1, height * RELEASE_SIZE);
     this.world.particles.burst(host.room, release.set, {
       x: origin.x - size / 2, y: origin.y - size / 2, w: size, h: size, floorY: host.y, direction,
     }, depth);
@@ -123,10 +133,10 @@ export class RemainsLifecycle {
     const back = release.from === 'back';
     const forward = host.facing === 'left' ? -1 : host.facing === 'right' ? 1 : 0;
     const direction = (back ? -forward : forward) as -1 | 0 | 1;
-    const origin = { x: x + direction * height * 0.12, y: y - height * (release.height ?? 0.4) };
+    const origin = { x: x + direction * height * RELEASE_REACH, y: y - height * (release.height ?? RELEASE_DEFAULT_HEIGHT) };
     // Sideways sprites show both sides; otherwise the emitting side is drawn behind unless it faces the camera.
     const visible = direction !== 0 || (host.facing === 'back') === back;
-    return { origin, direction, depth: y + (visible ? 0.5 : -0.5), height };
+    return { origin, direction, depth: y + (visible ? RELEASE_DEPTH_OFFSET : -RELEASE_DEPTH_OFFSET), height };
   }
 
   /** The pile lands at the host's feet (or is tossed from its release point), with everything the prey was holding scattered beside it. */

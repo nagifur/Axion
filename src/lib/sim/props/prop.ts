@@ -6,13 +6,16 @@ import { propTypeOf, type PropSide, type PropType, type Seat } from './propTypes
 import type { PropLook } from './propSprites.ts';
 import type { Point, Room } from '../rooms/room.ts';
 import type { Rect } from '../rooms/navMap.ts';
-import { chance, range } from '../random.ts';
 import { StatusEffects } from '../actors/statusEffects.ts';
 import type { LevelPower } from '../events/levelState.ts';
 import type { VoreActor } from '../vore/vore.ts';
 import { CREATURE_CARE } from '../actors/creatureCareTuning.ts';
-import { mirrorArea, PROP_COLLISIONS } from './propCollisions.ts';
+import { PROP_COLLISIONS } from './propCollisions.ts';
 import { Item } from '../items/item.ts';
+import { LightFlicker } from './lightFlicker.ts';
+import { mirrorPropSide, placeFrameArea, propBounds, propDepth } from './propGeometry.ts';
+import { interactionPointAt, standPointAt } from './propInteraction.ts';
+import { stockCapacityFor } from './propStock.ts';
 
 export interface PropState {
   /** Switched on. Only used by switchable props. */
@@ -21,30 +24,14 @@ export interface PropState {
 }
 
 /** How a prop starts unless room.json says otherwise. */
-export const DEFAULT_PROP_STATE: Readonly<PropState> = { on: true, broken: false };
+const DEFAULT_PROP_STATE: Readonly<PropState> = { on: true, broken: false };
 export type PropLayer = 'scene' | 'foreground';
 
 export function isPropLayer(value: unknown): value is PropLayer {
   return value === 'scene' || value === 'foreground';
 }
 
-const DEFAULT_STOCK_CAPACITY = 12;
-const INTERACTION_GAP = 4;
-const INTERACTION_SNAP_DISTANCE = 16;
 const FLIPPED_FACING: Record<Facing, Facing> = { left: 'right', right: 'left', front: 'front', back: 'back' };
-
-/**
- * Old-fluorescent flicker: every working light has a small chance per second to strobe
- * on and off for a short burst, in irregular phases. Visual only (see Prop.flickerOff).
- */
-export const LIGHT_FLICKER = {
-  /** Chance per second that a lit light starts a flicker burst. */
-  chance: 1 / 120,
-  /** How long one burst lasts, in seconds. */
-  duration: { min: 0.5, max: 2 },
-  /** How long each dark or bright phase within a burst lasts, in seconds. */
-  phase: { min: 0.04, max: 0.16 },
-} as const;
 
 /** A prop as room.json places it. */
 export interface PlacedProp {
@@ -67,57 +54,6 @@ export interface PlacedProp {
   brokenLook?: boolean;
   /** Starting state, only where it differs from DEFAULT_PROP_STATE. */
   start?: Partial<PropState>;
-}
-
-/** A frame-relative area (authored on the unflipped artwork) in room coordinates. */
-export function placeFrameArea(prop: PlacedProp, area: Rect): Rect {
-  const placed = prop.flip ? mirrorArea(area, prop.w) : area;
-  return { x: prop.x + placed.x, y: prop.y + placed.y, w: placed.w, h: placed.h };
-}
-
-/** Inverse of placeFrameArea: a room area as frame-relative, unflipped coordinates. */
-export function frameAreaOf(prop: PlacedProp, area: Rect): Rect {
-  const local = { x: area.x - prop.x, y: area.y - prop.y, w: area.w, h: area.h };
-  return prop.flip ? mirrorArea(local, prop.w) : local;
-}
-
-/** Visible bounds in room coordinates, with frame padding and mirroring accounted for. */
-export function propBounds(prop: PlacedProp): Rect {
-  return placeFrameArea(prop, prop.artBounds ?? { x: 0, y: 0, w: prop.w, h: prop.h });
-}
-
-function depthLine(prop: PlacedProp): PropType['depthLine'] {
-  const line = propTypeOf(prop.type).depthLine;
-  if (line && ![line.from.x, line.from.y, line.to.x, line.to.y].every(Number.isFinite)) {
-    throw new Error(`${prop.type}: depthLine endpoints must have finite coordinates.`);
-  }
-  if (line && line.from.x === line.to.x) {
-    throw new Error(`${prop.type}: depthLine endpoints must have different x coordinates.`);
-  }
-  return line;
-}
-
-/** Frontmost depth used for seated occupants and emitted particles. */
-export function propDepth(prop: PlacedProp): number {
-  const bounds = propBounds(prop);
-  const line = depthLine(prop);
-  return line
-    ? Math.max(bounds.y + bounds.h, prop.y + line.from.y, prop.y + line.to.y)
-    : bounds.y + bounds.h;
-}
-
-/** Floor depth at a screen x coordinate; an angled edge is clamped at its endpoints. */
-export function propDepthAt(prop: PlacedProp, x: number): number {
-  const line = depthLine(prop);
-  if (!line) return propDepth(prop);
-  const fromX = prop.x + (prop.flip ? prop.w - line.from.x : line.from.x);
-  const toX = prop.x + (prop.flip ? prop.w - line.to.x : line.to.x);
-  const t = Math.max(0, Math.min(1, (x - fromX) / (toX - fromX)));
-  return prop.y + line.from.y + (line.to.y - line.from.y) * t;
-}
-
-export function mirrorPropSide(side: PropSide): PropSide {
-  return side === 'left' ? 'right' : side === 'right' ? 'left' : side;
 }
 
 export class Prop implements PlacedProp {
@@ -144,9 +80,7 @@ export class Prop implements PlacedProp {
   private readonly sheetSwitchable: boolean;
   private pendingBreaks = 0;
   private powerSource: () => LevelPower = () => 'normal';
-  private flickerLeft = 0;
-  private flickerPhaseLeft = 0;
-  private flickerDark = false;
+  private readonly flicker = new LightFlicker();
   private confirmationLeft = 0;
   private readonly users = new Set<VoreActor>();
   readonly stockCapacity: number;
@@ -167,16 +101,7 @@ export class Prop implements PlacedProp {
     if (data.brokenLook === true) this.brokenLook = true;
     if (data.start && Object.keys(data.start).length) this.start = { ...data.start };
     this.on = this.switchable ? data.start?.on ?? DEFAULT_PROP_STATE.on : DEFAULT_PROP_STATE.on;
-    const { dispenses, creatureProvision, stockCapacity } = this.kind;
-    if (creatureProvision && (dispenses || !Number.isFinite(creatureProvision.seconds) || creatureProvision.seconds <= 0 ||
-      !Number.isFinite(creatureProvision.fraction) || creatureProvision.fraction <= 0 || creatureProvision.fraction > 1)) {
-      throw new Error(`${this.type}: a creature provision needs a positive duration, a fraction in (0, 1], and no item dispenser.`);
-    }
-    const stocked = dispenses || creatureProvision;
-    this.stockCapacity = stocked ? stockCapacity ?? DEFAULT_STOCK_CAPACITY : 0;
-    if (stocked && (!Number.isSafeInteger(this.stockCapacity) || this.stockCapacity <= 0)) {
-      throw new Error(`${this.type}: stock capacity must be a positive integer.`);
-    }
+    this.stockCapacity = stockCapacityFor(this.type, this.kind);
     this.remainingStock = this.stockCapacity;
     if (data.start?.broken) this.statuses.apply('broken');
     this.pendingBreaks = 0;
@@ -193,6 +118,11 @@ export class Prop implements PlacedProp {
 
   get kind(): PropType {
     return propTypeOf(this.type);
+  }
+
+  /** The type id as it reads in log lines and activities, e.g. "vending machine". */
+  get displayName(): string {
+    return this.type.replaceAll('_', ' ');
   }
 
   /** Claims the prop only after reaching its entrance. */
@@ -233,11 +163,11 @@ export class Prop implements PlacedProp {
 
   get powered(): boolean {
     return !this.electric || this.powerSource() === 'normal'
-      || (this.type === 'light' && this.powerSource() === 'backup');
+      || (this.kind.lighting === true && this.powerSource() === 'backup');
   }
 
   get emergency(): boolean {
-    return this.type === 'light' && this.powerSource() === 'backup' && !this.broken;
+    return this.kind.lighting === true && this.powerSource() === 'backup' && !this.broken;
   }
 
   get breakable() {
@@ -251,7 +181,7 @@ export class Prop implements PlacedProp {
 
   /** Mid-flicker right now. */
   get flickering(): boolean {
-    return this.flickerLeft > 0;
+    return this.flicker.active;
   }
 
   /**
@@ -259,33 +189,13 @@ export class Prop implements PlacedProp {
    * are unchanged, like emergency lighting (see Room.visualDarkness).
    */
   get flickerOff(): boolean {
-    return this.flickering && this.flickerDark;
+    return this.flicker.off;
   }
 
   /** Rolls for, and advances, an old-fluorescent flicker. Only lit lights on mains power flicker. */
   updateFlicker(dt: number) {
-    if (this.type !== 'light' || !this.lit || this.emergency) {
-      this.flickerLeft = 0;
-      this.flickerDark = false;
-      return;
-    }
-    if (!this.flickering) {
-      if (!chance(Math.min(1, LIGHT_FLICKER.chance * dt))) return;
-      this.flickerLeft = range(LIGHT_FLICKER.duration.min, LIGHT_FLICKER.duration.max);
-      this.flickerPhaseLeft = range(LIGHT_FLICKER.phase.min, LIGHT_FLICKER.phase.max);
-      this.flickerDark = true;
-      return;
-    }
-    this.flickerLeft -= dt;
-    if (!this.flickering) {
-      this.flickerDark = false;
-      return;
-    }
-    this.flickerPhaseLeft -= dt;
-    if (this.flickerPhaseLeft <= 0) {
-      this.flickerDark = !this.flickerDark;
-      this.flickerPhaseLeft = range(LIGHT_FLICKER.phase.min, LIGHT_FLICKER.phase.max);
-    }
+    if (!this.kind.lighting || !this.lit || this.emergency) this.flicker.stop();
+    else this.flicker.update(dt);
   }
 
   /** Powered, unbroken, and switched on if it has a switch. */
@@ -408,24 +318,7 @@ export class Prop implements PlacedProp {
 
   /** Preferred standing point before snapping to the walkable floor. */
   get interactionPoint(): Point {
-    return this.interactionPointAt(0.5);
-  }
-
-  private interactionPointAt(position: number): Point {
-    if (!Number.isFinite(position) || position < 0 || position > 1) {
-      throw new Error(`${this.type}: interaction position must be between 0 and 1.`);
-    }
-    const bounds = this.bounds;
-    const center = {
-      x: bounds.x + bounds.w * (this.flip ? 1 - position : position),
-      y: bounds.y + bounds.h * position,
-    };
-    switch (this.side) {
-      case 'top': return { x: center.x, y: bounds.y - INTERACTION_GAP };
-      case 'bottom': return { x: center.x, y: bounds.y + bounds.h + INTERACTION_GAP };
-      case 'left': return { x: bounds.x - INTERACTION_GAP, y: center.y };
-      case 'right': return { x: bounds.x + bounds.w + INTERACTION_GAP, y: center.y };
-    }
+    return interactionPointAt(this, 0.5);
   }
 
   get interactionFacing(): 'front' | 'back' | 'left' | 'right' {
@@ -435,18 +328,7 @@ export class Prop implements PlacedProp {
 
   /** Where someone stands to use or repair the prop, or null if its configured side is inaccessible. */
   standPoint(room: Room, position = 0.5): Point | null {
-    const point = this.interactionPointAt(position);
-    if (!this.interactionSide && !this.kind.interactionSide) return room.nearestWalkable(point);
-    const bounds = this.bounds;
-    const onSide = (candidate: Point) => {
-      switch (this.side) {
-        case 'top': return candidate.y <= bounds.y;
-        case 'bottom': return candidate.y >= bounds.y + bounds.h;
-        case 'left': return candidate.x <= bounds.x;
-        case 'right': return candidate.x >= bounds.x + bounds.w;
-      }
-    };
-    return room.nearbyWalkable(point, INTERACTION_SNAP_DISTANCE, onSide);
+    return standPointAt(this, room, position);
   }
 
   /** Returns whether anything changed. */

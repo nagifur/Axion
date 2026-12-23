@@ -1,7 +1,7 @@
 // A room the simulation runs in, built from its folder in src/sim_assets/rooms/:
 // the nav map decides where feet can go and where the exits are, room.json places the props.
 
-import type { DoorSide, NavMapData, Point, Rect } from './navMap.ts';
+import type { DoorSide, NavExit, NavMapData, Point, Rect } from './navMap.ts';
 import type { RoomShape } from './roomShape.ts';
 import { segmentIntersectsRect } from './navMap.ts';
 import { NavGrid } from './pathfinding.ts';
@@ -110,6 +110,12 @@ export interface ElevatorOpening extends Rect {
 /** Pixels kept free between feet and the edge of the floor, so bodies don't clip into walls. */
 const EDGE_MARGIN = { x: 8, y: 3 };
 const GRID_CELL = 4;
+/** Distance in pixels between the floor checks along a straight walk (see lineClear). */
+const LINE_CHECK_SPACING = 2;
+/** Where an escorted follower stands relative to the leader's feet. */
+const ESCORT_OFFSET = { x: 14, y: 2 };
+/** Offsets from the bottom edge of an elevator opening: feet inside the car, the layer-switch line, and the waiting spot. */
+const ELEVATOR_OFFSET = { inside: -2, threshold: 2, front: 12 };
 
 export type Direction = 'up' | 'down';
 /** Deeper levels have higher numbers, so going to a higher level number is going down. */
@@ -195,29 +201,34 @@ export class Room {
 
     const doors: Door[] = [];
     for (const exit of data.nav.exits) {
-      if (exit.kind === 'door') {
-        const side = exit.side ?? 'west';
-        const inside = this.nearestWalkable(exit.threshold);
-        const config = data.doors?.[exit.id];
-        doors.push({
-          id: exit.id, side, inside, outside: doorwayPoint(side, inside, exit.base), to: data.links?.[exit.id],
-          ...(config?.cell ? { cell: true } : {}),
-          ...(config ? { appearance: doorAppearance(side, exit.bounds, config) } : {}),
-        });
-        continue;
-      }
-      const { x, y, w, h } = exit.bounds;
-      const centerX = Math.round(x + w / 2);
-      this.elevator = {
-        x, y, w, h,
-        shaft: data.elevator?.shaft,
-        big: data.elevator?.big ?? false,
-        inside: { x: centerX, y: y + h - 2 },
-        thresholdY: y + h + 2,
-        front: this.nearestWalkable({ x: centerX, y: y + h + 12 }, exit.threshold),
-      };
+      if (exit.kind === 'door') doors.push(this.buildDoor(exit, data));
+      else this.elevator = this.buildElevator(exit, data.elevator);
     }
     this.doors = doors;
+  }
+
+  private buildDoor(exit: NavExit, data: RoomData): Door {
+    const side = exit.side ?? 'west';
+    const inside = this.nearestWalkable(exit.threshold);
+    const config = data.doors?.[exit.id];
+    return {
+      id: exit.id, side, inside, outside: doorwayPoint(side, inside, exit.base), to: data.links?.[exit.id],
+      ...(config?.cell ? { cell: true } : {}),
+      ...(config ? { appearance: doorAppearance(side, exit.bounds, config) } : {}),
+    };
+  }
+
+  private buildElevator(exit: NavExit, config: RoomData['elevator']): ElevatorOpening {
+    const { x, y, w, h } = exit.bounds;
+    const centerX = Math.round(x + w / 2);
+    return {
+      x, y, w, h,
+      shaft: config?.shaft,
+      big: config?.big ?? false,
+      inside: { x: centerX, y: y + h + ELEVATOR_OFFSET.inside },
+      thresholdY: y + h + ELEVATOR_OFFSET.threshold,
+      front: this.nearestWalkable({ x: centerX, y: y + h + ELEVATOR_OFFSET.front }, exit.threshold),
+    };
   }
 
   get label() {
@@ -436,7 +447,7 @@ export class Room {
 
   /** Where an escorted follower stands: beside `leader` on open floor, else on the leader (thresholds, elevator cars). */
   escortSpot(leader: Point & { alpha: number; layer: string }): Point {
-    const beside = { x: leader.x - 14, y: leader.y + 2 };
+    const beside = { x: leader.x - ESCORT_OFFSET.x, y: leader.y + ESCORT_OFFSET.y };
     return leader.layer === 'room' && leader.alpha === 1 && this.isWalkable(beside) &&
       this.sameFloorArea(leader, beside) ? beside : leader;
   }
@@ -453,7 +464,7 @@ export class Room {
   lineClear(from: Point, to: Point): boolean {
     if (!this.isWalkable(from) || !this.isWalkable(to)) return false;
     if (this.blocked.some((rect) => segmentIntersectsRect(from, to, rect))) return false;
-    const steps = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 2);
+    const steps = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / LINE_CHECK_SPACING);
     for (let i = 1; i < steps; i++) {
       const t = i / steps;
       if (!this.isWalkable({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t })) return false;

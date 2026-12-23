@@ -28,7 +28,7 @@ function shock(agent: Agent, world: World, prop: Prop, probability: number): boo
     || world.time < (nextShockAt.get(agent) ?? 0) || !chance(probability)) return false;
   if (!agent.statuses.apply('shocked')) return false;
   nextShockAt.set(agent, world.time + agent.statuses.actionBlockRemaining + SHOCK_RECOVERY_SECONDS);
-  world.log(`${agent.character.name} was shocked by the broken ${prop.type.replaceAll('_', ' ')} in the ${agent.room.name}.`, 'warn');
+  world.log(`${agent.character.name} was shocked by the broken ${prop.displayName} in the ${agent.room.name}.`, 'warn');
   return true;
 }
 

@@ -1,7 +1,9 @@
+// Browser image loading, plus the pixel tools drawing and picking share: alpha masks, recolours and scratch canvases.
+
 import { isPassageDoorAsset } from '../facility/door.ts';
 import type { Rect } from '../rooms/navMap.ts';
-import { itemArtworkBounds, type ItemImage } from './itemSprites.ts';
-import { hasPropLook, needsPropCellOccupancy, propArtworkBounds, propCellOccupancy, propCellSize, propFrame, propFrames, type PropLook, type PropSheetImage } from './sprites.ts';
+import { ITEM_ASSET_PREFIX, itemArtworkBounds, itemFileOf, type ItemImage } from './itemSprites.ts';
+import { hasPropLook, needsPropCellOccupancy, propArtworkBounds, propCellOccupancy, propCellSize, propFrame, propFrames, type PropLook, type PropSheetImage } from '../props/propSprites.ts';
 
 /** Images by name: room, foreground, actor and prop sheets, "item:<type>", "particle:<file>" and "remains:<look>". */
 export type Assets = Record<string, HTMLImageElement>;
@@ -15,7 +17,7 @@ function assetKind(name: string): AssetKind {
   if (name === 'character' || name === 'creature' || name === 'security') return 'actor';
   if (name.startsWith('room:')) return 'room';
   if (name.startsWith('foreground:')) return 'foreground';
-  if (name.startsWith('item:')) return 'item';
+  if (name.startsWith(ITEM_ASSET_PREFIX)) return 'item';
   if (name.startsWith('particle:')) return 'particle';
   if (name.startsWith('remains:')) return 'remains';
   return 'prop';
@@ -49,6 +51,9 @@ export function context(canvas: Canvas, readback = false) {
   ctx.imageSmoothingEnabled = false;
   return ctx;
 }
+
+/** The frame covering an entire image. */
+export const wholeImage = (image: SizedImage): Rect => ({ x: 0, y: 0, w: image.width, h: image.height });
 
 /** RGBA pixels of one frame of an image. */
 function framePixels(image: CanvasImageSource, frame: Rect): Uint8ClampedArray {
@@ -121,30 +126,34 @@ export class FrameAlphaMasks {
   }
 }
 
+/** Validates sheet layouts and keeps the pixel data later drawing and picking need, so a bad sprite fails at load, not mid-frame. */
+function inspectAsset(name: string, image: HTMLImageElement & PropSheetImage & ItemImage) {
+  const kind = assetKind(name);
+  if (kind === 'item') {
+    image.itemBounds = itemArtworkBounds(itemFileOf(name), image, framePixels(image, wholeImage(image)));
+  }
+  if (kind === 'prop') {
+    const needsCells = needsPropCellOccupancy(name, image);
+    if (!isPassageDoorAsset(name) && !needsCells) propFrames(name, image);
+    const pixels = framePixels(image, wholeImage(image));
+    inspectedPixels.set(image, pixels);
+    if (needsCells) {
+      image.propCells = propCellOccupancy(image, pixels, propCellSize(name));
+    }
+    if (!isPassageDoorAsset(name)) image.propBounds = propArtworkBounds(name, image, pixels);
+  }
+  if ((kind === 'actor' || kind === 'prop') && !inspectedPixels.has(image)) {
+    inspectedPixels.set(image, framePixels(image, wholeImage(image)));
+  }
+}
+
 export function loadAssets(urls: Record<string, string>): Promise<Assets> {
   const entries = Object.entries(urls).map(([name, url]) => new Promise<[string, HTMLImageElement]>((resolve, reject) => {
     const image: HTMLImageElement & PropSheetImage & ItemImage = new Image();
     image.decoding = 'async';
     image.onload = () => {
       try {
-        // Validate sheet layouts up front so a bad sprite fails at load, not mid-frame.
-        const kind = assetKind(name);
-        if (kind === 'item') {
-          image.itemBounds = itemArtworkBounds(name.slice('item:'.length), image, framePixels(image, { x: 0, y: 0, w: image.width, h: image.height }));
-        }
-        if (kind === 'prop') {
-          const needsCells = needsPropCellOccupancy(name, image);
-          if (!isPassageDoorAsset(name) && !needsCells) propFrames(name, image);
-          const pixels = framePixels(image, { x: 0, y: 0, w: image.width, h: image.height });
-          inspectedPixels.set(image, pixels);
-          if (needsCells) {
-            image.propCells = propCellOccupancy(image, pixels, propCellSize(name));
-          }
-          if (!isPassageDoorAsset(name)) image.propBounds = propArtworkBounds(name, image, pixels);
-        }
-        if ((kind === 'actor' || kind === 'prop') && !inspectedPixels.has(image)) {
-          inspectedPixels.set(image, framePixels(image, { x: 0, y: 0, w: image.width, h: image.height }));
-        }
+        inspectAsset(name, image);
         resolve([name, image]);
       } catch (error) {
         reject(error);

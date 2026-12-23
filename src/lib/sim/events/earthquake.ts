@@ -28,6 +28,49 @@ interface EarthquakeState {
 const states = new WeakMap<World, EarthquakeState>();
 const rollRate = (rate: number, dt: number) => chance(-Math.expm1(-rate * dt));
 
+function tripAgents(world: World, dt: number) {
+  for (const agent of world.agents) {
+    if (!agent.exposed || agent.ghost || agent.dead || agent.statuses.blocksActions ||
+      agent.tripping || agent.sitting || !agent.interruptible || agent.staffEscort || agent.conversation) continue;
+    if (rollRate(EARTHQUAKE.tripRate, dt)) agent.interrupt(world, trip('earthquake'));
+  }
+}
+
+function breakProps(world: World, room: Room, dt: number) {
+  for (const prop of room.props) {
+    if (!prop.breakable || prop.broken || !rollRate(EARTHQUAKE.propBreakRate, dt)) continue;
+    if (prop.break()) world.log(`Earthquake broke the ${prop.type} in the ${room.name}.`, 'warn');
+  }
+}
+
+function dropDebris(world: World, state: EarthquakeState, room: Room, dt: number) {
+  const delay = (state.debrisDelays.get(room) ?? 0) - dt;
+  if (delay > 0) {
+    state.debrisDelays.set(room, delay);
+    return;
+  }
+  // At most one burst per room per frame, even after a long frame or hidden tab.
+  world.particles.burst(room, EARTHQUAKE.debris.set, {
+    x: 0, y: EARTHQUAKE.debris.ceilingY, w: room.width, h: 0,
+  });
+  state.debrisDelays.set(room,
+    range(EARTHQUAKE.debris.intervalSeconds.min, EARTHQUAKE.debris.intervalSeconds.max));
+}
+
+/** Lets go of doors held open long enough, then throws more open. */
+function shakeDoors(world: World, state: EarthquakeState, doors: Set<PassageDoor>, dt: number) {
+  for (const [door, until] of state.heldDoors) {
+    if (world.time < until) continue;
+    door.releaseOpen(state);
+    state.heldDoors.delete(door);
+  }
+  for (const door of doors) {
+    if (door.forcedOpen || door.broken || door.open > 0 || !rollRate(EARTHQUAKE.doorOpenRate, dt)) continue;
+    door.forceOpen(state);
+    state.heldDoors.set(door, world.time + range(EARTHQUAKE.doorHoldSeconds.min, EARTHQUAKE.doorHoldSeconds.max));
+  }
+}
+
 export const EARTHQUAKE_EVENT: EventDefinition<World> = {
   label: 'Earthquake',
   duration: EARTHQUAKE.duration,
@@ -44,46 +87,17 @@ export const EARTHQUAKE_EVENT: EventDefinition<World> = {
     const state = states.get(world);
     if (!state) throw new Error('Active earthquake has no simulation state.');
 
-    for (const agent of world.agents) {
-      if (!agent.exposed || agent.ghost || agent.dead || agent.statuses.blocksActions ||
-        agent.tripping || agent.sitting || !agent.interruptible || agent.staffEscort || agent.conversation) continue;
-      if (rollRate(EARTHQUAKE.tripRate, dt)) agent.interrupt(world, trip('earthquake'));
-    }
-
+    tripAgents(world, dt);
     const doors = new Set<PassageDoor>();
     for (const room of world.rooms) {
-      for (const prop of room.props) {
-        if (!prop.breakable || prop.broken || !rollRate(EARTHQUAKE.propBreakRate, dt)) continue;
-        if (prop.break()) world.log(`Earthquake broke the ${prop.type} in the ${room.name}.`, 'warn');
-      }
+      breakProps(world, room, dt);
       for (const door of room.doors) {
         const passage = world.passageDoorFor(door);
         if (passage) doors.add(passage);
       }
-
-      const delay = (state.debrisDelays.get(room) ?? 0) - dt;
-      if (delay > 0) {
-        state.debrisDelays.set(room, delay);
-        continue;
-      }
-      // At most one burst per room per frame, even after a long frame or hidden tab.
-      world.particles.burst(room, EARTHQUAKE.debris.set, {
-        x: 0, y: EARTHQUAKE.debris.ceilingY, w: room.width, h: 0,
-      });
-      state.debrisDelays.set(room,
-        range(EARTHQUAKE.debris.intervalSeconds.min, EARTHQUAKE.debris.intervalSeconds.max));
+      dropDebris(world, state, room, dt);
     }
-
-    for (const [door, until] of state.heldDoors) {
-      if (world.time < until) continue;
-      door.releaseOpen(state);
-      state.heldDoors.delete(door);
-    }
-    for (const door of doors) {
-      if (door.forcedOpen || door.broken || door.open > 0 || !rollRate(EARTHQUAKE.doorOpenRate, dt)) continue;
-      door.forceOpen(state);
-      state.heldDoors.set(door, world.time + range(EARTHQUAKE.doorHoldSeconds.min, EARTHQUAKE.doorHoldSeconds.max));
-    }
+    shakeDoors(world, state, doors, dt);
   },
   onEnd(world) {
     const state = states.get(world);

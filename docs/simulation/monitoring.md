@@ -155,7 +155,7 @@ plan, and the heading reads `Level N · Floor overview · K cameras`.
   another level (see [Riding the lift](#riding-the-lift)). PageUp moves to the next level
   number and PageDown to the previous one, as before.
 - Each tile shows its camera code, title, head count and chips (Lift, power, breach). Labels
-  drop detail as tiles shrink (`OVERVIEW_LABELS`). The HUD (top right, with the door legend)
+  drop detail as tiles shrink (`OVERVIEW_LABELS` in `monitorOverviewDeck.ts`). The HUD (top right, with the door legend)
   sums who is on camera on the level. The controls hint stays up until the first scroll, drag
   or key press.
 - A fitted floor stays clear of its corner overlays: if the HUD or the vitals panel
@@ -187,12 +187,24 @@ Connectors are orthogonal and routed through channels with keep-out regions so t
 through a room. Doors leading off-level become short stubs. Parts of a level that no door
 connects sit side by side. Every spacing value lives in `FLOOR_PLAN_STYLE`.
 `planFacility(rooms)` returns one plan per level. It is pure and deterministic, and is
-covered by `tests/sim-floor-plan.test.mjs`.
+covered by `tests/sim-floor-plan.test.mjs`. `floorPlan.ts` is the entry point (`planFloor`,
+`planFacility`); the pieces sit beside it: `floorPlanTypes.ts` (the plan's shapes and
+`FLOOR_PLAN_STYLE`), `floorPlanGeometry.ts` (wall coordinates, door ports, `resolvePlacement`),
+`floorPlanLayout.ts` (`LevelLayout`: placement, banks and connector routing) and
+`floorPlanJoins.ts` (`dockOffset` and `stackFloors`, for glides).
 
 **Runtime.** [`monitorOverview.ts`](../../src/lib/sim/monitoring/overview/monitorOverview.ts) (`FloorOverview`)
-coordinates camera transitions, framing and feed refreshes. Its collaborators have
+sequences opening, closing, floor changes and landing. Its collaborators have
 separate ownership:
 
+- [`monitorOverviewCamera.ts`](../../src/lib/sim/monitoring/overview/monitorOverviewCamera.ts) owns the
+  view over the plane: fitting a floor around the page's chrome, clamping, eased moves and the plane's transform.
+- [`monitorOverviewGlide.ts`](../../src/lib/sim/monitoring/overview/monitorOverviewGlide.ts) starts a
+  camera glide (docked doorway, fly over the plan, or lift ride) and steps the camera along it.
+- [`monitorOverviewFeeds.ts`](../../src/lib/sim/monitoring/overview/monitorOverviewFeeds.ts) redraws the
+  tiles through the shared `Renderer`, in `scheduleTiles` priority order and within the `DrawBudget`.
+- [`monitorOverviewHud.ts`](../../src/lib/sim/monitoring/overview/monitorOverviewHud.ts) owns the heading,
+  head count, door legend, controls hint and the lift's floor indicator.
 - [`monitorOverviewScene.ts`](../../src/lib/sim/monitoring/overview/monitorOverviewScene.ts) owns the
   transformed plane, floor decks, doorway docking and lift stacking/cleanup.
   Use `tileOf` and `placed` for tiles on any deck, not just the home floor.
@@ -214,8 +226,8 @@ hovered and occupied feeds. The per-frame budget backs off when frames run long.
 math (`fitView`, `frameView`, `zoomAbout`, `interpolateView`) is pure and tested in
 `tests/sim-overview-view.test.mjs`; transition, docking, cleanup and reduced-motion
 integration is covered by `tests/sim-monitor-overview.test.mjs`.
-Motion timings are in `OVERVIEW_MOTION` and zoom limits in
-`OVERVIEW_ZOOM`. With `prefers-reduced-motion` or the site's animation toggle off,
+Motion timings (`OVERVIEW_MOTION`) and zoom limits (`OVERVIEW_ZOOM`) are both in
+`overviewView.ts`. With `prefers-reduced-motion` or the site's animation toggle off,
 transitions jump straight to their end.
 
 `monitorViewport.ts` exposes the overview as an optional `FloorZoom` delegate (`setFloor`):
@@ -251,7 +263,7 @@ instead:
 - **Docking.** The destination tile is moved (CSS `translate`) so the two rooms touch at that
   door, and the camera slides straight through it (`slidePath`, which pulls back slightly by
   `CAMERA_GLIDE.slidePullBack`). `planFloor` records every shared doorway as a `PlanDock` on
-  `FloorPlan.docks` (look them up with `docksOf`).
+  `FloorPlan.docks` (`OverviewScene.dockBetween` looks them up).
 - **Placement.** `dockOffset` lines up the door floor points (`exit.base`) along the wall. It
   then presses the rooms together across the wall until their painted art touches, plus
   `FLOOR_PLAN_STYLE.dockGap`. Offsets in the two directions are exact inverses.
@@ -285,7 +297,7 @@ Floors dock at their lift shafts the way rooms dock at doors. Moving to a camera
 level (a lift exit arrow, a floor button, following someone who took the lift) rides the
 elevator instead of cutting:
 
-- **Stacking.** `stackFloors(floors, home, gap)` in `floorPlan.ts` places each floor's plan
+- **Stacking.** `stackFloors(floors, home, gap)` in `floorPlanJoins.ts` places each floor's plan
   above or below the home floor so the chosen lift shaft lines up vertically, `LIFT_RIDE.gap`
   apart, deeper levels lower. It is pure and tested. `shaftBetween` picks the shaft: the lift in
   the rooms being left and entered first, then any shaft that stops on both floors.
@@ -328,8 +340,13 @@ popups. The feature lives in [`monitoring/feedback/`](../../src/lib/sim/monitori
 
 | File | Role |
 | --- | --- |
-| [`feedbackTuning.ts`](../../src/lib/sim/monitoring/feedback/feedbackTuning.ts) | **Data only.** Palette, easings, `FEEDBACK_CUES`, `RETICLES`, `CARRY_FEEL`, `FEEDBACK_LIMITS`. Tune here. |
-| [`feedback.ts`](../../src/lib/sim/monitoring/feedback/feedback.ts) | `InteractionFeedback` runtime and `dropCue` (maps a drop result to a cue id). |
+| [`feedbackTuning.ts`](../../src/lib/sim/monitoring/feedback/feedbackTuning.ts) | **Data only.** Palette, easings, `FEEDBACK_CUES`, `RETICLES`, `CARRY_FEEL`, the popup, spark, mark and tether `*_FEEL` numbers, `FEEDBACK_LIMITS`. Tune here. |
+| [`feedback.ts`](../../src/lib/sim/monitoring/feedback/feedback.ts) | `InteractionFeedback`: the runtime that owns the clock and live cues and hands each effect to the modules below. |
+| [`feedbackCues.ts`](../../src/lib/sim/monitoring/feedback/feedbackCues.ts) | `LiveCue`, `dropCue` (maps a drop result to a cue id), colour and text helpers, and the renderer/scene interfaces the effects share. |
+| [`feedbackReticles.ts`](../../src/lib/sim/monitoring/feedback/feedbackReticles.ts) | `Reticles`: hover, selection and follow brackets. |
+| [`feedbackCarry.ts`](../../src/lib/sim/monitoring/feedback/feedbackCarry.ts) | The carried actor's swing pose and landing preview. |
+| [`feedbackSparks.ts`](../../src/lib/sim/monitoring/feedback/feedbackSparks.ts) | `SparkField`: pixel debris. |
+| [`feedbackPopups.ts`](../../src/lib/sim/monitoring/feedback/feedbackPopups.ts) | `PopupLayer`: the floating DOM text. |
 | [`feedbackDraw.ts`](../../src/lib/sim/monitoring/feedback/feedbackDraw.ts) | Pixel-grid canvas primitives (rings, brackets, marks, dotted tethers, sparks). |
 
 - **Cues** are one-shot reactions keyed by id (`select`, `follow`, `pickup`, `refused`,
@@ -363,7 +380,7 @@ popups. The feature lives in [`monitoring/feedback/`](../../src/lib/sim/monitori
 
 Selecting an agent or creature slides a HUD into the feed's top-left corner
 ([`monitorVitals.ts`](../../src/lib/sim/monitoring/monitorVitals.ts), styled in
-[`monitoring.astro`](../../src/pages/monitoring.astro) under `.monitor-vitals`). It shows the
+[`monitoring.css`](../../src/styles/monitoring.css) under `.monitor-vitals`). It shows the
 name (same name and tint as the name tag, via `actorIdentity` in `monitorTags.ts`), the
 camera they are on when it isn't the one being watched, a health bar, thin stamina
 and mana lines, and one row per status effect. Esc clears the selection
@@ -500,7 +517,8 @@ threshold still leaves fading or boarding to a later update.
 The `ElevatorOpening` type in [`room.ts`](../../src/lib/sim/rooms/room.ts) describes
 room geometry; the `Elevator` class in [`elevator.ts`](../../src/lib/sim/facility/elevator.ts)
 owns the car's requests and animation state.
-`World` owns off-camera journeys between cars. Removing an agent cancels its pending
+`World` owns off-camera journeys between cars through
+[`ElevatorRides`](../../src/lib/sim/facility/elevatorRides.ts). Removing an agent cancels its pending
 journey as well as its camera membership, so a later arrival cannot restore a removed
 passenger. Death alone does not cancel a journey; the body still arrives.
 
@@ -531,9 +549,9 @@ main extension points are:
 | --- | --- |
 | `DEFAULT_BEHAVIOR`, `BEHAVIOR_RULES` in [`roster.ts`](../../src/lib/sim/actors/roster.ts) | Baseline staff behavior and ordered trait/species matches. Matching rules merge `values`; later matches win. Behavior fields include speed, nap chance, clumsiness, sociability, ghosting and `meow` (the idle meow weight; cats/felines get `1`). |
 | `SIM_OVERRIDES` in [`roster.ts`](../../src/lib/sim/actors/roster.ts) | Per-profile behavior, starting items, vore settings and trespass responses, keyed by profile slug. Behavior overrides apply after trait rules. |
-| `AGENT_ACTIVITIES` in [`planning.ts`](../../src/lib/sim/actors/planning.ts) | Named ordinary activities with `weight(context)` and `build(context)`. Add or replace entries without editing the planner. |
-| `CREATURE_TUNING` in [`creature.ts`](../../src/lib/sim/actors/creature.ts) | Movement, attack damage/reach/timing, roaming and door behavior. Existing containment-class chance tables remain independently configurable. |
-| `VORE_PROFILE_RULES`, `VORE_STAFF_RULES`, `VORE_TYPES`, `VORE_TUNING` in [`vore.ts`](../../src/lib/sim/vore/vore.ts) | Size/capacity defaults, staff restrictions, type definitions and lifecycle tuning. |
+| `AGENT_ACTIVITIES` in [`agentActivities.ts`](../../src/lib/sim/actors/agentActivities.ts) | Named ordinary activities with `weight(context)` and `build(context)`. Add or replace entries without editing the planner. |
+| `CREATURE_TUNING` in [`creatureTuning.ts`](../../src/lib/sim/actors/creatureTuning.ts) | Movement, attack damage/reach/timing, roaming and door behavior. Existing containment-class chance tables remain independently configurable. |
+| `VORE_PROFILE_RULES`, `VORE_STAFF_RULES`, `VORE_TUNING` in [`vore.ts`](../../src/lib/sim/vore/vore.ts); `VORE_TYPES` in [`voreTypes.ts`](../../src/lib/sim/vore/voreTypes.ts) | Size/capacity defaults, staff restrictions, type definitions and lifecycle tuning. |
 
 For example, an activity can be appended at initialization:
 
@@ -653,7 +671,7 @@ item transfers, burnout and lighting updates; it is absent on dead, removed,
 swallowed and inside-elevator agents.
 
 Every lit light on mains power also has a small chance per second (`LIGHT_FLICKER`
-in [`prop.ts`](../../src/lib/sim/props/prop.ts)) to flicker like an old fluorescent tube:
+in [`lightFlicker.ts`](../../src/lib/sim/props/lightFlicker.ts)) to flicker like an old fluorescent tube:
 for 0.5–2 seconds it strobes between its on and off artwork in irregular
 0.04–0.16 second phases. When a room's last bright light is mid-dark-phase the
 camera dims through `room.visualDarkness`, but the effect is visual only —
@@ -665,29 +683,32 @@ never flicker.
 | [`src/sim_assets/`](../../src/sim_assets/) | Pixel art: `characters/`, `props/` (shared), `remains/` (what predators leave behind), and one folder per room in `rooms/`. |
 | [`characterSprites.ts`](../../src/lib/sim/rendering/characterSprites.ts) and [`itemSprites.ts`](../../src/lib/sim/rendering/itemSprites.ts) | Character frames, animation cycles and hand anchors; measured item crops and their registry. |
 | [`propSprites.ts`](../../src/lib/sim/props/propSprites.ts), [`propTypes.ts`](../../src/lib/sim/props/propTypes.ts) and [`propCollisions.ts`](../../src/lib/sim/props/propCollisions.ts) | Prop artwork frames, capabilities and seats, and collision areas edited by [`propCollisionEditor.ts`](../../src/lib/sim/editor/propCollisionEditor.ts). |
-| [`src/lib/sim/props/prop.ts`](../../src/lib/sim/props/prop.ts) | Placed props and their live state (on/off, broken). |
+| [`src/lib/sim/props/prop.ts`](../../src/lib/sim/props/prop.ts) | Placed props and their live state (on/off, broken). [`propGeometry.ts`](../../src/lib/sim/props/propGeometry.ts) places their frame, artwork and floor edge in the room, [`propInteraction.ts`](../../src/lib/sim/props/propInteraction.ts) finds where to stand, [`propStock.ts`](../../src/lib/sim/props/propStock.ts) checks dispenser capacity and [`lightFlicker.ts`](../../src/lib/sim/props/lightFlicker.ts) is the light flicker. |
 | [`src/lib/sim/actors/statusEffects.ts`](../../src/lib/sim/actors/statusEffects.ts) | Per-target effect instances: apply, refresh, tick, remove, and query. [`statusDefinitions.ts`](../../src/lib/sim/actors/statusDefinitions.ts) owns the effect catalog, eligibility, and hooks. |
 | [`src/lib/sim/props/electrical.ts`](../../src/lib/sim/props/electrical.ts) | Broken electrical prop exposure, shock chances, and recovery grace. |
 | [`src/lib/sim/rooms/navMap.ts`](../../src/lib/sim/rooms/navMap.ts) | Reads and checks nav maps at build time. |
-| [`src/lib/sim/rooms/roomLoader.ts`](../../src/lib/sim/rooms/roomLoader.ts) | Reads room folders and expands instances at build time. [`roomAssets.ts`](../../src/lib/sim/rooms/roomAssets.ts) reads and checks artwork; [`facilityLayout.ts`](../../src/lib/sim/rooms/facilityLayout.ts) links doors, checks shafts, and lays out the camera map without filesystem access. |
+| [`src/lib/sim/rooms/roomLoader.ts`](../../src/lib/sim/rooms/roomLoader.ts) | Reads room folders and expands instances at build time. [`roomJson.ts`](../../src/lib/sim/rooms/roomJson.ts) validates the plain-data parts of `room.json` (camera, exits, doors, elevator, instances); [`roomPlacements.ts`](../../src/lib/sim/rooms/roomPlacements.ts) reads and checks its props and items; [`roomAssets.ts`](../../src/lib/sim/rooms/roomAssets.ts) reads and checks artwork; [`facilityLayout.ts`](../../src/lib/sim/rooms/facilityLayout.ts) links doors, checks shafts, and lays out the camera map without filesystem access. |
 | [`src/lib/sim/rooms/room.ts`](../../src/lib/sim/rooms/room.ts) | Room geometry: walkable floor, exits, seats, and path finding. |
 | [`src/lib/sim/actors/roster.ts`](../../src/lib/sim/actors/roster.ts) | Profile → character conversion, trait rules, and per-character overrides. |
 | [`src/lib/sim/actors/schedule.ts`](../../src/lib/sim/actors/schedule.ts) | Editable daily routine, breaks, and per-character schedule overrides. |
-| [`src/lib/sim/actors/agent.ts`](../../src/lib/sim/actors/agent.ts) | Staff state, movement, and task execution. [`agentInventory.ts`](../../src/lib/sim/actors/agentInventory.ts) manages transfers between hand, storage, and floor. |
-| [`src/lib/sim/actors/creature.ts`](../../src/lib/sim/actors/creature.ts) | Creature state and action execution. [`creaturePlanning.ts`](../../src/lib/sim/actors/creaturePlanning.ts) chooses plans; [`creatureMotion.ts`](../../src/lib/sim/actors/creatureMotion.ts) moves and animates the actor. |
-| [`src/lib/sim/actors/planning.ts`](../../src/lib/sim/actors/planning.ts) | Decision making: new staff plans (`planNext`) and priority replacements (`planInterrupt`). |
+| [`src/lib/sim/actors/agent.ts`](../../src/lib/sim/actors/agent.ts) | Staff state and task execution. [`agentMotion.ts`](../../src/lib/sim/actors/agentMotion.ts) walks paths and spends stamina on running; [`agentInventory.ts`](../../src/lib/sim/actors/agentInventory.ts) manages transfers between hand, storage, and floor. |
+| [`src/lib/sim/actors/creature.ts`](../../src/lib/sim/actors/creature.ts) | Creature state and action execution. [`creaturePlanning.ts`](../../src/lib/sim/actors/creaturePlanning.ts) chooses plans; [`creatureMotion.ts`](../../src/lib/sim/actors/creatureMotion.ts) moves and animates the actor; [`creatureTuning.ts`](../../src/lib/sim/actors/creatureTuning.ts) holds its tuning tables. |
+| [`src/lib/sim/actors/planning.ts`](../../src/lib/sim/actors/planning.ts) | Decision making: new staff plans (`planNext`) and priority replacements (`planInterrupt`). [`agentActivities.ts`](../../src/lib/sim/actors/agentActivities.ts) holds the weighted ordinary activities and [`planningContext.ts`](../../src/lib/sim/actors/planningContext.ts) the room and route queries they share. |
 | [`src/lib/sim/facility/security.ts`](../../src/lib/sim/facility/security.ts) | Elevator watch, breach response, and escorts back to assigned cells. |
 | [`src/lib/sim/facility/trespass.ts`](../../src/lib/sim/facility/trespass.ts) | Reef's and guards' trespass response and staff escorts between floors. |
 | [`src/lib/sim/actors/tasks.ts`](../../src/lib/sim/actors/tasks.ts) | Basic tasks: walking, waiting, resting, falling, tripping, and prop breakage. |
 | [`src/lib/sim/facility/repairs.ts`](../../src/lib/sim/facility/repairs.ts) | Maintenance staff noticing, claiming, and repairing damaged equipment. |
 | [`src/lib/sim/items/itemTasks.ts`](../../src/lib/sim/items/itemTasks.ts) | Item tasks: using, picking up, setting down, and getting items from dispensers. |
 | [`src/lib/sim/actors/conversation.ts`](../../src/lib/sim/actors/conversation.ts) | Chats between two agents: meeting points, turns, and speech bubbles. |
-| [`src/lib/sim/vore/vore.ts`](../../src/lib/sim/vore/vore.ts) | Vore rules and tuning: roles from `vorePreference`, who may swallow whom, the ways of swallowing, and what prey do inside. |
+| [`src/lib/sim/vore/vore.ts`](../../src/lib/sim/vore/vore.ts) | Vore profiles and tuning: roles from `vorePreference`, size and staff rules, hunt rates. [`voreTypes.ts`](../../src/lib/sim/vore/voreTypes.ts) is the table of ways of swallowing; [`voreEligibility.ts`](../../src/lib/sim/vore/voreEligibility.ts) decides who may swallow whom right now; [`voreState.ts`](../../src/lib/sim/vore/voreState.ts) is each character's `VoreState` and what prey do inside. |
 | [`src/lib/sim/vore/voreSystem.ts`](../../src/lib/sim/vore/voreSystem.ts) | `world.vore`: hunts, swallowing, absorption, and release. [`remainsLifecycle.ts`](../../src/lib/sim/vore/remainsLifecycle.ts) tracks pile ownership, disposal, and restoration. |
 | [`src/lib/sim/vore/voreTasks.ts`](../../src/lib/sim/vore/voreTasks.ts) | The `stalk` task an agent runs while closing in on prey. |
 | [`src/lib/sim/vore/remains.ts`](../../src/lib/sim/vore/remains.ts) | `Remains`: what is left of absorbed prey until its predator drops it on the floor. |
 | [`src/lib/sim/facility/transport.ts`](../../src/lib/sim/facility/transport.ts) | Leaving and entering rooms through doors and elevators, and leaving the facility. |
-| [`src/lib/sim/world.ts`](../../src/lib/sim/world.ts) | Coordinates rooms, actors, transfers, and per-frame update order. [`worldPopulation.ts`](../../src/lib/sim/actors/worldPopulation.ts) handles staffing and arrivals; [`roomEffects.ts`](../../src/lib/sim/rooms/roomEffects.ts) handles lighting, debris, and sparks. |
+| [`src/lib/sim/world.ts`](../../src/lib/sim/world.ts) | Coordinates rooms, actors, transfers, and per-frame update order. [`worldStatuses.ts`](../../src/lib/sim/worldStatuses.ts) ticks items, statuses, needs, and moods; [`worldPopulation.ts`](../../src/lib/sim/actors/worldPopulation.ts) handles staffing and arrivals; [`roomEffects.ts`](../../src/lib/sim/rooms/roomEffects.ts) handles lighting, debris, and sparks. |
+| [`src/lib/sim/facility/arrivals.ts`](../../src/lib/sim/facility/arrivals.ts) | Spawning an agent and starting its arrival by elevator, door, or through the wall. |
+| [`src/lib/sim/facility/elevatorRides.ts`](../../src/lib/sim/facility/elevatorRides.ts) | `ElevatorRides`: people in transit between floors on camera, and delivering them on arrival. |
+| [`src/lib/sim/facility/passageAccess.ts`](../../src/lib/sim/facility/passageAccess.ts) | Who may use, pry, or slip through a passage door: cards, duty clearance, and personal-room ownership. |
 | [`src/lib/sim/facility/routing.ts`](../../src/lib/sim/facility/routing.ts) | Which rooms an agent may visit and which door or floor leads toward work or the exit. |
 | [`src/lib/sim/facility/elevator.ts`](../../src/lib/sim/facility/elevator.ts) | Elevator cars: requests, door timing, and passenger layout. |
 | [`src/lib/sim/facility/passages.ts`](../../src/lib/sim/facility/passages.ts) | Live state of passage doors between rooms (locks, panels, who is passing). |
@@ -699,7 +720,8 @@ never flicker.
 | [`src/lib/sim/events/levelState.ts`](../../src/lib/sim/events/levelState.ts) | Per-floor state and event lifecycle. |
 | [`src/lib/sim/rendering/render.ts`](../../src/lib/sim/rendering/render.ts) | Composes the feed in draw order. [`renderAssets.ts`](../../src/lib/sim/rendering/renderAssets.ts) loads images and builds pixel masks; [`renderSprites.ts`](../../src/lib/sim/rendering/renderSprites.ts) draws props, items, and particles; [`renderActors.ts`](../../src/lib/sim/rendering/renderActors.ts) draws and hit-tests actors and remains. |
 | [`src/lib/sim/monitoring/monitor.ts`](../../src/lib/sim/monitoring/monitor.ts) | Mounts the monitoring page and connects its panels to [camera navigation](../../src/lib/sim/monitoring/monitorCameras.ts), [selection and following](../../src/lib/sim/monitoring/monitorSelection.ts), [pointer input](../../src/lib/sim/monitoring/monitorInput.ts), [achievement notifications](../../src/lib/sim/monitoring/monitorAchievements.ts), and the [frame loop](../../src/lib/sim/monitoring/monitorFrameLoop.ts). |
-| [`src/lib/sim/monitoring/overview/monitorOverview.ts`](../../src/lib/sim/monitoring/overview/monitorOverview.ts) | Floor overview and camera transition controller; [scene](../../src/lib/sim/monitoring/overview/monitorOverviewScene.ts), [deck](../../src/lib/sim/monitoring/overview/monitorOverviewDeck.ts), [input](../../src/lib/sim/monitoring/overview/monitorOverviewInput.ts) and [markers](../../src/lib/sim/monitoring/overview/monitorOverviewMarkers.ts) own their respective state. |
+| [`src/lib/sim/monitoring/overview/monitorOverview.ts`](../../src/lib/sim/monitoring/overview/monitorOverview.ts) | Floor overview and camera transition controller; [camera](../../src/lib/sim/monitoring/overview/monitorOverviewCamera.ts), [glide](../../src/lib/sim/monitoring/overview/monitorOverviewGlide.ts), [feeds](../../src/lib/sim/monitoring/overview/monitorOverviewFeeds.ts), [HUD](../../src/lib/sim/monitoring/overview/monitorOverviewHud.ts), [scene](../../src/lib/sim/monitoring/overview/monitorOverviewScene.ts), [deck](../../src/lib/sim/monitoring/overview/monitorOverviewDeck.ts), [input](../../src/lib/sim/monitoring/overview/monitorOverviewInput.ts) and [markers](../../src/lib/sim/monitoring/overview/monitorOverviewMarkers.ts) own their respective state. |
+| [`src/lib/sim/monitoring/overview/floorPlan.ts`](../../src/lib/sim/monitoring/overview/floorPlan.ts) | Pure floor-plan layout (`planFloor`, `planFacility`); [types and style](../../src/lib/sim/monitoring/overview/floorPlanTypes.ts), [geometry](../../src/lib/sim/monitoring/overview/floorPlanGeometry.ts), [level layout and routing](../../src/lib/sim/monitoring/overview/floorPlanLayout.ts) and [glide joins](../../src/lib/sim/monitoring/overview/floorPlanJoins.ts) sit beside it. |
 | [`src/lib/sim/editor/propEditor.ts`](../../src/lib/sim/editor/propEditor.ts) | Authored layout changes, gestures and save snapshots. [`propEditorDraw.ts`](../../src/lib/sim/editor/propEditorDraw.ts) draws overlays from live geometry without editing the layout. |
 
 Add `?debug` to the URL to show buttons that trigger events, speed up simulation time, and open

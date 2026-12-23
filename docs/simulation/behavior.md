@@ -13,6 +13,7 @@ from its `PROP_TYPES` entry, or automatically detected power-off and broken artw
 | `switchable` | Can be switched on or off manually, including through the editor. |
 | `electric` | Electrical equipment: emits recurring sparks while broken and powered, even when switched off. Defaults to false; lights and vending machines opt in. This does not enable switching or breakage by itself. |
 | `automaticPowerOff` | Opts a switchable prop into occupancy-controlled power: on when someone enters, off after the room has been empty for `LIGHTS_OFF_SECONDS` in [`room.ts`](../../src/lib/sim/rooms/room.ts). Defaults to false; only lights enable it currently. Set `automaticPowerOff: true` in the prop's `PROP_TYPES` entry to opt in another type. |
+| `lighting` | Lights the room: keeps working on backup power as emergency lighting, and flickers while lit on mains power (see [Monitoring](monitoring.md)). Defaults to false; only lights enable it currently. |
 | `breakable` | Can break. Nobody picks a seat on a broken prop, and anyone sitting on it or walking to it gives up. |
 | `impactArea` | Optional frame-relative rectangle used to measure distance from a tripping agent; defaults to the visible artwork's bounding box and is mirrored for flipped props. |
 | `dispenses` | Item type agents can get from the prop while it is stocked and working (see [Dispensers](assets.md#dispensers)). |
@@ -391,7 +392,9 @@ block actions. Use `statuses.apply('exhausted')` to tire someone out from a scri
 ## The Vore System
 
 Predators swallow other characters whole. [`vore.ts`](../../src/lib/sim/vore/vore.ts) holds the
-rules (who may swallow whom, the ways of doing it, what prey do inside) and
+profile rules and tuning, [`voreTypes.ts`](../../src/lib/sim/vore/voreTypes.ts) the ways of
+swallowing, [`voreEligibility.ts`](../../src/lib/sim/vore/voreEligibility.ts) who may swallow whom,
+[`voreState.ts`](../../src/lib/sim/vore/voreState.ts) what prey do inside, and
 [`voreSystem.ts`](../../src/lib/sim/vore/voreSystem.ts) runs everything that follows through one
 `VoreSystem` per world, `world.vore`. It is driven by the `vorePreference` of personnel
 and entities, so staff, security guards, and creatures all take part. Each agent and
@@ -623,7 +626,8 @@ alongside the existing health restoration.
 
 ### Hunting and swallowing
 
-`VoreSystem.eligible(predator, prey)` is the single check: the rules above, both standing
+`VoreSystem.eligible(predator, prey)` is the single check (the rules live in
+`voreEligibility.ts`): the rules above, both standing
 on the floor of the same room, the predator alive with room left, and the prey alive, not
 inside or holding someone, not spat out in the last 45 s (`safeAfterSpit`), and not a
 disguised shapeshifter or a ghost (anyone who phases through objects). Agents who are
@@ -644,7 +648,7 @@ allow it. The swallower then waits `cooldown` (30–60 s) before hunting again.
 ### Ways of swallowing
 
 Each swallow uses one of four ways, picked by weight from the predator's profile.
-`VORE_TYPES` is the table to extend with each way's own quirks:
+`VORE_TYPES` (in [`voreTypes.ts`](../../src/lib/sim/vore/voreTypes.ts)) is the table to extend with each way's own quirks:
 
 | Type | Label | Weight | Remains status (chance) | Disposal activity |
 | --- | --- | --- | --- | --- |
@@ -676,8 +680,8 @@ little push, and scat and bones drop out backward, bones bouncing the most. At l
 the weights for one character; types left out of it are never used.
 An empty or all-zero weight map disables swallowing; directly requesting a random
 type from it throws instead of silently choosing oral. Profile construction rejects
-unknown type IDs, negative/non-finite weights and invalid capacities. `VoreType` and
-`VORE_TYPE_IDS` derive from the table, so a new entry does not require a separate type
+unknown type IDs, negative/non-finite weights and invalid capacities. `VoreType`
+derives from the table, so a new entry does not require a separate type
 union edit.
 
 ### Inside, digesting and remains
@@ -807,11 +811,11 @@ whose `remains` list contains their pile.
   including only moving for the unblocked portion of a frame when an effect expires.
   Item statuses continue ticking once per frame when items move from a swallowed
   agent's inventory into carried remains and later onto the floor.
-- To customize: `VORE_TYPES` (label, weight, weighted `outcomes`, per-type multipliers;
+- To customize: `VORE_TYPES` (in `voreTypes.ts`: label, weight, weighted `outcomes`, per-type multipliers;
   a new remains form also needs a `remainsForm(...)` entry in `STATUS_EFFECTS`),
   `VORE_TUNING` (lifecycle timing, chase speed/re-routing, spit-out offsets/recovery
   and item scattering; exported and mutable for tests and difficulty
-  settings), `INSIDE_ACTIONS` (add `{ id, label, weight, duration, escapeChance? }` for more
-  things prey can do), `ABSORPTION_HOOKS` (push a listener taking `{ predator, prey, type }`
+  settings), `INSIDE_ACTIONS` (in `voreState.ts`; add `{ id, label, weight, duration, escapeChance? }` for more
+  things prey can do), `ABSORPTION_HOOKS` (also in `voreState.ts`; push a listener taking `{ predator, prey, type }`
   for bonus effects such as a slime growing), and `SIM_OVERRIDES[id].vore` (`role`,
   `types`, `anySize` and `capacity` for one character).

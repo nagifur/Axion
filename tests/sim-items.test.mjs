@@ -699,7 +699,7 @@ test('elevator travel retains the carried item and leaving takes it off camera',
   assert.equal(agent.item, item);
   assert.equal(agent.room, destination);
   assert.deepEqual(agent.inventory, [card, stored]);
-  world.deliver(world.rides[0]);
+  world.rides.deliver(world.rides.pending[0]);
   assert.equal(world.agents.includes(agent), true);
   assert.equal(agent.item, item);
   assert.equal(agent.layer, 'inside');

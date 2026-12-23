@@ -1,3 +1,6 @@
+// Behavioral room types: how appealing a room is during each schedule period, plus the
+// room-specific activity weights. Room identities, layout and props stay in room.json.
+
 import type { SchedulePeriod } from '../actors/schedule.ts';
 
 export interface RoomTypeDefinition {

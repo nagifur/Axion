@@ -12,7 +12,7 @@ export interface Seat {
   facing: Facing;
 }
 
-export const PROP_SIDES = ['top', 'bottom', 'left', 'right'] as const;
+const PROP_SIDES = ['top', 'bottom', 'left', 'right'] as const;
 export type PropSide = (typeof PROP_SIDES)[number];
 export const isPropSide = (side: unknown): side is PropSide =>
   typeof side === 'string' && PROP_SIDES.some((value) => value === side);
@@ -39,6 +39,13 @@ export interface StandingUse extends PropActivity {
   stint?: { min: number; max: number };
 }
 
+/** A standing use that assigns a vacant personal room of `roomType` (see `PropType.checkIn`). */
+export interface CheckInUse extends StandingUse {
+  roomType: RoomType;
+  /** Seconds the sheet's fourth row shows after a successful check-in. */
+  confirmSeconds: number;
+}
+
 export interface PropType {
   /** File name in src/sim_assets/props/ without ".png". */
   asset: string;
@@ -52,6 +59,8 @@ export interface PropType {
   switchable?: boolean;
   /** Electrical equipment emits sparks while broken, independently of its power switch. */
   electric?: boolean;
+  /** Lights the room: keeps working on backup power as emergency lighting, and flickers while lit on mains. */
+  lighting?: boolean;
   /** Supply-side equipment, not a load on the room's circuit. */
   gridRole?: 'breaker' | 'transformer';
   /** Occupancy turns power on when someone enters and off after the room has been empty. */
@@ -75,12 +84,12 @@ export interface PropType {
    * character). Needs the prop to be working; a successful check-in shows the sheet's fourth row
    * for `confirmSeconds`.
    */
-  checkIn?: StandingUse & { roomType: RoomType; confirmSeconds: number };
+  checkIn?: CheckInUse;
   /** Particles thrown when it breaks at runtime. */
   breakParticles?: BreakParticles;
 }
 
-export interface BreakParticles {
+interface BreakParticles {
   /** One or more names in PARTICLE_SETS (particles.ts); each set emits its own burst. */
   set: string | readonly string[];
   /** Frame-relative particle area. Defaults to the visible artwork. */
@@ -93,7 +102,6 @@ const glassPane = (area: Rect): Pick<PropType, 'impactArea' | 'breakParticles'> 
   breakParticles: { set: 'glass', area },
 });
 
-/** Prop types that rooms can place in their room.json. */
 /** Shared pacing for workstations: 30–60 s sessions, moving on after 1–3 minutes at one station. */
 const workstation = (activity: string): StandingUse => ({
   purpose: 'work',
@@ -103,8 +111,16 @@ const workstation = (activity: string): StandingUse => ({
   positions: [0.5],
 });
 
+const bath = (): PropActivity => ({
+  activity: 'Taking a bath',
+  seconds: { min: 20, max: 40 },
+  statuses: [{ id: 'wet', duration: 60 }],
+  satisfaction: 0.15,
+});
+
+/** Prop types that rooms can place in their room.json. */
 export const PROP_TYPES: Record<string, PropType> = {
-  light: { asset: 'light', electric: true, switchable: true, automaticPowerOff: true, breakable: true },
+  light: { asset: 'light', electric: true, switchable: true, automaticPowerOff: true, breakable: true, lighting: true },
   circuit_breaker: { asset: 'circuit_breaker', gridRole: 'breaker', electric: true, switchable: true, breakable: true },
   electrical_transformer: { asset: 'electrical_transformer', gridRole: 'transformer', electric: true, switchable: true, breakable: true },
   bench: {
@@ -184,22 +200,12 @@ export const PROP_TYPES: Record<string, PropType> = {
     asset: 'big_bathtub',
     interactionSide: 'right',
     depthLine: { from: { x: 94, y: 136 }, to: { x: 146, y: 84 } },
-    occupancy: {
-      activity: 'Taking a bath',
-      seconds: { min: 20, max: 40 },
-      statuses: [{ id: 'wet', duration: 60 }],
-      satisfaction: 0.15,
-    },
+    occupancy: bath(),
   },
   big_bathtub_front: {
     asset: 'big_bathtub_front',
     interactionSide: 'bottom',
-    occupancy: {
-      activity: 'Taking a bath',
-      seconds: { min: 20, max: 40 },
-      statuses: [{ id: 'wet', duration: 60 }],
-      satisfaction: 0.15,
-    }
+    occupancy: bath(),
   },
 };
 

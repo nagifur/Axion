@@ -6,8 +6,10 @@ import { NEED_IDS, type Need } from '../actors/needs.ts';
 /** How far from their feet, in room pixels, an agent can pick up a loose item. */
 export const ITEM_REACH = 12;
 
-// Level 0 retains its own permissions while reusing level-1 artwork.
-export const itemAssetType = (type: string): string => type === 'card_level0' ? 'card_level1' : type;
+/** Item types that reuse another type's artwork while keeping their own permissions and behaviour. */
+const ITEM_ART_ALIASES: ReadonlyMap<string, string> = new Map([['card_level0', 'card_level1']]);
+
+export const itemAssetType = (type: string): string => ITEM_ART_ALIASES.get(type) ?? type;
 
 export function startingItemTypes(character: SimCharacter): readonly string[] {
   const level = clearanceLevel(character.accessLevel ?? '1');
@@ -138,6 +140,11 @@ export class Item implements PlacedItem {
 
   get kind(): ItemType {
     return Object.hasOwn(ITEM_TYPES, this.type) ? ITEM_TYPES[this.type] : {};
+  }
+
+  /** The type id as it reads in log lines and activities, e.g. "card level1". */
+  get displayName(): string {
+    return this.type.replaceAll('_', ' ');
   }
 
   get light(): ItemLight | null {

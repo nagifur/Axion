@@ -1,9 +1,12 @@
 import type { World } from '../world.ts';
 import { chance } from '../random.ts';
 import { changeSatisfaction } from './satisfaction.ts';
-import { STATUS_EFFECTS, type StatusEffectDefinition, type StatusPolarity, type StatusRemovalReason, type StatusTarget } from './statusDefinitions.ts';
+import { STATUS_EFFECTS, isActor, type StatusEffectDefinition, type StatusPolarity, type StatusRemovalReason, type StatusTarget } from './statusDefinitions.ts';
 
 export * from './statusDefinitions.ts';
+
+/** Chance per use that an intact component breaks, before any carelessness multiplier. */
+const USE_BREAK_CHANCE = 0.01;
 
 /** Active effects minus any that another active effect hides; name-tag popups and the vitals HUD both use it. */
 export function shownStatuses(active: readonly ActiveStatusEffect[]): ActiveStatusEffect[] {
@@ -150,7 +153,7 @@ export class StatusEffects {
 
   /** Rolls for use damage on an intact component whose caller has checked eligibility; careless users raise the chance. */
   breakOnUse(multiplier = 1): boolean {
-    return !this.has('broken') && chance(0.01 * multiplier) && this.apply('broken');
+    return !this.has('broken') && chance(USE_BREAK_CHANCE * multiplier) && this.apply('broken');
   }
 
   get(id: string): ActiveStatusEffect | undefined {
@@ -187,8 +190,7 @@ export class StatusEffects {
     if (!existing) {
       this.changed?.(id, true);
       definition.onApply?.(this.target);
-      const { kind, entity } = this.target;
-      if (kind === 'agent' || kind === 'creature') changeSatisfaction(entity, definition.satisfaction?.onset);
+      if (isActor(this.target)) changeSatisfaction(this.target.entity, definition.satisfaction?.onset);
     }
     for (const interaction of interactions) interaction.onApply?.(this.target);
     return true;

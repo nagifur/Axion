@@ -3,7 +3,7 @@ import test from 'node:test';
 import { dropTarget } from '../src/lib/sim/monitoring/agentDrag.ts';
 import { getFromDispenser } from '../src/lib/sim/items/itemTasks.ts';
 import { tryElectricalShock } from '../src/lib/sim/props/electrical.ts';
-import { BLACKOUT_BACKUP_SECONDS, BLACKOUT_RESTORE_SECONDS } from '../src/lib/sim/events/levelEvents.ts';
+import { BLACKOUT_BACKUP_SECONDS, BLACKOUT_RESTORE_SECONDS } from '../src/lib/sim/facility/floorPower.ts';
 import { bindDebugPanel } from '../src/lib/sim/monitoring/monitorDebug.ts';
 import { Room } from '../src/lib/sim/rooms/room.ts';
 import { wait } from '../src/lib/sim/actors/tasks.ts';

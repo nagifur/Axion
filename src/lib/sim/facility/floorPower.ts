@@ -4,7 +4,11 @@ import type { LevelPower } from '../events/levelState.ts';
 import { range } from '../random.ts';
 import type { World } from '../world.ts';
 
+/** The floor event that trips a floor's breakers; `LevelState` ties its start and end to the breaker hardware. */
+export const BLACKOUT_EVENT = 'blackout';
+/** Seconds after mains fail before the backup generator takes over. */
 export const BLACKOUT_BACKUP_SECONDS = 10;
+/** Longest stagger, in seconds, before a room's equipment comes back once mains are restored. */
 export const BLACKOUT_RESTORE_SECONDS = 5;
 
 /** One floor's supply: breakers gate mains, transformers feed fixed groups of rooms. */
@@ -85,19 +89,30 @@ export class FloorPower {
       this.finishBlackout();
       return;
     }
-    const mainsDown = this.tripped || !this.breakersReady;
     const previous = this.gridMode;
+    this.updateGridMode();
+    this.trackBranchFaults();
+    const restored = this.applyRoomPower();
+    this.announce(previous, restored);
+  }
+
+  /** Mains fall to generator backup after a delay and return once the breakers are ready and not tripped. */
+  private updateGridMode() {
+    const mainsDown = this.tripped || !this.breakersReady;
     if (!mainsDown) {
       this.gridMode = 'normal';
       this.backupAt = undefined;
-    } else if (previous === 'normal') {
+    } else if (this.gridMode === 'normal') {
       this.gridMode = 'off';
       this.backupAt = this.world.time + BLACKOUT_BACKUP_SECONDS;
     } else if (this.backupAt !== undefined && this.world.time >= this.backupAt) {
       this.gridMode = 'backup';
       this.backupAt = undefined;
     }
-    // Track hardware faults separately from loss of upstream mains; a breaker trip is not a transformer fault.
+  }
+
+  /** Track hardware faults separately from loss of upstream mains; a breaker trip is not a transformer fault. */
+  private trackBranchFaults() {
     this.nextBranchBackupAt = Infinity;
     for (const transformer of this.transformers) {
       if (transformer.on && !transformer.broken) {
@@ -108,6 +123,10 @@ export class FloorPower {
       this.branchBackupAt.set(transformer, at);
       if (at > this.world.time) this.nextBranchBackupAt = Math.min(this.nextBranchBackupAt, at);
     }
+  }
+
+  /** Gives every room the power of its branch, staggering equipment that comes back; returns how many rooms regained mains. */
+  private applyRoomPower(): number {
     let restored = 0;
     for (const [index, room] of this.rooms.entries()) {
       // Round-robin in room ID order: fixed branches whose sizes differ by at most one.
@@ -125,6 +144,10 @@ export class FloorPower {
         prop.setPowerSource(() => this.world.time < at && room.power === 'normal' ? 'off' : room.power);
       }
     }
+    return restored;
+  }
+
+  private announce(previous: LevelPower, restored: number) {
     if (this.gridMode === 'off' && previous !== 'off') {
       this.world.log(`Level ${this.level}: mains power cut. Backup generator starting.`, 'alert');
     }

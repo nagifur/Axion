@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import sharp from 'sharp';
 import { dropTarget, placeActor } from '../src/lib/sim/monitoring/agentDrag.ts';
-import { AGENT_ACTIVITIES } from '../src/lib/sim/actors/planning.ts';
+import { AGENT_ACTIVITIES } from '../src/lib/sim/actors/agentActivities.ts';
 import { checkInRefusal, planPropTrip, useStandingProp } from '../src/lib/sim/props/propUse.ts';
 import { seededRandom } from '../src/lib/sim/random.ts';
 import { Room } from '../src/lib/sim/rooms/room.ts';

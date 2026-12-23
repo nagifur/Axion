@@ -36,6 +36,8 @@ const TIME_PRESETS: { label: string; hour?: number; minute?: number }[] = [
 ];
 const DEBUG_HURT_HP = 20;
 const DEBUG_LOWER_NEED = 20;
+/** Prefix on a facility-wide event's option value, which tells it apart from the floor's own events. */
+const FACILITY_EVENT_PREFIX = 'facility:';
 
 /** Every effect that can land on an agent or creature, for the debug status picker; permanent ones are marked. */
 function debugStatusOptions() {
@@ -50,52 +52,63 @@ function debugStatusOptions() {
     });
 }
 
-export function bindDebugPanel(panel: HTMLElement, controls: DebugControls, listeners?: EventListeners): () => void {
-  const { world, director, log } = controls;
-  panel.hidden = false;
-  // Debug actions pick someone on the camera being watched.
-  const idleAgent = () => controls.onCamera().filter((agent) => !agent.busy)[0];
-  const eventSelect = panel.querySelector<HTMLSelectElement>('[data-debug-event]');
-  const eventFloor = panel.querySelector<HTMLElement>('[data-debug-event-floor]');
-  let renderedFloor: number | undefined;
-  let renderedFloorVersion: number | undefined;
-  let renderedFacilityVersion: number | undefined;
-  const refreshEvents = () => {
-    if (!eventSelect && !eventFloor) return;
+/** Starts and stops events on the watched floor (or facility-wide) from the picker and its floor label. */
+class EventPicker {
+  private readonly controls: DebugControls;
+  private readonly select: HTMLSelectElement | null;
+  private readonly floorLabel: HTMLElement | null;
+  private renderedFloor: number | undefined;
+  private renderedFloorVersion: number | undefined;
+  private renderedFacilityVersion: number | undefined;
+
+  constructor(panel: HTMLElement, controls: DebugControls) {
+    this.controls = controls;
+    this.select = panel.querySelector<HTMLSelectElement>('[data-debug-event]');
+    this.floorLabel = panel.querySelector<HTMLElement>('[data-debug-event-floor]');
+  }
+
+  /** Redraws the floor label and options, but only when the floor or the available events changed. */
+  refresh() {
+    const { select, floorLabel, controls } = this;
+    if (!select && !floorLabel) return;
+    const { world } = controls;
     const level = world.level(controls.currentRoom().level);
     if (!level) throw new Error('Debug camera has no floor state.');
-    const floorChanged = renderedFloor !== level.number;
+    const floorChanged = this.renderedFloor !== level.number;
     const floorVersion = level.eventVersion;
-    const facilityVersion = eventSelect ? world.events.version : undefined;
-    if (!floorChanged && renderedFloorVersion === floorVersion && renderedFacilityVersion === facilityVersion) return;
-    renderedFloor = level.number;
-    renderedFloorVersion = floorVersion;
-    renderedFacilityVersion = facilityVersion;
-    if (eventFloor && floorChanged) eventFloor.textContent = `Level ${level.number}`;
-    if (!eventSelect) return;
-    const selected = eventSelect.value;
+    const facilityVersion = select ? world.events.version : undefined;
+    if (!floorChanged && this.renderedFloorVersion === floorVersion && this.renderedFacilityVersion === facilityVersion) return;
+    this.renderedFloor = level.number;
+    this.renderedFloorVersion = floorVersion;
+    this.renderedFacilityVersion = facilityVersion;
+    if (floorLabel && floorChanged) floorLabel.textContent = `Level ${level.number}`;
+    if (!select) return;
+    const selected = select.value;
     const available = [
       ...level.availableEvents.map((event) => ({ ...event, active: level.hasEvent(event.id) })),
       ...world.events.availableEvents.map(({ id, label }) => ({
-        id: `facility:${id}`, label: `${label} (facility-wide)`, active: world.events.hasEvent(id),
+        id: `${FACILITY_EVENT_PREFIX}${id}`, label: `${label} (facility-wide)`, active: world.events.hasEvent(id),
       })),
     ];
-    eventSelect.replaceChildren(...available.map(({ id, label, active }) => {
+    select.replaceChildren(...available.map(({ id, label, active }) => {
       const option = document.createElement('option');
       option.value = id;
       option.textContent = `${label}${active ? ' (active)' : ''}`;
       return option;
     }));
-    if (available.some(({ id }) => id === selected)) eventSelect.value = selected;
-  };
-  const changeEvent = (start: boolean) => {
-    const level = world.level(controls.currentRoom().level);
-    if (!level || !eventSelect?.value) {
+    if (available.some(({ id }) => id === selected)) select.value = selected;
+  }
+
+  change(start: boolean) {
+    const { world, log } = this.controls;
+    const level = world.level(this.controls.currentRoom().level);
+    const choice = this.select?.value;
+    if (!level || !choice) {
       log('Debug: select an available floor event first.', 'warn');
       return;
     }
-    const facility = eventSelect.value.startsWith('facility:');
-    const id = facility ? eventSelect.value.slice('facility:'.length) : eventSelect.value;
+    const facility = choice.startsWith(FACILITY_EVENT_PREFIX);
+    const id = facility ? choice.slice(FACILITY_EVENT_PREFIX.length) : choice;
     if (!start && !facility && id === 'blackout' && level.hasEvent(id) && !level.power.breakersReady) {
       log('Debug: the blackout ends when maintenance or security resets the circuit breaker.', 'warn');
       return;
@@ -105,33 +118,39 @@ export function bindDebugPanel(panel: HTMLElement, controls: DebugControls, list
     log(`Debug: ${facility ? 'Facility' : `Level ${level.number}`} event "${id}" ${changed
       ? (start ? 'started' : 'ended')
       : (start ? 'is already active' : 'is not active')}.`, 'muted');
-    refreshEvents();
-  };
-  refreshEvents();
+    this.refresh();
+  }
+}
 
-  const statusSelect = panel.querySelector<HTMLSelectElement>('[data-debug-status]');
-  statusSelect?.replaceChildren(...debugStatusOptions());
-  /** Runs `change` on the selected actor and logs its outcome. */
-  const onSelected = (change: (actor: CameraActor, name: string) => string) => {
-    const actor = controls.selected();
-    if (!actor) {
-      log('Debug: select someone on the feed first.', 'warn');
-      return;
-    }
-    log(`Debug: ${change(actor, actor.character.name)}`, 'muted');
-  };
-  const changeStatus = (apply: boolean) => onSelected((actor, name) => {
+/** Runs `change` on the selected actor and logs its outcome. */
+function onSelected(controls: DebugControls, change: (actor: CameraActor, name: string) => string) {
+  const actor = controls.selected();
+  if (!actor) {
+    controls.log('Debug: select someone on the feed first.', 'warn');
+    return;
+  }
+  controls.log(`Debug: ${change(actor, actor.character.name)}`, 'muted');
+}
+
+function changeStatus(controls: DebugControls, statusSelect: HTMLSelectElement | null, apply: boolean) {
+  onSelected(controls, (actor, name) => {
     const id = statusSelect?.value ?? '';
     const label = STATUS_EFFECTS[id]?.label ?? id;
     if (apply) return actor.statuses.apply(id) ? `${name} is now ${label}.` : `${label} can't be applied to ${name}.`;
     if (actor.statuses.remove(id)) return `${label} removed from ${name}.`;
     return `${name} isn't ${label}.`;
   });
-  const hurt = () => onSelected((actor, name) => {
+}
+
+function hurt(controls: DebugControls) {
+  onSelected(controls, (actor, name) => {
     actor.stats.hp.current -= DEBUG_HURT_HP;
     return `${name} lost ${DEBUG_HURT_HP} HP.`;
   });
-  const lowerPool = (stat: Need | 'satisfaction') => onSelected((actor, name) => {
+}
+
+function lowerPool(controls: DebugControls, stat: Need | 'satisfaction') {
+  onSelected(controls, (actor, name) => {
     const pool = actor.stats[stat];
     const before = pool.current;
     pool.current = Math.max(0, before - DEBUG_LOWER_NEED);
@@ -139,19 +158,31 @@ export function bindDebugPanel(panel: HTMLElement, controls: DebugControls, list
     if (stat !== 'satisfaction') syncNeedStatus(actor, stat);
     return `${name} lost ${Math.round(before - pool.current)} ${stat} (${Math.round(pool.current)} / ${pool.max}).`;
   });
+}
 
-  let timePreset = 0;
-  const cycleTime = () => {
-    timePreset = (timePreset + 1) % TIME_PRESETS.length;
-    const { label, hour, minute } = TIME_PRESETS[timePreset];
+/** Cycles the sim clock through TIME_PRESETS and shows the current one on the time button. */
+class TimePresets {
+  private readonly panel: HTMLElement;
+  private readonly controls: DebugControls;
+  private index = 0;
+
+  constructor(panel: HTMLElement, controls: DebugControls) {
+    this.panel = panel;
+    this.controls = controls;
+  }
+
+  next() {
+    const { world, log } = this.controls;
+    this.index = (this.index + 1) % TIME_PRESETS.length;
+    const { label, hour, minute } = TIME_PRESETS[this.index];
     let offset = 0;
     if (hour !== undefined) {
       const target = new Date();
       target.setHours(hour, minute, 0, 0);
       offset = target.getTime() - Date.now();
     }
-    controls.setClockOffset(offset);
-    const button = panel.querySelector<HTMLButtonElement>('[data-debug="time"]');
+    this.controls.setClockOffset(offset);
+    const button = this.panel.querySelector<HTMLButtonElement>('[data-debug="time"]');
     if (button) {
       button.textContent = `Time: ${label}`;
       button.setAttribute('aria-pressed', String(offset !== 0));
@@ -159,11 +190,19 @@ export function bindDebugPanel(panel: HTMLElement, controls: DebugControls, list
     // Idle staff pick their next task under the new clock right away.
     for (const agent of world.agents) if (!agent.busy && !agent.removed) agent.setPlan(world, []);
     log(offset ? `Debug: clock set to ${label}.` : 'Debug: clock back to live time.', 'muted');
-    controls.refreshClock();
-  };
+    this.controls.refreshClock();
+  }
+}
 
-  const actions: Record<string, () => void> = {
-    time: cycleTime,
+/** The buttons of the debug panel, by their `data-debug` value. */
+function debugActions(
+  controls: DebugControls, events: EventPicker, statusSelect: HTMLSelectElement | null, time: TimePresets,
+): Record<string, () => void> {
+  const { world, director, log } = controls;
+  // Debug actions pick someone on the camera being watched.
+  const idleAgent = () => controls.onCamera().filter((agent) => !agent.busy)[0];
+  return {
+    time: () => time.next(),
     impostor: () => { if (!director.triggerImpostor(world)) log('Debug: no impostor possible right now.', 'muted'); },
     arrive: () => { if (!world.arrive()) log('Debug: everyone is already on the floor.', 'muted'); },
     nap: () => {
@@ -175,20 +214,31 @@ export function bindDebugPanel(panel: HTMLElement, controls: DebugControls, list
     speed: controls.toggleSpeed,
     props: controls.toggleEditor,
     reset: controls.resetProgress,
-    'event-start': () => changeEvent(true),
-    'event-stop': () => changeEvent(false),
-    'status-apply': () => changeStatus(true),
-    'status-remove': () => changeStatus(false),
-    hurt,
-    hunger: () => lowerPool('hunger'),
-    thirst: () => lowerPool('thirst'),
-    satisfaction: () => lowerPool('satisfaction'),
+    'event-start': () => events.change(true),
+    'event-stop': () => events.change(false),
+    'status-apply': () => changeStatus(controls, statusSelect, true),
+    'status-remove': () => changeStatus(controls, statusSelect, false),
+    hurt: () => hurt(controls),
+    hunger: () => lowerPool(controls, 'hunger'),
+    thirst: () => lowerPool(controls, 'thirst'),
+    satisfaction: () => lowerPool(controls, 'satisfaction'),
   };
+}
+
+/** Wires the ?debug panel and returns the function that keeps its event picker current. */
+export function bindDebugPanel(panel: HTMLElement, controls: DebugControls, listeners?: EventListeners): () => void {
+  panel.hidden = false;
+  const events = new EventPicker(panel, controls);
+  events.refresh();
+
+  const statusSelect = panel.querySelector<HTMLSelectElement>('[data-debug-status]');
+  statusSelect?.replaceChildren(...debugStatusOptions());
+  const actions = debugActions(controls, events, statusSelect, new TimePresets(panel, controls));
   const onClick = (event: MouseEvent) => {
     const action = (event.target as HTMLElement).closest<HTMLElement>('[data-debug]')?.dataset.debug;
     if (action) actions[action]?.();
   };
   if (listeners) listeners.listen(panel, 'click', onClick);
   else panel.addEventListener('click', onClick);
-  return refreshEvents;
+  return () => events.refresh();
 }

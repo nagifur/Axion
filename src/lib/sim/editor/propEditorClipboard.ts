@@ -1,12 +1,13 @@
 // Copy and paste for the debug editor: snapshots of props and items, pasted as fresh objects.
 
-import { Prop, propBounds, type PlacedProp } from '../props/prop.ts';
+import { Prop, type PlacedProp } from '../props/prop.ts';
+import { propBounds } from '../props/propGeometry.ts';
 import { Item, type PlacedItem } from '../items/item.ts';
 import type { Point } from '../rooms/room.ts';
 import { unionBounds, type EditorObject } from './propEditorSelection.ts';
 
 /** How far each paste without a cursor shifts from the copied objects, in room pixels. */
-export const PASTE_OFFSET = 10;
+const PASTE_OFFSET = 10;
 
 type Snapshot = { kind: 'prop'; data: PlacedProp } | { kind: 'item'; data: PlacedItem };
 

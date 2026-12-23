@@ -32,6 +32,25 @@ function chatBubble(conversation: Conversation, agent: Agent) {
 /** Sociable people get more out of a finished chat than shy ones. */
 const enjoyChat = (agent: Agent) => recordSatisfaction(agent, 'chat', 0.5 + agent.character.behavior.social);
 
+/** Ends the conversation for `agent`, who stops speaking. */
+function leaveConversation(conversation: Conversation, agent: Agent) {
+  conversation.ended = true;
+  agent.conversation = undefined;
+  agent.bubble = null;
+}
+
+/** `agent` is dropping everything: the conversation is over, and so is the other person's part in it. */
+export function breakOffConversation(agent: Agent, world: World) {
+  const conversation = agent.conversation;
+  if (!conversation) return;
+  leaveConversation(conversation, agent);
+  const other = conversation.initiator === agent ? conversation.partner : conversation.initiator;
+  if (other.conversation === conversation) {
+    leaveConversation(conversation, other);
+    other.setPlan(world, []);
+  }
+}
+
 function talk(conversation: Conversation, seconds: number): Task {
   const { partner } = conversation;
   return {
@@ -51,9 +70,7 @@ function talk(conversation: Conversation, seconds: number): Task {
       return true;
     },
     end(agent) {
-      conversation.ended = true;
-      agent.conversation = undefined;
-      agent.bubble = null;
+      leaveConversation(conversation, agent);
     },
   };
 }
@@ -71,9 +88,7 @@ function listen(conversation: Conversation): Task {
       return conversation.ended || initiator.removed || (!conversation.started && waited > LISTEN_TIMEOUT_SECONDS);
     },
     end(agent) {
-      conversation.ended = true;
-      agent.conversation = undefined;
-      agent.bubble = null;
+      leaveConversation(conversation, agent);
     },
   };
 }

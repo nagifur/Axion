@@ -1,4 +1,12 @@
+// Item artwork: asset names, measured crops, and the registry that lets items be sized before any image loads.
+
 import type { Rect } from '../rooms/navMap.ts';
+
+/** Asset names of item images start with this, followed by the artwork file name: "item:<file>". */
+export const ITEM_ASSET_PREFIX = 'item:';
+
+/** The artwork file name inside an item asset name. */
+export const itemFileOf = (asset: string): string => asset.slice(ITEM_ASSET_PREFIX.length);
 
 /** An item image, with its visible-artwork crop attached when loaded (see itemArtworkBounds). */
 export interface ItemImage {

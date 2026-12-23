@@ -2,7 +2,7 @@ import { overlaps, stackFloors, type FloorPlan, type PlanDock, type StackFloor }
 import { appendEl as el } from '../monitorDom.ts';
 import { FloorDeck, type OverviewTile } from './monitorOverviewDeck.ts';
 import type { Point, Rect } from '../../rooms/navMap.ts';
-import { LIFT_RIDE } from './overviewView.ts';
+import { LIFT_RIDE, toScreen, type View } from './overviewView.ts';
 import type { Room } from '../../rooms/room.ts';
 import { outline } from '../../rooms/roomShape.ts';
 import type { World } from '../../world.ts';
@@ -158,6 +158,14 @@ export class OverviewScene {
   updateConnectors() {
     for (const deck of this.decks) deck.updateConnectors();
   }
+
+  /** Puts the floor numbers beside the shaft where the camera sees them. */
+  placeLiftMarkers(view: View) {
+    for (const marker of this.lift?.markers ?? []) {
+      const point = toScreen(view, marker.at);
+      marker.element.style.transform = `translate(${point.x}px, ${point.y}px)`;
+    }
+  }
 }
 
 /** Aligns the decks on a shared shaft, then draws that shaft and its floor markers. */
@@ -167,14 +175,7 @@ function buildLift(
   const home = decks[0];
   const target = decks[decks.length - 1];
   const shaft = shaftBetween(home, target, from, to);
-  const anchors = new Map(decks.map((deck) => {
-    const own = deck === home ? from : deck === target ? to : null;
-    const ownTile = own ? deck.tiles.get(own.id) : undefined;
-    const onShaft = [...deck.tiles.values()].find((tile) => shaft && tile.room.elevator?.shaft === shaft);
-    // Whole floors line up on the shared lift; a single room is its own end of the ride.
-    const anchor = whole ? (ownTile?.room.elevator?.shaft === shaft && ownTile) || onShaft : ownTile ?? onShaft;
-    return [deck, anchor];
-  }));
+  const anchors = anchorDecks(decks, shaft, from, to, whole);
   const floors: StackFloor[] = decks.map((deck) => {
     const anchor = anchors.get(deck);
     const bounds = whole ? { x: 0, y: 0, w: deck.plan.width, h: deck.plan.height } : anchor?.rect ?? { x: 0, y: 0, w: 0, h: 0 };
@@ -187,28 +188,50 @@ function buildLift(
     const offset = offsets.get(floor.level)!;
     return { level: floor.level, top: floor.bounds.y + offset.y, bottom: floor.bounds.y + floor.bounds.h + offset.y };
   });
-  const homeAnchor = anchors.get(home);
-  const width = homeAnchor?.room.elevator?.w ?? LIFT_RIDE.shaftWidth;
-  const x = floors[0].shaft - width / 2;
-  const top = Math.min(...placedFloors.map((floor) => floor.top)) - LIFT_RIDE.gap / 2;
-  const bottom = Math.max(...placedFloors.map((floor) => floor.bottom)) + LIFT_RIDE.gap / 2;
-  const shaftElement = el('div', 'monitor-overview-shaft');
-  Object.assign(shaftElement.style, { left: `${x}px`, top: `${top}px`, width: `${width}px`, height: `${bottom - top}px` });
-  plane.prepend(shaftElement);
-  const markers = placedFloors.map((floor) => {
-    const element = el('span', 'monitor-overview-shaft-level', rideLayer);
-    element.textContent = `L${floor.level}`;
-    return { element, at: { x: x + width, y: (floor.top + floor.bottom) / 2 } };
-  });
+  const width = anchors.get(home)?.room.elevator?.w ?? LIFT_RIDE.shaftWidth;
+  const { element, markers } = drawShaft(placedFloors, floors[0].shaft - width / 2, width, plane, rideLayer);
 
   return {
     to: target,
     decks,
     shown: whole ? decks.flatMap((deck) => [...deck.tiles.values()]) : [...anchors.values()].filter((tile): tile is OverviewTile => !!tile),
     floors: placedFloors.map((floor) => ({ level: floor.level, y: (floor.top + floor.bottom) / 2 })),
-    shaft: shaftElement,
+    shaft: element,
     markers,
   };
+}
+
+/** The tile each deck lines up on the shaft: its own end of the ride, or any lift stop on the shaft. */
+function anchorDecks(
+  decks: FloorDeck[], shaft: string | undefined, from: Room | null, to: Room | null, whole: boolean,
+): Map<FloorDeck, OverviewTile | undefined> {
+  const home = decks[0];
+  const target = decks[decks.length - 1];
+  return new Map(decks.map((deck) => {
+    const own = deck === home ? from : deck === target ? to : null;
+    const ownTile = own ? deck.tiles.get(own.id) : undefined;
+    const onShaft = [...deck.tiles.values()].find((tile) => shaft && tile.room.elevator?.shaft === shaft);
+    // Whole floors line up on the shared lift; a single room is its own end of the ride.
+    const anchor = whole ? (ownTile?.room.elevator?.shaft === shaft && ownTile) || onShaft : ownTile ?? onShaft;
+    return [deck, anchor];
+  }));
+}
+
+/** The shaft spanning every placed floor, with a level marker beside each. */
+function drawShaft(
+  floors: { level: number; top: number; bottom: number }[], x: number, width: number, plane: HTMLElement, rideLayer: HTMLElement,
+) {
+  const top = Math.min(...floors.map((floor) => floor.top)) - LIFT_RIDE.gap / 2;
+  const bottom = Math.max(...floors.map((floor) => floor.bottom)) + LIFT_RIDE.gap / 2;
+  const element = el('div', 'monitor-overview-shaft');
+  Object.assign(element.style, { left: `${x}px`, top: `${top}px`, width: `${width}px`, height: `${bottom - top}px` });
+  plane.prepend(element);
+  const markers = floors.map((floor) => {
+    const marker = el('span', 'monitor-overview-shaft-level', rideLayer);
+    marker.textContent = `L${floor.level}`;
+    return { element: marker, at: { x: x + width, y: (floor.top + floor.bottom) / 2 } };
+  });
+  return { element, markers };
 }
 
 /** Prefer an endpoint's lift, then any shaft stopping on both floors. */

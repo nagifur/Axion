@@ -1,0 +1,114 @@
+---
+import { COLLISIONS_FILE } from '../../lib/sim/props/propCollisions';
+
+/** The debug prop and item editor: palettes, the selection toolbar, collision tools and the copy/save snippets. */
+interface Palette {
+  type: string;
+  src?: string;
+}
+interface Props {
+  propTypes: Palette[];
+  itemTypes: Palette[];
+}
+
+const { propTypes, itemTypes } = Astro.props;
+---
+<div class="monitor-editor" data-monitor-editor hidden>
+  <div class="monitor-editor-head">
+    <span class="monitor-debug-label">Prop / item editor</span>
+    <span class="monitor-editor-room" data-editor-room></span>
+    <span class="monitor-editor-cursor" data-editor-cursor>Cursor: –</span>
+  </div>
+  <div class="monitor-editor-palette" role="group" aria-label="Add a prop">
+    {propTypes.map(({ type, src }) => (
+      <button type="button" class="monitor-editor-add" data-editor-add={type} aria-pressed="false" title={`Add ${type}`}>
+        {src && <img src={src} alt="" />}
+        <span>{type}</span>
+      </button>
+    ))}
+  </div>
+  <div class="monitor-editor-palette" role="group" aria-label="Add an item">
+    {itemTypes.map(({ type, src }) => (
+      <button type="button" class="monitor-editor-add" data-editor-add={type} aria-pressed="false" title={`Add ${type}`}>
+        <img src={src} alt="" />
+        <span>{type}</span>
+      </button>
+    ))}
+  </div>
+  <div class="monitor-editor-selected">
+    <span data-editor-selected>Nothing selected</span>
+    <button type="button" class="btn secondary" data-editor-flip disabled>Flip (F)</button>
+    <button type="button" class="btn secondary" data-editor-broken aria-pressed="false" disabled>Broken (B)</button>
+    <button type="button" class="btn secondary" data-editor-off aria-pressed="false" disabled>Starts off (O)</button>
+    <label>Interact from
+      <select data-editor-side disabled>
+        <option value="">Default</option>
+        <option value="top">Top</option>
+        <option value="bottom">Bottom</option>
+        <option value="left">Left</option>
+        <option value="right">Right</option>
+      </select>
+    </label>
+    <label>Draw layer
+      <select data-editor-layer disabled>
+        <option value="" disabled>Mixed / no props selected</option>
+        <option value="scene">Normal (floor depth)</option>
+        <option value="foreground">Above foreground</option>
+      </select>
+    </label>
+    <button type="button" class="btn secondary" data-editor-collision aria-pressed="false" disabled title="Draw the floor this prop type blocks">Edit collision (C)</button>
+    <button type="button" class="btn danger" data-editor-delete disabled>Delete</button>
+  </div>
+  <div class="monitor-editor-collision" data-editor-collision-tools hidden>
+    <div class="monitor-editor-selected">
+      <span data-editor-collision-status></span>
+      <button type="button" class="btn secondary" data-editor-collision-preset="base" title="Bottom quarter of the artwork">Add base</button>
+      <button type="button" class="btn secondary" data-editor-collision-preset="artwork">Add whole artwork</button>
+      <button type="button" class="btn secondary" data-editor-collision-delete>Delete area</button>
+      <button type="button" class="btn secondary" data-editor-collision-undo>Undo</button>
+      <button type="button" class="btn secondary" data-editor-collision-redo>Redo</button>
+      <button type="button" class="btn secondary" data-editor-collision-revert title={`Back to ${COLLISIONS_FILE}`}>Revert</button>
+      <button type="button" class="btn danger" data-editor-collision-clear>Clear</button>
+    </div>
+    <p class="monitor-editor-help">
+      Collision is shared by every prop of this type, in every room. Drag on the prop to draw a blocked floor area;
+      drag an area to move it or its handles to resize it. Use several areas for L-shapes or steps along angled
+      artwork. Arrow keys move the selected area (Shift: 10px), Alt+arrows resize it, Tab cycles areas, Delete
+      removes one, Ctrl/⌘+Z and Shift+Ctrl/⌘+Z undo and redo. F, B and O still apply to the prop. Esc or C finishes.
+      Block the floor the prop stands on, not the artwork above it, so people can still walk behind tall props.
+    </p>
+  </div>
+  <p class="monitor-editor-help">
+    Pick a prop or item above, then click the feed to place it. Drag them to move them. Shift-click adds or removes
+    objects from the selection; drag across empty floor to box-select (Shift adds to the selection), and drag any
+    selected object to move the whole group. Ctrl/⌘+C copies the selection, Ctrl/⌘+V pastes it under the cursor,
+    Ctrl/⌘+A selects everything in the room. Arrow keys nudge the selection by 1px (Shift: 10px), F flips it,
+    B breaks or repairs props, O makes switchable props start off, Delete removes it,
+    Esc cancels. Click a passage door or its panel and press B to break or repair it right away (not saved).
+    Red is floor the prop blocks (select a prop and press C to draw it); blue dots are seats. Selected and previewed props label their Collision area,
+    Sit points and facing, or Use side and standing point. A red Use marker means there is no nearby walkable floor on that side.
+    Draw layer applies to the new prop or all selected props. Above foreground draws over room foregrounds and
+    occupants, but still receives room lighting; Normal keeps the usual floor-depth order. Save to file on the dev server, or copy the updated lists.
+  </p>
+  <label class="monitor-editor-label" for="monitor-editor-snippet">
+    Replace the <code>"props"</code> and <code>"items"</code> lists in <code data-editor-file></code> with:
+  </label>
+  <textarea id="monitor-editor-snippet" class="monitor-editor-snippet" data-editor-snippet readonly spellcheck="false" rows="6"></textarea>
+  <div class="monitor-editor-actions">
+    {import.meta.env.DEV && <button type="button" class="btn" data-editor-save>Save to file</button>}
+    <button type="button" class="btn" data-editor-copy>Copy</button>
+    <button type="button" class="btn secondary" data-editor-reset>Revert to saved layout</button>
+    <span class="monitor-editor-label" data-editor-save-notice role="status"></span>
+  </div>
+  <div class="monitor-editor-collision" data-editor-collisions hidden>
+    <label class="monitor-editor-label" for="monitor-editor-collisions">
+      Collision changed (all rooms): replace <code>{COLLISIONS_FILE}</code> with:
+    </label>
+    <textarea id="monitor-editor-collisions" class="monitor-editor-snippet" data-editor-collisions-snippet readonly spellcheck="false" rows="6"></textarea>
+    <div class="monitor-editor-actions">
+      {import.meta.env.DEV && <button type="button" class="btn" data-editor-collisions-save>Save to file</button>}
+      <button type="button" class="btn secondary" data-editor-collisions-copy>Copy</button>
+      <span class="monitor-editor-label" data-editor-collisions-notice role="status"></span>
+    </div>
+  </div>
+</div>

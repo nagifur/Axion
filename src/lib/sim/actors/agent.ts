@@ -5,20 +5,22 @@ import type { World } from '../world.ts';
 import type { Item } from '../items/item.ts';
 import type { Prop } from '../props/prop.ts';
 import { AgentInventory } from './agentInventory.ts';
-import { createLiveStats, hasMagic, recoverStamina, spendStamina, type LiveStats } from './stats.ts';
-import { isSpeaking, type Conversation } from './conversation.ts';
+import { createLiveStats, hasMagic, recoverStamina, type LiveStats } from './stats.ts';
+import { AgentMotion } from './agentMotion.ts';
+import { breakOffConversation, isSpeaking, type Conversation } from './conversation.ts';
 import { planInterrupt, planNext } from './planning.ts';
 import type { RepairTarget } from '../facility/repairs.ts';
 import { StatusEffects } from './statusEffects.ts';
 import type { SecurityDuty } from '../facility/security.ts';
 import type { StaffEscort } from '../facility/trespass.ts';
-import { VoreState, insideActivity } from '../vore/vore.ts';
+import { VoreState, insideActivity } from '../vore/voreState.ts';
 import type { Exertion } from './needs.ts';
 import type { Crowd } from './crowd.ts';
 import type { Creature } from './creature.ts';
 
-// Agent state and the task runner. The tasks themselves live in tasks.ts, itemTasks.ts,
-// conversation.ts and transport.ts; choosing what to do next lives in planning.ts.
+// Agent state and the task runner. The tasks themselves live in tasks.ts, conversation.ts,
+// items/itemTasks.ts and facility/transport.ts; choosing what to do next lives in planning.ts
+// and floor movement in agentMotion.ts.
 
 export type Bubble = '!' | '…' | '?' | '♥' | 'Meow!' | null;
 
@@ -63,8 +65,6 @@ export interface Task {
   cancel?(agent: Agent, world: World): void;
 }
 
-/** Walking speed in room pixels per second, before the character's own speed multiplier. */
-const BASE_SPEED = 28;
 let nextUid = 1;
 
 export class Agent {
@@ -93,7 +93,6 @@ export class Agent {
   walkDistance = 0;
   private idleElapsed = 0;
   private taskElapsed = 0;
-  private ranThisFrame = false;
   layer: 'room' | 'inside' = 'room';
   alpha = 1;
 
@@ -125,6 +124,7 @@ export class Agent {
   private task?: Task;
   private plan: Task[] = [];
   private readonly belongings: AgentInventory;
+  private readonly motion = new AgentMotion();
   private deathHandled = false;
 
   constructor(character: SimCharacter, room: Room, at: Point, impostor?: SimImpostor) {
@@ -204,9 +204,19 @@ export class Agent {
       this.leaving || !!this.staffEscort || this.meetingNeeds;
   }
 
+  /** The task being run, or the next one queued while between tasks. */
+  private get currentOrNextTask(): Task | undefined {
+    return this.task ?? this.plan[0];
+  }
+
+  /** On a room's floor in full view: not removed, held, swallowed, hidden in a prop, in transit between layers or fading. */
+  private get onRoomFloor() {
+    return !this.removed && !this.held && !this.swallowed && !this.insideProp && this.layer === 'room' && this.alpha >= 1;
+  }
+
   /** The current or next queued task can be dropped for something more pressing. */
   get interruptible() {
-    return (this.task ?? this.plan[0])?.interruptible ?? true;
+    return this.currentOrNextTask?.interruptible ?? true;
   }
 
   /** Extra clearance granted by current duties: recapturing a creature or a maintenance work order. */
@@ -215,7 +225,7 @@ export class Agent {
   }
 
   get disposingRemains() {
-    return !!(this.task ?? this.plan[0])?.remainsDisposal;
+    return !!this.currentOrNextTask?.remainsDisposal;
   }
 
   /** Animation time while actually performing a disposal activity. */
@@ -225,16 +235,16 @@ export class Agent {
   }
 
   get urgent() {
-    return !!(this.task ?? this.plan[0])?.urgent;
+    return !!this.currentOrNextTask?.urgent;
   }
 
   get meetingNeeds() {
-    return !!(this.task ?? this.plan[0])?.needs;
+    return !!this.currentOrNextTask?.needs;
   }
 
   get needsExertion(): Exertion {
     if (this.dead || this.held || this.swallowed || this.statuses.blocksActions) return 'idle';
-    return this.ranThisFrame ? 'running' : this.moving ? 'walking' : this.task?.exertion ?? 'idle';
+    return this.motion.ranThisFrame ? 'running' : this.moving ? 'walking' : this.task?.exertion ?? 'idle';
   }
 
   get transporting() {
@@ -243,14 +253,13 @@ export class Agent {
 
   /** Standing on a room's floor where others can get at them, not in transit, held, escorted, leaving or swallowed. */
   get exposed() {
-    return !this.removed && !this.leaving && !this.held && !this.swallowed && !this.insideProp && this.layer === 'room' && this.alpha >= 1 &&
+    return this.onRoomFloor && !this.leaving &&
       this.staffEscort?.target !== this && !this.task?.transport && !this.task?.falling && !this.plan[0]?.falling;
   }
 
   get draggable() {
-    const task = this.task ?? this.plan[0];
-    return !this.incapacitated && !this.security?.target && !this.staffEscort &&
-      !this.removed && !this.held && !this.swallowed && !this.insideProp && this.layer === 'room' && this.alpha >= 1 &&
+    const task = this.currentOrNextTask;
+    return !this.incapacitated && !this.security?.target && !this.staffEscort && this.onRoomFloor &&
       !this.task?.falling && !this.plan[0]?.falling &&
       ((!this.leaving && !task?.transport) || (task?.transport === true && task.draggable === true));
   }
@@ -265,9 +274,8 @@ export class Agent {
 
   /** Full-opacity floor approaches count, even when the destination is a door or lift. */
   get crowdBody(): boolean {
-    const task = this.task ?? this.plan[0];
-    return !this.removed && !this.dead && !this.held && !this.swallowed && !this.ghost && !this.insideProp &&
-      this.layer === 'room' && this.alpha >= 1 && !this.sitting && !task?.falling &&
+    const task = this.currentOrNextTask;
+    return this.onRoomFloor && !this.dead && !this.ghost && !this.sitting && !task?.falling &&
       this.staffEscort?.target !== this && (!task?.transport || task.draggable === true);
   }
 
@@ -331,18 +339,7 @@ export class Agent {
   /** Replaces whatever the agent is doing. */
   setPlan(world: World, tasks: Task[], preservePropTrip = false) {
     this.statuses.wake();
-    const conversation = this.conversation;
-    if (conversation) {
-      conversation.ended = true;
-      this.conversation = undefined;
-      this.bubble = null;
-      const other = conversation.initiator === this ? conversation.partner : conversation.initiator;
-      if (other.conversation === conversation) {
-        other.conversation = undefined;
-        other.bubble = null;
-        other.setPlan(world, []);
-      }
-    }
+    breakOffConversation(this, world);
     this.task?.end?.(this, world);
     this.insideProp?.leave(this);
     for (const queued of this.plan) queued.cancel?.(this, world);
@@ -365,83 +362,30 @@ export class Agent {
   }
 
   moveToward(target: Point, dt: number, speedMul = 1, crowd?: Crowd): boolean {
-    return Number.isFinite(this.step(target, dt, this.runningSpeed(speedMul, dt), crowd));
-  }
-
-  /** Running (speedMul above 1) costs stamina; an `exhausted` agent drops to walking pace. */
-  private runningSpeed(speedMul: number, dt: number): number {
-    if (speedMul <= 1 || this.statuses.blocksActions || dt <= 0) return speedMul;
-    if (!spendStamina(this, dt)) return 1;
-    this.ranThisFrame = true;
-    return speedMul;
-  }
-
-  /** Returns the spent movement budget when the waypoint was reached, Infinity otherwise. */
-  private step(target: Point, dt: number, speedMul: number, crowd?: Crowd): number {
-    if (this.statuses.blocksActions) return Infinity;
-    const dx = target.x - this.x;
-    const dy = target.y - this.y;
-    const distance = Math.hypot(dx, dy);
-    const speed = this.movementSpeed(speedMul);
-    const budget = speed * Math.max(0, dt);
-    const move = crowd?.move(this, target, budget, speedMul > 1 && this.ranThisFrame ? speed : 0);
-    const travelled = move?.travelled ?? Math.min(budget, distance);
-    if (travelled > 0) {
-      this.walkDistance += travelled;
-      this.moving = true;
-      const mx = move ? move.end.x - this.x : dx;
-      const my = move ? move.end.y - this.y : dy;
-      this.facing = Math.abs(mx) >= Math.abs(my) ? (mx < 0 ? 'left' : 'right') : (my < 0 ? 'back' : 'front');
-    }
-    if (move) {
-      this.x = move.end.x;
-      this.y = move.end.y;
-      return move.end === target ? move.spent : Infinity;
-    }
-    if (distance <= budget) {
-      this.x = target.x;
-      this.y = target.y;
-      return distance;
-    }
-    this.x += (dx / distance) * budget;
-    this.y += (dy / distance) * budget;
-    return Infinity;
+    return this.motion.moveToward(this, target, dt, speedMul, crowd);
   }
 
   movementSpeed(speedMul = 1): number {
-    return BASE_SPEED * this.character.behavior.speed * speedMul * this.statuses.speedMultiplier;
+    return this.motion.movementSpeed(this, speedMul);
   }
 
   /** Consumes reached waypoints, carrying unused frame time into the next segment. */
   moveAlongPath(path: Point[], dt: number, speedMul = 1, crowd?: Crowd): boolean {
-    speedMul = this.runningSpeed(speedMul, dt);
-    const speed = this.movementSpeed(speedMul);
-    let remaining = Math.max(0, dt);
-    while (path.length) {
-      const spent = this.step(path[0], remaining, speedMul, crowd);
-      if (!Number.isFinite(spent)) return false;
-      path.shift();
-      if (spent > 0) remaining = Math.max(0, remaining - spent / speed);
-      if (remaining === 0) break;
-    }
-    return path.length === 0;
+    return this.motion.moveAlongPath(this, path, dt, speedMul, crowd);
   }
 
-  update(world: World, dt: number, blockedSeconds = 0) {
-    this.updateDarkness();
-    this.finishDeath(world);
-    this.moving = false;
-    if (this.removed || this.swallowed) return;
-    // Running happens inside task updates, so recover based on whether the last frame ran.
-    if (!this.ranThisFrame && !this.dead) recoverStamina(this.stats, dt);
-    this.ranThisFrame = false;
+  /** Counts down the speech bubble and the shake and eye-flash effects. */
+  private fadeEffects(dt: number) {
     if (this.bubbleTimer > 0) {
       this.bubbleTimer -= dt;
       if (this.bubbleTimer <= 0) this.bubble = null;
     }
     this.shake = Math.max(0, this.shake - dt);
     this.eyeFlash = Math.max(0, this.eyeFlash - dt);
+  }
 
+  /** Tasks whose reserved spot or target has gone are ended (the active one) or cancelled (the queued ones). */
+  private dropLostReservations(world: World) {
     const active = this.task;
     if (active?.reservationValid?.(this, world) === false) {
       this.task = undefined;
@@ -455,6 +399,26 @@ export class Agent {
         queued.cancel?.(this, world);
       }
     }
+  }
+
+  private startNextTask(world: World) {
+    if (!this.plan.length) this.plan = planNext(this, world);
+    this.task = this.plan.shift();
+    this.taskElapsed = 0;
+    this.task?.start?.(this, world);
+    if (this.task) this.activity = this.task.activity;
+  }
+
+  update(world: World, dt: number, blockedSeconds = 0) {
+    this.updateDarkness();
+    this.finishDeath(world);
+    this.moving = false;
+    if (this.removed || this.swallowed) return;
+    // Running happens inside task updates, so recover based on whether the last frame ran.
+    if (!this.motion.ranThisFrame && !this.dead) recoverStamina(this.stats, dt);
+    this.motion.ranThisFrame = false;
+    this.fadeEffects(dt);
+    this.dropLostReservations(world);
 
     if (this.statuses.blocksActions || (dt > 0 && blockedSeconds >= dt)) {
       if (!this.incapacitated) this.idleElapsed = (this.idleElapsed + Math.max(0, dt)) % (IDLE_FRAME_SECONDS * 2);
@@ -464,13 +428,7 @@ export class Agent {
 
     const interrupt = planInterrupt(this, world, this.task);
     if (interrupt) this.setPlan(world, interrupt);
-    if (!this.task) {
-      if (!this.plan.length) this.plan = planNext(this, world);
-      this.task = this.plan.shift();
-      this.taskElapsed = 0;
-      this.task?.start?.(this, world);
-      if (this.task) this.activity = this.task.activity;
-    }
+    if (!this.task) this.startNextTask(world);
     if (this.statuses.blocksActions) return;
     const task = this.task;
     // Tasks can replace themselves (trips) or remove the agent, so only end the one that ran.

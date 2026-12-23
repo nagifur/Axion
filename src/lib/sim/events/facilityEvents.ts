@@ -42,9 +42,23 @@ const ANNOUNCEMENTS: ((roster: SimCharacter[]) => string)[] = [
   (roster) => `Employee of the week: ${pick(roster).name}. Keep up the good work.`,
 ];
 
+/** Director pacing, in simulation seconds, plus the chance and length of a disguise slip. */
+const DIRECTOR = {
+  firstImpostor: { min: 90, max: 180 },
+  firstAnnouncement: { min: 20, max: 40 },
+  announcementGap: { min: 70, max: 140 },
+  impostorGap: { min: 240, max: 420 },
+  impostorRetry: { min: 20, max: 40 },
+  impostorStay: { min: 120, max: 180 },
+  eyeFlashRate: 0.12,
+  eyeFlashSeconds: 0.35,
+};
+
+const rangeOf = ({ min, max }: { min: number; max: number }) => range(min, max);
+
 export class FacilityEventDirector {
-  private nextImpostor = range(90, 180);
-  private nextAnnouncement = range(20, 40);
+  private nextImpostor = rangeOf(DIRECTOR.firstImpostor);
+  private nextAnnouncement = rangeOf(DIRECTOR.firstAnnouncement);
   readonly impostors: SimImpostor[];
 
   constructor(impostors: SimImpostor[]) {
@@ -54,19 +68,19 @@ export class FacilityEventDirector {
   update(world: World, dt: number) {
     this.nextAnnouncement -= dt;
     if (this.nextAnnouncement <= 0) {
-      this.nextAnnouncement = range(70, 140);
+      this.nextAnnouncement = rangeOf(DIRECTOR.announcementGap);
       this.announce(world);
     }
 
     this.nextImpostor -= dt;
     if (this.nextImpostor <= 0) {
-      this.nextImpostor = this.triggerImpostor(world) ? range(240, 420) : range(20, 40);
+      this.nextImpostor = rangeOf(this.triggerImpostor(world) ? DIRECTOR.impostorGap : DIRECTOR.impostorRetry);
     }
 
     for (const agent of world.agents) {
       if (!agent.impostor || agent.revealed) continue;
       // The disguise slips now and then: the eyes flash red for a moment.
-      if (chance(dt * 0.12)) agent.eyeFlash = 0.35;
+      if (chance(dt * DIRECTOR.eyeFlashRate)) agent.eyeFlash = DIRECTOR.eyeFlashSeconds;
       if (world.time > agent.expiresAt && !agent.leaving) agent.setPlan(world, leaveFacility(agent, world));
     }
   }
@@ -91,7 +105,7 @@ export class FacilityEventDirector {
     const agent = world.arrive(victim, impostor);
     if (!agent) return false;
     // Longer than in a single room: the duplicate may wander between cameras.
-    agent.expiresAt = world.time + range(120, 180);
+    agent.expiresAt = world.time + rangeOf(DIRECTOR.impostorStay);
     const { room } = agent;
     world.log(
       `A1: Duplicate badge scan at ${room.camera} (${room.name}). ID ${victim.employeeID} (${victim.name}) is already on ${room.label}.`,

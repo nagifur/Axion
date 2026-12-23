@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { startConversation } from '../src/lib/sim/actors/conversation.ts';
-import { ATTACK_CHANCE, Creature, ESCAPE_CHANCE } from '../src/lib/sim/actors/creature.ts';
+import { Creature } from '../src/lib/sim/actors/creature.ts';
+import { ATTACK_CHANCE, ESCAPE_CHANCE } from '../src/lib/sim/actors/creatureTuning.ts';
 import { planCreatureCare } from '../src/lib/sim/actors/creatureCare.ts';
 import { CREATURE_CARE } from '../src/lib/sim/actors/creatureCareTuning.ts';
 import { planNext } from '../src/lib/sim/actors/planning.ts';
