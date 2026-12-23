@@ -1,0 +1,45 @@
+<div class="monitor-controls">
+  <div class="monitor-zoom" role="group" aria-label="Camera zoom">
+    <button type="button" class="btn secondary" data-monitor-zoom-out aria-label="Zoom out" disabled>−</button>
+    <output data-monitor-zoom-level aria-label="Camera zoom level" aria-live="polite">100%</output>
+    <button type="button" class="btn secondary" data-monitor-zoom-in aria-label="Zoom in">+</button>
+    <button type="button" class="btn secondary" data-monitor-zoom-reset disabled>Fit room</button>
+  </div>
+  <button type="button" class="btn secondary" data-monitor-toggle-tags aria-pressed="true">Name tags: On</button>
+  <button type="button" class="btn secondary" data-monitor-toggle-pause aria-pressed="false">Pause feed</button>
+  <button type="button" class="btn secondary" data-monitor-toggle-follow aria-pressed="false" disabled>Follow selected</button>
+  <span class="monitor-follow-status" data-monitor-follow-status role="status"></span>
+  <span class="monitor-zoom-help">Zoom in for a closer view. Drag empty space or focus the feed and use arrow keys to pan. Zoom out past 100% to see the whole floor live.</span>
+  <div class="monitor-debug" data-monitor-debug hidden>
+    <span class="monitor-debug-label">Debug</span>
+    <button type="button" class="btn" data-debug="impostor">Impostor</button>
+    <button type="button" class="btn" data-debug="arrive">Arrival</button>
+    <button type="button" class="btn" data-debug="nap">Nap</button>
+    <button type="button" class="btn" data-debug="trip">Trip</button>
+    <button type="button" class="btn" data-debug="announce">A1 message</button>
+    <button type="button" class="btn" data-debug="speed">Speed ×4</button>
+    <button type="button" class="btn" data-debug="time" aria-pressed="false">Time: Live</button>
+    <button type="button" class="btn" data-debug="props" aria-pressed="false">Edit props / items</button>
+    <button type="button" class="btn danger" data-debug="reset">Reset progress</button>
+    <div class="monitor-debug-events">
+      <span data-debug-event-floor></span>
+      <label>Event <select data-debug-event aria-label="Floor or facility event"></select></label>
+      <button type="button" class="btn" data-debug="event-start">Trigger event</button>
+      <button type="button" class="btn" data-debug="event-stop">End event</button>
+    </div>
+    <div class="monitor-debug-events">
+      <span>Selected</span>
+      <label>Status <select data-debug-status aria-label="Status effect for the selected actor"></select></label>
+      <button type="button" class="btn" data-debug="status-apply">Apply status</button>
+      <button type="button" class="btn" data-debug="status-remove">Remove status</button>
+      <button type="button" class="btn" data-debug="hurt">Hurt −20 HP</button>
+      <button type="button" class="btn" data-debug="hunger">Hunger −20</button>
+      <button type="button" class="btn" data-debug="thirst">Thirst −20</button>
+      <button type="button" class="btn" data-debug="satisfaction">Satisfaction −20</button>
+    </div>
+  </div>
+  <p class="monitor-drag-help" data-monitor-drag-status role="status">
+    Drag agents or creatures to open floor, or release them in midair. Agents can also use props, cell doors, or talk to another agent. Hold over a floor or camera to switch. Esc cancels.
+  </p>
+</div>
+<p class="monitor-carry" data-monitor-carry aria-hidden="true" hidden></p>

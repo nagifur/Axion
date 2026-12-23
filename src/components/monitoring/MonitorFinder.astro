@@ -1,0 +1,30 @@
+<section class="monitor-find monitor-overview-dock" data-monitor-find data-monitor-overview-dock aria-label="Facility finder">
+  <div class="monitor-find-bar">
+    <button type="button" class="btn secondary monitor-find-toggle" data-find-toggle aria-expanded="false"
+      aria-controls="monitor-find-panel" aria-keyshortcuts="F" disabled>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <circle cx="10.5" cy="10.5" r="6.5"></circle><path d="m16 16 4 4"></path>
+      </svg>
+      Find on map <kbd aria-hidden="true">F</kbd>
+    </button>
+    <span class="monitor-find-caption">Personnel, creatures, rooms &amp; levels</span>
+  </div>
+  <div class="monitor-find-panel" id="monitor-find-panel" data-find-panel hidden>
+    <label class="sr-only" for="monitor-find-query">Search the live facility</label>
+    <input id="monitor-find-query" data-find-query type="text" role="combobox" aria-autocomplete="list"
+      aria-expanded="false" aria-controls="monitor-find-results" aria-describedby="monitor-find-help"
+      placeholder="Name, badge ID, camera or level…" autocomplete="off" spellcheck="false" />
+    <div class="monitor-find-filters" role="group" aria-label="Result type">
+      <button type="button" data-find-kind value="all" aria-pressed="true">All</button>
+      <button type="button" data-find-kind value="personnel" aria-pressed="false">Personnel</button>
+      <button type="button" data-find-kind value="creature" aria-pressed="false">Creatures</button>
+      <button type="button" data-find-kind value="room" aria-pressed="false">Rooms</button>
+      <button type="button" data-find-kind value="floor" aria-pressed="false">Levels</button>
+    </div>
+    <p class="monitor-find-status" data-find-status role="status"></p>
+    <p class="monitor-find-notice" data-find-notice role="status"></p>
+    <ul class="monitor-find-results" id="monitor-find-results" data-find-results role="listbox" aria-label="Facility search results" hidden></ul>
+    <p class="monitor-find-help" id="monitor-find-help">↑ ↓ to choose · Enter to open · Esc to close. Personnel appear here while in the facility.</p>
+  </div>
+</section>

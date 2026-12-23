@@ -1,0 +1,34 @@
+<aside class="monitor-sidebar" aria-label="Selected file, incidents and activity">
+  <section class="card monitor-file-card" aria-label="Selected personnel or entity">
+    <div class="monitor-file" data-monitor-file></div>
+  </section>
+
+  <section class="card monitor-incidents-card" aria-labelledby="monitor-incidents-title">
+    <div class="panel-kicker">
+      <span id="monitor-incidents-title">Incidents</span>
+      <span class="panel-kicker-meta" data-monitor-incident-count></span>
+    </div>
+    <p class="monitor-incidents-empty" data-monitor-incidents-empty>No incidents reported.</p>
+    <ol class="monitor-incidents" data-monitor-incidents aria-live="polite"></ol>
+  </section>
+
+  <section class="card monitor-log-card" aria-labelledby="monitor-log-title">
+    <div class="panel-kicker">
+      <span id="monitor-log-title">Activity log</span>
+      <span class="panel-kicker-meta">A1 relay</span>
+    </div>
+    <ol class="monitor-log" data-monitor-log></ol>
+    <div data-monitor-diagnostics hidden>
+      <button type="button" class="btn secondary" data-monitor-copy-diagnostics>Copy diagnostics</button>
+      <p class="monitor-diagnostics-help">
+        If the feed freezes, reload this page, then copy diagnostics. The report includes the previous
+        session's last saved checkpoint. Reports stay in this browser until you copy and share them.
+      </p>
+      <textarea
+        class="monitor-editor-snippet" data-monitor-diagnostics-output
+        aria-label="Simulation diagnostic report" readonly spellcheck="false" rows="8" hidden
+      ></textarea>
+    </div>
+    <p class="monitor-diagnostics-help" data-monitor-diagnostics-status role="status" hidden></p>
+  </section>
+</aside>

@@ -1,0 +1,108 @@
+---
+import type { RoomData } from '../../lib/sim/rooms/room';
+import type { CameraMapLevel } from '../../lib/sim/monitoring/cameraMap';
+
+/** Camera buttons per floor: a floor-plan grid of ordinary rooms plus a section for each linked camera group. */
+interface Props {
+  levels: CameraMapLevel[];
+  initialRoom: RoomData;
+}
+
+const { levels, initialRoom } = Astro.props;
+---
+<nav class="monitor-map" aria-label="Camera feeds">
+  {levels.length > 1 && (
+    <div class="monitor-floors" role="group" aria-label="Floors">
+      {levels.map(({ level }) => (
+        <button
+          type="button"
+          class:list={['monitor-floor', { 'is-active': level === initialRoom.level }]}
+          data-monitor-level={level}
+          aria-pressed={level === initialRoom.level}
+        >
+          <span class="monitor-floor-name">L{level}</span>
+          <span class="monitor-floor-count" title="Personnel and creatures on this floor">
+            <span data-monitor-level-count>0</span><span class="sr-only"> on this floor</span>
+          </span>
+        </button>
+      ))}
+    </div>
+  )}
+  <div class="monitor-map-levels">
+  {levels.map(({ level, rooms: onLevel, groups, corridors, columns, rows }) => (
+    <div class="monitor-map-level" data-monitor-level-row={level} hidden={level !== initialRoom.level}>
+      {levels.length === 1 && <span class="monitor-map-label">L{level}</span>}
+      {onLevel.length > 0 && <div class="monitor-map-plan"><div class="monitor-map-grid" style={`grid-template-columns:${columns};grid-template-rows:${rows}`}>
+        {onLevel.map(({ room, gridColumn, gridRow }) => (
+          <button
+            type="button"
+            class:list={['monitor-map-room', { 'is-active': room.id === initialRoom.id }]}
+            style={`grid-column:${gridColumn};grid-row:${gridRow}`}
+            data-monitor-camera={room.id}
+            aria-pressed={room.id === initialRoom.id}
+          >
+            <span class="monitor-map-cam">{room.camera}</span>
+            <span class="monitor-map-name">{room.name}</span>
+            <span class="monitor-map-count" title="Personnel and creatures on camera">
+              <span data-monitor-camera-count>0</span><span class="sr-only"> on camera</span>
+            </span>
+            {groups.filter((group) => group.connections.some((connection) => connection.id === room.id)).map((group) => (
+              <span class="monitor-map-linked-feeds">{group.name} · {group.rooms.length} feeds</span>
+            ))}
+          </button>
+        ))}
+        {corridors.map(({ col, row, dir }) => (
+          <span class={`monitor-map-door is-${dir}`} style={`grid-column:${col};grid-row:${row}`} aria-hidden="true"></span>
+        ))}
+      </div></div>}
+      {groups.map((group, index) => {
+        // Linked groups only appear while one of their feeds or connecting rooms is being watched.
+        const revealedBy = group.connections.length ? [...group.connections, ...group.rooms].map((room) => room.id) : [];
+        return (
+        <section
+          class="monitor-camera-group"
+          aria-labelledby={`camera-group-${level}-${index}`}
+          data-monitor-camera-group={revealedBy.join(' ') || undefined}
+          hidden={revealedBy.length > 0 && !revealedBy.includes(initialRoom.id)}
+        >
+          <header class="monitor-camera-group-header">
+            <h3 class="monitor-camera-group-title" id={`camera-group-${level}-${index}`}>{group.name}</h3>
+            <span class="monitor-camera-group-total">{group.rooms.length} feeds</span>
+            <div class="monitor-camera-group-connections">
+              <span>{group.connections.length ? 'Connected to' : 'No linked room on this floor'}</span>
+              {group.connections.map((room) => (
+                <button
+                  type="button"
+                  class:list={['monitor-camera-group-parent', { 'is-active': room.id === initialRoom.id }]}
+                  data-monitor-camera={room.id}
+                  aria-pressed={room.id === initialRoom.id}
+                >
+                  <span class="monitor-map-name">{room.name}</span>
+                  <span class="monitor-map-cam">{room.camera}</span>
+                </button>
+              ))}
+            </div>
+          </header>
+          <div class="monitor-camera-group-grid">
+            {group.rooms.map((room) => (
+              <button
+                type="button"
+                class:list={['monitor-map-room', { 'is-active': room.id === initialRoom.id }]}
+                data-monitor-camera={room.id}
+                aria-pressed={room.id === initialRoom.id}
+              >
+                <span class="monitor-map-cam">{room.camera}</span>
+                <span class="monitor-map-name">{room.name}</span>
+                <span class="monitor-map-count" title="Personnel and creatures on camera">
+                  <span data-monitor-camera-count>0</span><span class="sr-only"> on camera</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+        );
+      })}
+    </div>
+  ))}
+  </div>
+</nav>
