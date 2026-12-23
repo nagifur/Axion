@@ -1,7 +1,8 @@
 // Drawing primitives for sprite frames, particles and items, and pixel-accurate prop picking and emission sampling.
 
 import type { Point, Room } from '../rooms/room.ts';
-import { Prop, propDepth, propDepthAt } from '../props/prop.ts';
+import { Prop } from '../props/prop.ts';
+import { propDepth, propDepthAt } from '../props/propGeometry.ts';
 import { Item, type PlacedItem } from '../items/item.ts';
 import type { Particle, ParticleEmissionSampler } from '../rooms/particles.ts';
 import type { Rect } from '../rooms/navMap.ts';

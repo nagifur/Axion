@@ -48,9 +48,15 @@ export function useItem(action: ItemAction): Task {
   };
 }
 
+/** Item reach is measured from the bottom centre of its art, where it rests on the floor. */
+const itemFoot = (item: Item): Point => ({ x: item.x + item.w / 2, y: item.y + item.h });
+
+/** How close, in room pixels, an agent must be to the stand point to use a dispenser. */
+const DISPENSER_REACH = 4;
+
 /** Where the agent stands to pick up a loose item, or undefined if it can't be reached from open floor. */
 export function itemPickupPoint(room: Room, item: Item): Point | undefined {
-  const foot = { x: item.x + item.w / 2, y: item.y + item.h };
+  const foot = itemFoot(item);
   const stand = room.nearestWalkable(foot);
   return room.isWalkable(stand) && distance(stand, foot) <= ITEM_REACH ? stand : undefined;
 }
@@ -61,19 +67,19 @@ export function itemPickupPoint(room: Room, item: Item): Point | undefined {
  */
 export function pickUp(item: Item, seconds = 1): Task {
   let left = seconds;
-  const name = item.type.replaceAll('_', ' ');
+  const name = item.displayName;
   return {
     activity: `Picking up a ${name}`,
     interruptible: false,
     start(agent) {
       agent.facing = 'front';
-      agent.face({ x: item.x + item.w / 2, y: item.y + item.h });
+      agent.face(itemFoot(item));
     },
     update(agent, world, dt) {
       left -= dt;
       if (left > 0) return false;
       agent.curiousAbout = undefined;
-      const reachable = Math.hypot(item.x + item.w / 2 - agent.x, item.y + item.h - agent.y) <= ITEM_REACH;
+      const reachable = distance(agent, itemFoot(item)) <= ITEM_REACH;
       if (agent.item || !agent.room.items.includes(item) || !reachable) {
         agent.say('?', 2);
         return true;
@@ -87,7 +93,7 @@ export function pickUp(item: Item, seconds = 1): Task {
 
 /** Sets the carried item down at the agent's current position. */
 export function setDownItem(item: Item): Task {
-  const name = item.type.replaceAll('_', ' ');
+  const name = item.displayName;
   return {
     activity: `Putting down a ${name}`,
     interruptible: false,
@@ -102,7 +108,7 @@ export function setDownItem(item: Item): Task {
 
 /** Moves an item between personal storage and the hand. */
 export function storeItem(item: Item): Task {
-  const name = item.type.replaceAll('_', ' ');
+  const name = item.displayName;
   return {
     activity: `Storing a ${name}`,
     interruptible: false,
@@ -119,7 +125,7 @@ export function storeItem(item: Item): Task {
 }
 
 export function retrieveItem(item: Item): Task {
-  const name = item.type.replaceAll('_', ' ');
+  const name = item.displayName;
   return {
     activity: `Retrieving a ${name}`,
     interruptible: false,
@@ -144,11 +150,11 @@ export function getFromDispenser(prop: Prop, seconds = 2.5): Task {
   let checkedShock = false;
   const type = prop.kind.dispenses;
   if (!type) throw new Error(`The ${prop.type} does not dispense anything.`);
-  const name = prop.type.replaceAll('_', ' ');
+  const name = prop.displayName;
   const atDispenser = (agent: Agent) => {
     if (!agent.room.props.includes(prop)) return false;
     const stand = prop.standPoint(agent.room);
-    return !!stand && distance(agent, stand) <= 4;
+    return !!stand && distance(agent, stand) <= DISPENSER_REACH;
   };
   const release = (agent: Agent) => prop.setUser(agent, false);
   return {

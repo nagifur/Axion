@@ -1,4 +1,5 @@
-import { Prop, isPropLayer, mirrorPropSide } from '../props/prop.ts';
+import { Prop, isPropLayer } from '../props/prop.ts';
+import { mirrorPropSide } from '../props/propGeometry.ts';
 import { ROOM_LAYOUT_SAVE_PATH, type PropEditor } from './propEditor.ts';
 import type { Point } from '../rooms/room.ts';
 import { isPropSide, propTypeOf } from '../props/propTypes.ts';

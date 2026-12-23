@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { LIGHT_FLICKER, Prop } from '../src/lib/sim/props/prop.ts';
+import { Prop } from '../src/lib/sim/props/prop.ts';
+import { LIGHT_FLICKER } from '../src/lib/sim/props/lightFlicker.ts';
 import { Room } from '../src/lib/sim/rooms/room.ts';
 import { World } from '../src/lib/sim/world.ts';
 

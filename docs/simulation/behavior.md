@@ -13,6 +13,7 @@ from its `PROP_TYPES` entry, or automatically detected power-off and broken artw
 | `switchable` | Can be switched on or off manually, including through the editor. |
 | `electric` | Electrical equipment: emits recurring sparks while broken and powered, even when switched off. Defaults to false; lights and vending machines opt in. This does not enable switching or breakage by itself. |
 | `automaticPowerOff` | Opts a switchable prop into occupancy-controlled power: on when someone enters, off after the room has been empty for `LIGHTS_OFF_SECONDS` in [`room.ts`](../../src/lib/sim/rooms/room.ts). Defaults to false; only lights enable it currently. Set `automaticPowerOff: true` in the prop's `PROP_TYPES` entry to opt in another type. |
+| `lighting` | Lights the room: keeps working on backup power as emergency lighting, and flickers while lit on mains power (see [Monitoring](monitoring.md)). Defaults to false; only lights enable it currently. |
 | `breakable` | Can break. Nobody picks a seat on a broken prop, and anyone sitting on it or walking to it gives up. |
 | `impactArea` | Optional frame-relative rectangle used to measure distance from a tripping agent; defaults to the visible artwork's bounding box and is mirrored for flipped props. |
 | `dispenses` | Item type agents can get from the prop while it is stocked and working (see [Dispensers](assets.md#dispensers)). |

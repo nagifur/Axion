@@ -1,6 +1,6 @@
 import type { Agent, Task } from '../actors/agent.ts';
 import type { Prop } from './prop.ts';
-import type { PropActivity, StandingUse } from './propTypes.ts';
+import type { CheckInUse, PropActivity, StandingUse } from './propTypes.ts';
 import { random, range } from '../random.ts';
 import type { Door, Point, Room } from '../rooms/room.ts';
 import { assignRoom, ownedRoom, vacantRoom } from '../rooms/roomAssignments.ts';
@@ -14,6 +14,8 @@ import { scheduleFor } from '../actors/schedule.ts';
 import { changeSatisfaction, onMoraleBreak, recordSatisfaction } from '../actors/satisfaction.ts';
 
 const standingUsers = new WeakMap<Prop, Map<Agent, number>>();
+
+const headingTo = (prop: Prop): string => `Heading to the ${prop.displayName}`;
 
 function refreshStatuses(agent: Agent, use: PropActivity) {
   for (const { id, duration } of use.statuses ?? []) agent.statuses.apply(id, duration);
@@ -35,8 +37,8 @@ export const onWorkDuty = (agent: Agent, world: World): boolean =>
 /** Why the agent cannot check in at this prop right now, or undefined if they can. */
 export function checkInRefusal(agent: Agent, world: World, prop: Prop): string | undefined {
   const checkIn = prop.kind.checkIn;
-  if (!checkIn) return `The ${prop.type.replaceAll('_', ' ')} is not a check-in desk`;
-  if (!prop.operating) return `The ${prop.type.replaceAll('_', ' ')} is not working`;
+  if (!checkIn) return `The ${prop.displayName} is not a check-in desk`;
+  if (!prop.operating) return `The ${prop.displayName} is not working`;
   if (agent.impostor) return `${agent.character.name} is not on the staff list`;
   const owned = ownedRoom(world, agent.character.id);
   if (owned) return `${agent.character.name} already has ${owned.name}`;
@@ -44,8 +46,7 @@ export function checkInRefusal(agent: Agent, world: World, prop: Prop): string |
   return undefined;
 }
 
-function completeCheckIn(agent: Agent, world: World, prop: Prop) {
-  const checkIn = prop.kind.checkIn!;
+function completeCheckIn(agent: Agent, world: World, prop: Prop, checkIn: CheckInUse) {
   const refusal = checkInRefusal(agent, world, prop);
   const room = refusal ? undefined : assignRoom(world, agent.character.id, checkIn.roomType);
   if (!room) {
@@ -106,6 +107,25 @@ export function findPropDestination<Step extends Door | Room>(
   return undefined;
 }
 
+/** What finishing a standing use pays out: a room for a check-in, work credit, and satisfaction. */
+function finishStandingUse(agent: Agent, world: World, prop: Prop, use: StandingUse) {
+  const checkIn = prop.kind.checkIn;
+  if (checkIn) completeCheckIn(agent, world, prop, checkIn);
+  if (use.purpose === 'work') recordSatisfaction(agent, 'workSession');
+  changeSatisfaction(agent, use.satisfaction);
+}
+
+/** Reserves the first free slot the agent can walk to, or returns undefined when there is none. */
+function reserveStandingSlot(prop: Prop, agent: Agent): Point | undefined {
+  const room = agent.room;
+  const slot = freeStandingSlots(prop, room).find(({ point }) => room.canReach(agent, point, agent.ghost));
+  if (!slot) return undefined;
+  let users = standingUsers.get(prop);
+  if (!users) standingUsers.set(prop, users = new Map());
+  users.set(agent, slot.slot);
+  return slot.point;
+}
+
 /** Owns a standing slot from the start of the approach through completion or cancellation. */
 export function useStandingProp(prop: Prop): Task {
   const use = standingUseOf(prop);
@@ -136,18 +156,14 @@ export function useStandingProp(prop: Prop): Task {
         if (!using) walk.start?.(agent, world);
         return;
       }
-      const currentRoom = agent.room;
-      const slot = freeStandingSlots(prop, currentRoom).find(({ point }) => currentRoom.canReach(agent, point, agent.ghost));
-      if (!slot) {
+      const point = reserveStandingSlot(prop, agent);
+      if (!point) {
         agent.setPlan(world, []);
         return;
       }
-      room = currentRoom;
-      let users = standingUsers.get(prop);
-      if (!users) standingUsers.set(prop, users = new Map());
-      users.set(agent, slot.slot);
+      room = agent.room;
       remaining = range(use.seconds.min, use.seconds.max);
-      walk = walkTo(slot.point, `Heading to the ${prop.type.replaceAll('_', ' ')}`);
+      walk = walkTo(point, headingTo(prop));
       walk.start?.(agent, world);
     },
     update(agent, world, dt) {
@@ -168,9 +184,7 @@ export function useStandingProp(prop: Prop): Task {
       refreshStatuses(agent, use);
       remaining -= dt;
       if (remaining > 0) return false;
-      if (prop.kind.checkIn) completeCheckIn(agent, world, prop);
-      if (work) recordSatisfaction(agent, 'workSession');
-      changeSatisfaction(agent, use.satisfaction);
+      finishStandingUse(agent, world, prop, use);
       return true;
     },
     end: release,
@@ -297,13 +311,13 @@ function planTrip(
   if (destination.kind === 'travel') {
     agent.propTrip = { room, prop };
     const task = 'inside' in destination.step
-      ? exitThroughDoor(destination.step, 1, `Heading to the ${prop.type.replaceAll('_', ' ')}`)
+      ? exitThroughDoor(destination.step, 1, headingTo(prop))
       : rideElevatorOut(destination.step);
     return [task];
   }
   agent.propTrip = undefined;
   if (standingUseOf(prop) && !prop.kind.occupancy) return [useStandingProp(prop)];
-  const walk = walkTo(destination.point, `Heading to the ${prop.type.replaceAll('_', ' ')}`);
+  const walk = walkTo(destination.point, headingTo(prop));
   return [{
     ...walk,
     update(actor, world, dt) {

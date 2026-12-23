@@ -3,7 +3,8 @@
 
 import { Creature } from '../actors/creature.ts';
 import { roomArtId, type Door, type Point, type Room } from '../rooms/room.ts';
-import { propDepth, propDepthAt, type Prop } from '../props/prop.ts';
+import { propDepth, propDepthAt } from '../props/propGeometry.ts';
+import type { Prop } from '../props/prop.ts';
 import type { Item } from '../items/item.ts';
 import type { Remains } from '../vore/remains.ts';
 import type { CameraActor, World } from '../world.ts';

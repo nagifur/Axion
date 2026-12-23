@@ -654,7 +654,7 @@ item transfers, burnout and lighting updates; it is absent on dead, removed,
 swallowed and inside-elevator agents.
 
 Every lit light on mains power also has a small chance per second (`LIGHT_FLICKER`
-in [`prop.ts`](../../src/lib/sim/props/prop.ts)) to flicker like an old fluorescent tube:
+in [`lightFlicker.ts`](../../src/lib/sim/props/lightFlicker.ts)) to flicker like an old fluorescent tube:
 for 0.5–2 seconds it strobes between its on and off artwork in irregular
 0.04–0.16 second phases. When a room's last bright light is mid-dark-phase the
 camera dims through `room.visualDarkness`, but the effect is visual only —
@@ -666,7 +666,7 @@ never flicker.
 | [`src/sim_assets/`](../../src/sim_assets/) | Pixel art: `characters/`, `props/` (shared), `remains/` (what predators leave behind), and one folder per room in `rooms/`. |
 | [`characterSprites.ts`](../../src/lib/sim/rendering/characterSprites.ts) and [`itemSprites.ts`](../../src/lib/sim/rendering/itemSprites.ts) | Character frames, animation cycles and hand anchors; measured item crops and their registry. |
 | [`propSprites.ts`](../../src/lib/sim/props/propSprites.ts), [`propTypes.ts`](../../src/lib/sim/props/propTypes.ts) and [`propCollisions.ts`](../../src/lib/sim/props/propCollisions.ts) | Prop artwork frames, capabilities and seats, and collision areas edited by [`propCollisionEditor.ts`](../../src/lib/sim/editor/propCollisionEditor.ts). |
-| [`src/lib/sim/props/prop.ts`](../../src/lib/sim/props/prop.ts) | Placed props and their live state (on/off, broken). |
+| [`src/lib/sim/props/prop.ts`](../../src/lib/sim/props/prop.ts) | Placed props and their live state (on/off, broken). [`propGeometry.ts`](../../src/lib/sim/props/propGeometry.ts) places their frame, artwork and floor edge in the room, [`propInteraction.ts`](../../src/lib/sim/props/propInteraction.ts) finds where to stand, [`propStock.ts`](../../src/lib/sim/props/propStock.ts) checks dispenser capacity and [`lightFlicker.ts`](../../src/lib/sim/props/lightFlicker.ts) is the light flicker. |
 | [`src/lib/sim/actors/statusEffects.ts`](../../src/lib/sim/actors/statusEffects.ts) | Per-target effect instances: apply, refresh, tick, remove, and query. [`statusDefinitions.ts`](../../src/lib/sim/actors/statusDefinitions.ts) owns the effect catalog, eligibility, and hooks. |
 | [`src/lib/sim/props/electrical.ts`](../../src/lib/sim/props/electrical.ts) | Broken electrical prop exposure, shock chances, and recovery grace. |
 | [`src/lib/sim/rooms/navMap.ts`](../../src/lib/sim/rooms/navMap.ts) | Reads and checks nav maps at build time. |

@@ -5,7 +5,8 @@
 // Gestures work in room pixels, which is what the pointer and screen directions use, and are
 // converted to the unflipped frame only when written, so flipped props edit naturally.
 
-import { frameAreaOf, placeFrameArea, type Prop } from '../props/prop.ts';
+import type { Prop } from '../props/prop.ts';
+import { frameAreaOf, placeFrameArea } from '../props/propGeometry.ts';
 import { PROP_COLLISIONS, sameCollisionAreas, type CollisionAreas } from '../props/propCollisions.ts';
 import type { Rect } from '../rooms/navMap.ts';
 import type { Point } from '../rooms/room.ts';

@@ -2,7 +2,8 @@
 // (propCollisionEditor.ts) draws the floor each prop type blocks, saved in props/collisions.json.
 
 import { PropPicker, type Assets } from '../rendering/render.ts';
-import { Prop, mirrorPropSide, type PlacedProp, type PropLayer } from '../props/prop.ts';
+import { Prop, type PlacedProp, type PropLayer } from '../props/prop.ts';
+import { mirrorPropSide } from '../props/propGeometry.ts';
 import { Item, type PlacedItem } from '../items/item.ts';
 import type { Door, Point, Room } from '../rooms/room.ts';
 import type { Rect } from '../rooms/navMap.ts';

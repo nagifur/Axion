@@ -1,6 +1,6 @@
 import type { Rect } from '../rooms/navMap.ts';
 
-export interface PropAnimation {
+interface PropAnimation {
   /** Matching artwork-sized crops inside the sheet's cells. */
   frames: readonly Rect[];
   frameSeconds?: number;
@@ -24,7 +24,11 @@ export interface PropSheetImage {
   propBounds?: Rect;
 }
 
-export const PROP_FRAME_SECONDS = 0.6;
+const PROP_FRAME_SECONDS = 0.6;
+
+/** Sheets are a grid of square cells, one frame or look each; `big` sheets use double-size cells. */
+const PROP_CELL_SIZE = 96;
+const BIG_PROP_CELL_SIZE = 192;
 
 /** Options for automatic sheets, keyed by image name rather than prop type. */
 export const PROP_SHEET_OPTIONS: Record<string, { big?: boolean }> = {
@@ -33,10 +37,10 @@ export const PROP_SHEET_OPTIONS: Record<string, { big?: boolean }> = {
   big_lunch_deposit: { big: true },
   big_lunch_table: { big: true },
   big_sink_f: { big: true },
-  big_bathtub_front: { big: true }
+  big_bathtub_front: { big: true },
 };
 
-export const propCellSize = (asset: string): number => PROP_SHEET_OPTIONS[asset]?.big ? 192 : 96;
+export const propCellSize = (asset: string): number => PROP_SHEET_OPTIONS[asset]?.big ? BIG_PROP_CELL_SIZE : PROP_CELL_SIZE;
 
 export const PROP_SPRITES: Record<string, PropSprite> = {
   bench: {
@@ -73,7 +77,7 @@ function propAnimation(sprite: PropSprite, look?: PropLook): PropAnimation {
 }
 
 /** Which cells contain visible pixels, shared by build-time and browser image loading. */
-export function propCellOccupancy(image: { width: number; height: number }, rgba: ArrayLike<number>, cellSize = 96): boolean[][] {
+export function propCellOccupancy(image: { width: number; height: number }, rgba: ArrayLike<number>, cellSize = PROP_CELL_SIZE): boolean[][] {
   const { width, height } = image;
   if (![width, height, cellSize].every((value) => Number.isSafeInteger(value) && value > 0) || rgba.length !== width * height * 4) {
     throw new Error('Prop sprite pixels must contain RGBA data matching the image size.');
