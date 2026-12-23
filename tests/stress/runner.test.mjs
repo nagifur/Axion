@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { findContainmentDoor, parseArgs, personnelRoster, runScenario } from '../../scripts/sim-stress.mjs';
+import { findContainmentDoor } from '../../scripts/stress/disruptions.mjs';
+import { parseArgs } from '../../scripts/stress/options.mjs';
+import { runScenario } from '../../scripts/stress/runner.mjs';
+import { personnelRoster } from '../../scripts/stress/rosters.mjs';
 import { toSimCreature } from '../../src/lib/sim/actors/roster.ts';
 import { canResetBreaker } from '../../src/lib/sim/facility/repairs.ts';
 import { seededRandom, withRandomSource } from '../../src/lib/sim/random.ts';

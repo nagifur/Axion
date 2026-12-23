@@ -380,7 +380,7 @@ popups. The feature lives in [`monitoring/feedback/`](../../src/lib/sim/monitori
 
 Selecting an agent or creature slides a HUD into the feed's top-left corner
 ([`monitorVitals.ts`](../../src/lib/sim/monitoring/monitorVitals.ts), styled in
-[`monitoring.astro`](../../src/pages/monitoring.astro) under `.monitor-vitals`). It shows the
+[`monitoring.css`](../../src/styles/monitoring.css) under `.monitor-vitals`). It shows the
 name (same name and tint as the name tag, via `actorIdentity` in `monitorTags.ts`), the
 camera they are on when it isn't the one being watched, a health bar, thin stamina
 and mana lines, and one row per status effect. Esc clears the selection

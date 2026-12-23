@@ -85,6 +85,7 @@ function planConversion(counts, palette, maxDelta) {
 }
 
 const percent = (part, whole) => `${((100 * part) / Math.max(1, whole)).toFixed(1)}%`;
+const totalPixels = (counts) => [...counts.values()].reduce((a, b) => a + b, 0);
 const pad = (text, width) => String(text).padEnd(width);
 
 // ---- report ----------------------------------------------------------------------------------
@@ -94,7 +95,7 @@ async function report() {
   for (const id of await roomIds()) {
     const room = await readRoomFolder(id);
     const counts = colorCounts(room.layers);
-    const total = [...counts.values()].reduce((a, b) => a + b, 0);
+    const total = totalPixels(counts);
     const keyed = [...counts].filter(([color]) => KEY_SET.has(color)).reduce((sum, [, n]) => sum + n, 0);
     const palette = room.paletteName && ROOM_PALETTES.get(room.paletteName);
     const status = room.own ? 'own colours'
@@ -214,7 +215,7 @@ async function convert(ids, { to, maxDelta, write }) {
     const palette = ROOM_PALETTES.get(name);
     if (!palette) throw new Error(`${id}: no "${name}" palette in palettes.json.`);
     const counts = colorCounts(room.layers);
-    const total = [...counts.values()].reduce((a, b) => a + b, 0);
+    const total = totalPixels(counts);
     const toKey = planConversion(counts, palette, maxDelta);
     console.log(`${id} → ${name}`);
     for (const [color, n] of [...counts].sort((a, b) => b[1] - a[1])) {

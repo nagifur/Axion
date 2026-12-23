@@ -236,8 +236,11 @@ that `World.update` delegates to.
 #### Simulation lifecycle
 
 1. **Build the configuration.** [`monitoring.astro`](../src/pages/monitoring.astro)
-   loads the linked facility and converts content profiles into rosters. It sends
-   room data, rosters, asset URLs and measured item crops as JSON.
+   calls [`loadMonitorPage`](../src/lib/monitorPage.ts), which loads the linked
+   facility and converts content profiles into rosters. The page sends room data,
+   rosters, asset URLs and measured item crops as JSON and renders its markup from
+   the components in [`src/components/monitoring/`](../src/components/monitoring/);
+   [`cameraMap.ts`](../src/lib/sim/monitoring/cameraMap.ts) lays out the camera buttons.
 2. **Mount the browser world.** [`initMonitor`](../src/lib/sim/monitoring/monitor.ts)
    registers item crops before constructing `Room` objects. `World` assigns cell
    occupants and constructs the facility events, floor state, elevator stops and
@@ -463,7 +466,16 @@ an intentional facility, camera-ordering, serialization, or asset contract.
 The headless soak runner checks the actual `loadFacility()`, `Room`, `World`,
 population, creature, and facility event implementations. It does not construct
 a renderer or browser DOM. The production frame order is kept: `world.update(dt)`
-then `FacilityEventDirector.update(world, dt)`. The default scenario uses a
+then `FacilityEventDirector.update(world, dt)`. The CLI entry point is
+[`scripts/sim-stress.mjs`](../scripts/sim-stress.mjs); the pieces live beside it:
+[`stress/options.mjs`](../scripts/stress/options.mjs) (arguments and presets),
+[`stress/rosters.mjs`](../scripts/stress/rosters.mjs),
+[`stress/disruptions.mjs`](../scripts/stress/disruptions.mjs) (the scheduled
+interventions), [`stress/runner.mjs`](../scripts/stress/runner.mjs) (the fixed-step
+loop), [`stress/diagnostics.mjs`](../scripts/stress/diagnostics.mjs) (warnings and
+failure reports), [`stress/report.mjs`](../scripts/stress/report.mjs) and the
+invariants in [`sim-stress-invariants.mjs`](../scripts/sim-stress-invariants.mjs).
+The default scenario uses a
 deterministic representative roster converted with the production roster
 converters; it is not the website's Astro-loaded content collection. Its
 positions and traits must match what production rules recognize: repairs need
