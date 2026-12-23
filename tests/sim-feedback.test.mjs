@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Agent } from '../src/lib/sim/actors/agent.ts';
+import { InteractionFeedback } from '../src/lib/sim/monitoring/feedback/feedback.ts';
 import {
-  InteractionFeedback, cueLength, dropCue, feedbackColor, formatCueText,
-} from '../src/lib/sim/monitoring/feedback/feedback.ts';
+  cueLength, dropCue, feedbackColor, formatCueText,
+} from '../src/lib/sim/monitoring/feedback/feedbackCues.ts';
 import {
   CARRY_FEEL, EASINGS, FEEDBACK_CUES, FEEDBACK_PALETTE, RETICLES,
 } from '../src/lib/sim/monitoring/feedback/feedbackTuning.ts';

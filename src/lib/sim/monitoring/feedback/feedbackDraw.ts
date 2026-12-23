@@ -14,7 +14,7 @@ const INK_ALPHA = 0.55;
 const key = (x: number, y: number) => (x + 4096) * 8192 + (y + 4096);
 
 /** Pixels on an ellipse outline, each listed once so translucent rings stay evenly translucent. */
-export function ellipsePixels(cx: number, cy: number, rx: number, ry: number): [number, number][] {
+function ellipsePixels(cx: number, cy: number, rx: number, ry: number): [number, number][] {
   const seen = new Set<number>();
   const pixels: [number, number][] = [];
   const steps = Math.max(12, Math.ceil(Math.PI * 3 * Math.max(rx, ry)));
@@ -31,7 +31,7 @@ export function ellipsePixels(cx: number, cy: number, rx: number, ry: number): [
 }
 
 /** Pixels on a straight line (Bresenham), endpoints included. */
-export function linePixels(x0: number, y0: number, x1: number, y1: number): [number, number][] {
+function linePixels(x0: number, y0: number, x1: number, y1: number): [number, number][] {
   x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
   const pixels: [number, number][] = [];
   const dx = Math.abs(x1 - x0);

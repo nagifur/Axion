@@ -340,8 +340,13 @@ popups. The feature lives in [`monitoring/feedback/`](../../src/lib/sim/monitori
 
 | File | Role |
 | --- | --- |
-| [`feedbackTuning.ts`](../../src/lib/sim/monitoring/feedback/feedbackTuning.ts) | **Data only.** Palette, easings, `FEEDBACK_CUES`, `RETICLES`, `CARRY_FEEL`, `FEEDBACK_LIMITS`. Tune here. |
-| [`feedback.ts`](../../src/lib/sim/monitoring/feedback/feedback.ts) | `InteractionFeedback` runtime and `dropCue` (maps a drop result to a cue id). |
+| [`feedbackTuning.ts`](../../src/lib/sim/monitoring/feedback/feedbackTuning.ts) | **Data only.** Palette, easings, `FEEDBACK_CUES`, `RETICLES`, `CARRY_FEEL`, the popup, spark, mark and tether `*_FEEL` numbers, `FEEDBACK_LIMITS`. Tune here. |
+| [`feedback.ts`](../../src/lib/sim/monitoring/feedback/feedback.ts) | `InteractionFeedback`: the runtime that owns the clock and live cues and hands each effect to the modules below. |
+| [`feedbackCues.ts`](../../src/lib/sim/monitoring/feedback/feedbackCues.ts) | `LiveCue`, `dropCue` (maps a drop result to a cue id), colour and text helpers, and the renderer/scene interfaces the effects share. |
+| [`feedbackReticles.ts`](../../src/lib/sim/monitoring/feedback/feedbackReticles.ts) | `Reticles`: hover, selection and follow brackets. |
+| [`feedbackCarry.ts`](../../src/lib/sim/monitoring/feedback/feedbackCarry.ts) | The carried actor's swing pose and landing preview. |
+| [`feedbackSparks.ts`](../../src/lib/sim/monitoring/feedback/feedbackSparks.ts) | `SparkField`: pixel debris. |
+| [`feedbackPopups.ts`](../../src/lib/sim/monitoring/feedback/feedbackPopups.ts) | `PopupLayer`: the floating DOM text. |
 | [`feedbackDraw.ts`](../../src/lib/sim/monitoring/feedback/feedbackDraw.ts) | Pixel-grid canvas primitives (rings, brackets, marks, dotted tethers, sparks). |
 
 - **Cues** are one-shot reactions keyed by id (`select`, `follow`, `pickup`, `refused`,

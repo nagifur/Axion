@@ -29,7 +29,7 @@ export interface VitalBarDefinition {
 }
 
 /** The bars in the selected-actor HUD, top to bottom. Add a pool here to show it. */
-export const VITAL_BARS: readonly VitalBarDefinition[] = [
+const VITAL_BARS: readonly VitalBarDefinition[] = [
   {
     stat: 'hp',
     label: 'Health',
@@ -65,13 +65,13 @@ export interface VitalReading {
   tier: VitalTier;
 }
 
-export function vitalTier(tiers: readonly VitalTier[], fraction: number): VitalTier {
+function vitalTier(tiers: readonly VitalTier[], fraction: number): VitalTier {
   return tiers.find((tier) => fraction >= tier.from) ?? tiers[tiers.length - 1];
 }
 
 /** The bars an actor shows right now, with their fill and colour. */
-export function readVitals(actor: CameraActor, bars: readonly VitalBarDefinition[] = VITAL_BARS): VitalReading[] {
-  return bars.filter((bar) => bar.shownFor?.(actor) ?? true).map((definition) => {
+export function readVitals(actor: CameraActor): VitalReading[] {
+  return VITAL_BARS.filter((bar) => bar.shownFor?.(actor) ?? true).map((definition) => {
     const { current, max } = actor.stats[definition.stat];
     const fraction = max > 0 ? Math.min(1, Math.max(0, current / max)) : 0;
     return { definition, current, max, fraction, tier: vitalTier(definition.tiers, fraction) };
@@ -107,7 +107,7 @@ export function statusBadges(active: readonly ActiveStatusEffect[]): StatusBadge
 }
 
 /** Text shown after the name when the actor isn't on the watched camera. */
-export function vitalsLocation(world: World, actor: CameraActor, viewed: Room): string {
+function vitalsLocation(world: World, actor: CameraActor, viewed: Room): string {
   const room = followCameraRoom(world, actor);
   if (room === viewed) return '';
   return room ? room.camera : 'Off camera';

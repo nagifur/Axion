@@ -16,9 +16,8 @@ export const FEEDBACK_PALETTE = {
   ink: '#05080d',
 } as const;
 
-export type PaletteColor = keyof typeof FEEDBACK_PALETTE;
 /** A palette name, or `tint` for the actor's own name-tag colour. */
-export type FeedbackColor = PaletteColor | 'tint';
+export type FeedbackColor = keyof typeof FEEDBACK_PALETTE | 'tint';
 
 /** Easing curves by name, so tables can say `ease: 'outBack'`. Each maps 0..1 to 0..1 (outBack overshoots). */
 export const EASINGS = {
@@ -34,7 +33,7 @@ export type EasingName = keyof typeof EASINGS;
 // --- Cue parts ---------------------------------------------------------------
 
 /** A flat ring that spreads across the floor around the anchor's feet. */
-export interface RingSpec {
+interface RingSpec {
   color: FeedbackColor;
   /** Radius at the start and end of the ring's life (a shrinking ring reads as a lock-on). */
   radius: readonly [number, number];
@@ -62,7 +61,7 @@ export interface SparkSpec {
 }
 
 /** Squash-and-stretch on the actor's sprite. Positive stretch starts wide and short (a landing). */
-export interface WobbleSpec {
+interface WobbleSpec {
   stretch: number;
   /** Wobbles per second while it settles. */
   frequency: number;
@@ -70,13 +69,13 @@ export interface WobbleSpec {
 }
 
 /** A little hop straight up. */
-export interface HopSpec {
+interface HopSpec {
   height: number;
   duration: number;
 }
 
 /** A sideways head-shake ("no"). */
-export interface ShakeSpec {
+interface ShakeSpec {
   /** Sideways travel in room px. */
   amount: number;
   frequency: number;
@@ -84,7 +83,7 @@ export interface ShakeSpec {
 }
 
 /** Overrides the actor's outline colour, blinking `blinks` times. */
-export interface FlashSpec {
+interface FlashSpec {
   color: FeedbackColor;
   duration: number;
   blinks: number;
@@ -101,7 +100,7 @@ export interface PopupSpec {
 }
 
 /** A pixel glyph stamped at the anchor's feet. */
-export interface MarkSpec {
+interface MarkSpec {
   shape: 'cross' | 'check';
   color: FeedbackColor;
   /** Glyph width and height in room px. */
@@ -110,7 +109,7 @@ export interface MarkSpec {
 }
 
 /** A marching dotted line between the actor and a partner (such as a chat drop). */
-export interface TetherSpec {
+interface TetherSpec {
   color: FeedbackColor;
   duration: number;
 }
@@ -267,6 +266,38 @@ export const FEEDBACK_CUES = {
 
 export type FeedbackCueId = keyof typeof FEEDBACK_CUES;
 
+// --- Effect feel ---------------------------------------------------------------
+
+/** Last share of a ring, mark or popup's life spent fading out. */
+export const FADE_TAIL = 0.35;
+
+/** Debris: how a burst scatters around the feet and what a floor bounce costs. */
+export const SPARK_FEEL = {
+  /** Spawn jitter either side of the feet, room px. */
+  scatter: { x: 3, y: 1 },
+  /** Share of sideways speed kept when a spark bounces. */
+  bounceFriction: 0.6,
+};
+
+/** Floating text. Distances are screen px, times are seconds. */
+export const POPUP_FEEL = {
+  /** Gap between popups stacked on one actor, so simultaneous ones never overlap. */
+  stack: 14,
+  /** Margin kept between a popup and the edge of the visible camera. */
+  edge: 2,
+  /** Gap between the actor's head and the popup before it floats up. */
+  baseLift: 6,
+  /** Pop-in (scale) and fade-in (opacity) times. */
+  popIn: 0.18,
+  fadeIn: 0.06,
+};
+
+/** Marks pop in past their size (clamped to `maxScale` times it) over `popIn` seconds. */
+export const MARK_FEEL = { popIn: 0.16, maxScale: 1.2 };
+
+/** A tether's marching dots: gap between dots (room px), march speed (room px/s) and opacity. */
+export const TETHER_FEEL = { spacing: 3, speed: 12, alpha: 0.9 };
+
 // --- Reticles ------------------------------------------------------------------
 
 /** Corner brackets drawn around actors. Padding is the gap between the sprite and the brackets. */
@@ -291,6 +322,9 @@ export interface ReticleSpec {
   /** A faint line sweeping down the box, like a tracking scanner. */
   scan?: { period: number; alpha: number };
 }
+
+/** A new lock's brackets reach full opacity this many times faster than they close in. */
+export const RETICLE_FADE_IN = 3;
 
 export const RETICLES = {
   /** Under the pointer: thin, quiet, and it glides from person to person. */
@@ -322,13 +356,23 @@ export const CARRY_FEEL = {
   liftIn: { duration: 0.16, ease: 'outBack' as EasingName },
   /** Stretch tall and thin when plucked off the floor, settling over liftIn. */
   stretch: 0.14,
+  /** Share of that stretch taken off the sprite's width. */
+  thinning: 0.6,
   /** Gentle idle hover bob. */
   bob: { amount: 1, period: 0.9 },
   /** Pendulum swing from the grab point: radians per (room px/s) of pointer speed, a spring settles it. */
-  sway: { perSpeed: 0.0018, max: 0.24, stiffness: 240, damping: 15 },
+  sway: {
+    perSpeed: 0.0018, max: 0.24, stiffness: 240, damping: 15,
+    /** How quickly the measured pointer speed catches up with each frame's raw speed, per second. */
+    catchUp: 20,
+    /** Fixed spring step in seconds, so uneven frames cannot destabilise the swing. */
+    step: 1 / 240,
+  },
   /** Landing preview at the resolved drop point. */
   preview: {
     radius: 6, squash: 0.4, pulse: { amount: 2, period: 0.8 },
+    /** A smaller second ring inside the first: its radius is the first's over `divisor`, at `alpha` of its opacity. */
+    inner: { divisor: 3, alpha: 0.6 },
     valid: 'ok' as FeedbackColor, invalid: 'danger' as FeedbackColor, alpha: 0.85,
     /** Dotted guide from the held actor to where they will actually go (a seat, a prop, a partner). */
     guide: { color: 'white' as FeedbackColor, alpha: 0.5, spacing: 3, speed: 10, minDistance: 4 },
@@ -336,5 +380,5 @@ export const CARRY_FEEL = {
   },
 };
 
-/** Safety limits. */
-export const FEEDBACK_LIMITS = { cues: 48, sparks: 240, popups: 8 };
+/** Safety limits. `maxStep` caps one frame's seconds so a stalled tab does not fast-forward every effect. */
+export const FEEDBACK_LIMITS = { cues: 48, sparks: 240, popups: 8, maxStep: 0.1 };
