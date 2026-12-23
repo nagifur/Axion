@@ -1,9 +1,12 @@
+// Drawing primitives for sprite frames, particles and items, and pixel-accurate prop picking and emission sampling.
+
 import type { Point, Room } from '../rooms/room.ts';
 import { Prop, propDepth, propDepthAt } from '../props/prop.ts';
 import { Item, type PlacedItem } from '../items/item.ts';
 import type { Particle, ParticleEmissionSampler } from '../rooms/particles.ts';
 import type { Rect } from '../rooms/navMap.ts';
-import { itemFrame, type PropLook } from './sprites.ts';
+import { itemFileOf, itemFrame } from './itemSprites.ts';
+import type { PropLook } from '../props/propSprites.ts';
 import { FrameAlphaMasks, requireAsset, visualPropFrame, type Assets, type SizedImage } from './renderAssets.ts';
 
 export function drawSpriteFrame(ctx: CanvasRenderingContext2D, image: CanvasImageSource, frame: Rect, x: number, y: number, flip: boolean) {
@@ -27,6 +30,18 @@ export function drawPropSprite(
   drawSpriteFrame(ctx, visual.image, visual.frame, x, y, flip);
 }
 
+/** Glow gradients fade out to this. */
+const GLOW_FADE = 'rgba(0, 0, 0, 0)';
+
+/** Fills the square around (x, y) with a radial glow fading from `color` to nothing at `radius`; the caller sets blend mode and alpha. */
+export function fillGlow(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, color: string) {
+  const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);
+  glow.addColorStop(0, color);
+  glow.addColorStop(1, GLOW_FADE);
+  ctx.fillStyle = glow;
+  ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+}
+
 /** Draws a spinning, mirrored particle, with its rotated bounds above its floor position. */
 export function drawParticle(ctx: CanvasRenderingContext2D, image: SizedImage, particle: Particle) {
   const alpha = particle.alpha;
@@ -41,13 +56,9 @@ export function drawParticle(ctx: CanvasRenderingContext2D, image: SizedImage, p
   if (particle.flip) ctx.scale(-1, 1);
   const glow = particle.set.glow;
   if (glow) {
-    const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, glow.radius);
-    gradient.addColorStop(0, glow.color);
-    gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
-    ctx.fillStyle = gradient;
-    ctx.fillRect(-glow.radius, -glow.radius, glow.radius * 2, glow.radius * 2);
+    fillGlow(ctx, 0, 0, glow.radius, glow.color);
     ctx.restore();
   }
   ctx.drawImage(image, -halfWidth, -halfHeight);
@@ -58,7 +69,7 @@ export function drawItemSprite(
   ctx: CanvasRenderingContext2D, image: SizedImage,
   item: PlacedItem, x = item.x, y = item.y, scale = 1, flip = item.flip,
 ) {
-  const frame = itemFrame(item.asset.slice('item:'.length), image);
+  const frame = itemFrame(itemFileOf(item.asset), image);
   const w = Math.max(1, Math.round(frame.w * scale));
   const h = Math.max(1, Math.round(frame.h * scale));
   ctx.save();
@@ -99,7 +110,7 @@ export class PropPicker {
     const solid = inBox.find((prop) => {
       const image = requireAsset(this.assets, prop.asset);
       const visual = prop instanceof Item
-        ? { image, frame: itemFrame(prop.asset.slice('item:'.length), image) }
+        ? { image, frame: itemFrame(itemFileOf(prop.asset), image) }
         : visualPropFrame(prop.asset, image, time, prop.look, this.assets['missing-texture']);
       const mask = this.masks.get(visual.image === image ? prop.asset : 'missing-texture', visual.image, visual.frame);
       let lx = Math.floor(point.x - prop.x);

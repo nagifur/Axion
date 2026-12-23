@@ -1,10 +1,13 @@
+// Drawing, picking and name-tag placement for actors (characters, creatures, security) and remains.
+// Sprite sheets are scaled once per character height and cached here.
+
 import { Creature } from '../actors/creature.ts';
 import type { Point, Room } from '../rooms/room.ts';
 import type { Remains } from '../vore/remains.ts';
 import type { CameraActor, World } from '../world.ts';
 import type { Rect } from '../rooms/navMap.ts';
-import { CHARACTER_FRAMES, TRIP_CYCLE, TRIP_HEAD_OFFSET, frameWithIdleFallback, itemHandAnchor, type Frame, type FrameName } from './sprites.ts';
-import { context, fitCanvas, frameHasPixels, FrameAlphaMasks, makeCanvas, placeholderFrame, recolor, requireAsset, type AlphaMask, type Assets, type Canvas, type SizedImage } from './renderAssets.ts';
+import { CHARACTER_FRAMES, CHARACTER_SHEET_SIZE, TRIP_CYCLE, TRIP_HEAD_OFFSET, frameWithIdleFallback, itemHandAnchor, type Frame, type FrameName } from './characterSprites.ts';
+import { context, fitCanvas, frameHasPixels, FrameAlphaMasks, makeCanvas, placeholderFrame, recolor, requireAsset, wholeImage, type AlphaMask, type Assets, type Canvas, type SizedImage } from './renderAssets.ts';
 import { drawItemSprite, drawSpriteFrame } from './renderSprites.ts';
 
 interface ScaledSheet {
@@ -24,6 +27,35 @@ const AGENT_PICK_TOLERANCE = 2;
 const MISSING_REMAINS = { w: 24, h: 16 };
 /** Frequency of the subtle one-pixel disposal shake, in radians per second. */
 const DISPOSAL_SHAKE_SPEED = 12;
+/** Radians per second of the one-pixel shake while the actor's shake timer (shock, bite) counts down. */
+const AGENT_SHAKE_SPEED = 60;
+/** Ghosts are drawn at this fraction of their own opacity. */
+export const GHOST_ALPHA = 0.55;
+/** Starting size of the shared outline scratch canvas; it grows when a larger frame needs it. */
+const OUTLINE_CANVAS_SIZE = 160;
+const OUTLINE_OFFSETS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+/** Outline colours while a held actor is over a spot it can be dropped on, or not. */
+const HELD_VALID_OUTLINE = '#33ff99';
+const HELD_INVALID_OUTLINE = '#ff4060';
+
+/** The soft floor shadow: half-width for a unit-scale character, its colour, and how far a lift shrinks it. */
+const SHADOW_HALF_WIDTH = 14;
+const SHADOW_MIN_HALF_WIDTH = 4;
+const SHADOW_MAX_SHRINK = 4;
+const SHADOW_COLOR = 'rgba(0, 0, 0, 0.22)';
+
+/** Whether any pixel within the pick tolerance of (px, py) is solid, in a w*h box whose corner is at (left, top). */
+function pickSolid(px: number, py: number, left: number, top: number, w: number, h: number, solid: (x: number, y: number) => boolean) {
+  for (let oy = -AGENT_PICK_TOLERANCE; oy <= AGENT_PICK_TOLERANCE; oy++) {
+    for (let ox = -AGENT_PICK_TOLERANCE; ox <= AGENT_PICK_TOLERANCE; ox++) {
+      const lx = Math.floor(px) - left + ox;
+      const ly = Math.floor(py) - top + oy;
+      if (lx < 0 || ly < 0 || lx >= w || ly >= h) continue;
+      if (solid(lx, ly)) return true;
+    }
+  }
+  return false;
+}
 
 type ActorSheet = 'character' | 'creature' | 'security';
 
@@ -54,13 +86,28 @@ export function actorDepth(actor: CameraActor) {
   return !(actor instanceof Creature) && actor.sitting && actor.spot ? Math.max(actor.y, actor.spot.propDepth) : actor.y;
 }
 
+/** Character frames at a scale, with every edge rounded on its own so neighbouring frames never overlap or leave gaps. */
+function scaledFrames(scale: number): Record<FrameName, Frame> {
+  return Object.fromEntries(Object.entries(CHARACTER_FRAMES).map(([name, frame]) => {
+    const x = Math.round(frame.x * scale);
+    const y = Math.round(frame.y * scale);
+    return [name, {
+      x,
+      y,
+      w: Math.round((frame.x + frame.w) * scale) - x,
+      h: Math.round((frame.y + frame.h) * scale) - y,
+      anchorX: Math.round(frame.anchorX * scale),
+    }];
+  })) as Record<FrameName, Frame>;
+}
+
 export abstract class ActorRenderer {
   protected ctx: CanvasRenderingContext2D;
   protected readonly assets: Assets;
   protected room: Room;
   private readonly redEyeSheet: Canvas;
   private readonly sheets = new Map<string, ScaledSheet>();
-  private readonly outline = makeCanvas(160, 160);
+  private readonly outline = makeCanvas(OUTLINE_CANVAS_SIZE, OUTLINE_CANVAS_SIZE);
   private readonly remainsMasks = new FrameAlphaMasks();
   private readonly scaledRemains = new Map<string, Canvas>();
   private readonly tightFrames = new WeakMap<ScaledSheet, TightFrames>();
@@ -83,19 +130,9 @@ export abstract class ActorRenderer {
     if (cached) return cached;
 
     const source = requireAsset(this.assets, kind);
-    const width = Math.round(Math.max(source.width, 576) * scale);
-    const height = Math.round(Math.max(source.height, 1152) * scale);
-    const frames = Object.fromEntries(Object.entries(CHARACTER_FRAMES).map(([name, frame]) => {
-      const x = Math.round(frame.x * scale);
-      const y = Math.round(frame.y * scale);
-      return [name, {
-        x,
-        y,
-        w: Math.round((frame.x + frame.w) * scale) - x,
-        h: Math.round((frame.y + frame.h) * scale) - y,
-        anchorX: Math.round(frame.anchorX * scale),
-      }];
-    })) as Record<FrameName, Frame>;
+    const width = Math.round(Math.max(source.width, CHARACTER_SHEET_SIZE.w) * scale);
+    const height = Math.round(Math.max(source.height, CHARACTER_SHEET_SIZE.h) * scale);
+    const frames = scaledFrames(scale);
     const draw = (image: CanvasImageSource) => {
       const canvas = makeCanvas(width, height);
       const ctx = context(canvas);
@@ -131,7 +168,7 @@ export abstract class ActorRenderer {
     const { name, flip } = agent.frame;
     const frame = sheet.frames[name];
     const relief = agent.disposalActivityTime;
-    const shake = !(agent instanceof Creature) && agent.shake > 0 ? Math.round(Math.sin(agent.shake * 60))
+    const shake = !(agent instanceof Creature) && agent.shake > 0 ? Math.round(Math.sin(agent.shake * AGENT_SHAKE_SPEED))
       : relief === undefined ? 0 : Math.round(Math.sin(relief * DISPOSAL_SHAKE_SPEED));
     const x = Math.round(agent.x) + shake - (flip ? frame.w - frame.anchorX : frame.anchorX);
     const y = Math.round(agent.y) - frame.h;
@@ -227,15 +264,11 @@ export abstract class ActorRenderer {
     const ordered = world.actorsIn(this.room).reverse().filter((actor) => this.isVisible(actor, world)).sort((a, b) => actorDepth(b) - actorDepth(a));
     for (const agent of ordered) {
       const { sheet, frame, flip, x, y } = this.placement(agent);
-      for (let oy = -AGENT_PICK_TOLERANCE; oy <= AGENT_PICK_TOLERANCE; oy++) {
-        for (let ox = -AGENT_PICK_TOLERANCE; ox <= AGENT_PICK_TOLERANCE; ox++) {
-          let lx = Math.floor(px) - x + ox;
-          const ly = Math.floor(py) - y + oy;
-          if (lx < 0 || ly < 0 || lx >= frame.w || ly >= frame.h) continue;
-          if (flip) lx = frame.w - 1 - lx;
-          if (sheet.alpha[((frame.y + ly) * sheet.width + frame.x + lx) * 4 + 3] > 0) return agent;
-        }
-      }
+      const hit = pickSolid(px, py, x, y, frame.w, frame.h, (lx, ly) => {
+        if (flip) lx = frame.w - 1 - lx;
+        return sheet.alpha[((frame.y + ly) * sheet.width + frame.x + lx) * 4 + 3] > 0;
+      });
+      if (hit) return agent;
     }
     return null;
   }
@@ -245,19 +278,16 @@ export abstract class ActorRenderer {
     const front = [...(this.room.remains ?? [])].reverse().sort((a, b) => remainsDepth(b) - remainsDepth(a));
     for (const remains of front) {
       const { image, asset } = this.remainsImage(remains);
-      const x = Math.round(remains.x - image.width / 2);
-      const y = Math.round(remains.y - (remains.flight?.lift ?? 0) - image.height);
-      const mask = this.remainsMasks.get(asset, image, { x: 0, y: 0, w: image.width, h: image.height });
-      for (let oy = -AGENT_PICK_TOLERANCE; oy <= AGENT_PICK_TOLERANCE; oy++) {
-        for (let ox = -AGENT_PICK_TOLERANCE; ox <= AGENT_PICK_TOLERANCE; ox++) {
-          const lx = Math.floor(px) - x + ox;
-          const ly = Math.floor(py) - y + oy;
-          if (lx < 0 || ly < 0 || lx >= mask.w || ly >= mask.h) continue;
-          if (mask.alpha[ly * mask.w + lx] > 0) return remains;
-        }
-      }
+      const { x, y } = this.remainsOrigin(remains, image);
+      const mask = this.remainsMasks.get(asset, image, wholeImage(image));
+      if (pickSolid(px, py, x, y, mask.w, mask.h, (lx, ly) => mask.alpha[ly * mask.w + lx] > 0)) return remains;
     }
     return null;
+  }
+
+  /** Top-left of a pile's picture: its bottom centre rests on the floor point, raised while it flies. */
+  private remainsOrigin(remains: Remains, image: SizedImage) {
+    return { x: Math.round(remains.x - image.width / 2), y: Math.round(remains.y - (remains.flight?.lift ?? 0) - image.height) };
   }
 
   /** The pile's artwork, resized to the prey's size (cached per artwork and size). */
@@ -288,7 +318,7 @@ export abstract class ActorRenderer {
     outlineCtx.globalCompositeOperation = 'source-in';
     outlineCtx.fillStyle = color;
     outlineCtx.fillRect(0, 0, frame.w, frame.h);
-    for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+    for (const [ox, oy] of OUTLINE_OFFSETS) {
       this.ctx.drawImage(this.outline, 0, 0, frame.w, frame.h, x + ox, y + oy, frame.w, frame.h);
     }
   }
@@ -309,6 +339,35 @@ export abstract class ActorRenderer {
     };
   }
 
+  /** A two-rectangle oval on the floor at the feet; it stays put and shrinks as the sprite rises off it. */
+  private drawShadow(fx: number, fy: number, characterScale: number, visualPose: ActorPose | null) {
+    const ctx = this.ctx;
+    const shrink = visualPose ? Math.round(Math.min(SHADOW_MAX_SHRINK, Math.max(0, visualPose.lift) / 2)) : 0;
+    const width = Math.max(SHADOW_MIN_HALF_WIDTH, Math.round(SHADOW_HALF_WIDTH * characterScale) - shrink);
+    ctx.fillStyle = SHADOW_COLOR;
+    ctx.fillRect(fx - width, fy - 1, width * 2, 2);
+    ctx.fillRect(fx - width + 3, fy - 2, width * 2 - 6, 4);
+  }
+
+  /** Transforms the context for the sprite's visual pose, about the feet at (fx, fy). The caller saves and restores. */
+  private applyPose(visualPose: ActorPose, fx: number, fy: number) {
+    const ctx = this.ctx;
+    ctx.translate(Math.round(visualPose.offsetX), -Math.round(visualPose.lift));
+    if (visualPose.rotate) {
+      const px = fx + (visualPose.pivot?.x ?? 0);
+      const py = fy + (visualPose.pivot?.y ?? 0);
+      ctx.translate(px, py);
+      ctx.rotate(visualPose.rotate);
+      ctx.translate(-px, -py);
+    }
+    if (visualPose.scaleX !== 1 || visualPose.scaleY !== 1) {
+      // Squash and stretch about the feet, so landings stay planted on the floor.
+      ctx.translate(fx, fy);
+      ctx.scale(visualPose.scaleX, visualPose.scaleY);
+      ctx.translate(-fx, -fy);
+    }
+  }
+
   protected drawAgent(agent: CameraActor, highlight?: string, visualPose: ActorPose | null = this.pose?.(agent) ?? null) {
     const ctx = this.ctx;
     const pose = this.placement(agent);
@@ -317,35 +376,12 @@ export abstract class ActorRenderer {
     const image = !creature && (agent.eyeFlash > 0 || agent.revealed) ? sheet.redEye : sheet.normal;
 
     ctx.save();
-    ctx.globalAlpha = creature ? agent.alpha : agent.alpha * (agent.ghost ? 0.55 : 1);
+    ctx.globalAlpha = creature ? agent.alpha : agent.alpha * (agent.ghost ? GHOST_ALPHA : 1);
 
     const fx = Math.round(agent.x);
     const fy = Math.round(agent.y);
-    if (agent.layer === 'room') {
-      // The shadow stays on the floor and shrinks as the sprite rises off it.
-      const shrink = visualPose ? Math.round(Math.min(4, Math.max(0, visualPose.lift) / 2)) : 0;
-      const width = Math.max(4, Math.round(14 * agent.character.scale) - shrink);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
-      ctx.fillRect(fx - width, fy - 1, width * 2, 2);
-      ctx.fillRect(fx - width + 3, fy - 2, width * 2 - 6, 4);
-    }
-
-    if (visualPose) {
-      ctx.translate(Math.round(visualPose.offsetX), -Math.round(visualPose.lift));
-      if (visualPose.rotate) {
-        const px = fx + (visualPose.pivot?.x ?? 0);
-        const py = fy + (visualPose.pivot?.y ?? 0);
-        ctx.translate(px, py);
-        ctx.rotate(visualPose.rotate);
-        ctx.translate(-px, -py);
-      }
-      if (visualPose.scaleX !== 1 || visualPose.scaleY !== 1) {
-        // Squash and stretch about the feet, so landings stay planted on the floor.
-        ctx.translate(fx, fy);
-        ctx.scale(visualPose.scaleX, visualPose.scaleY);
-        ctx.translate(-fx, -fy);
-      }
-    }
+    if (agent.layer === 'room') this.drawShadow(fx, fy, agent.character.scale, visualPose);
+    if (visualPose) this.applyPose(visualPose, fx, fy);
 
     if (highlight) this.drawOutline(sheet.normal, frame, x, y, flip, highlight);
 
@@ -367,16 +403,15 @@ export abstract class ActorRenderer {
     const ctx = this.ctx;
     ctx.save();
     ctx.translate(Math.round(point.x - agent.x), Math.round(point.y - agent.y));
-    this.drawAgent(agent, valid ? '#33ff99' : '#ff4060', pose);
+    this.drawAgent(agent, valid ? HELD_VALID_OUTLINE : HELD_INVALID_OUTLINE, pose);
     ctx.restore();
   }
 
   /** A pile left behind by a predator, resting with its bottom centre on the floor point. */
   protected drawRemains(remains: Remains, highlight?: string) {
     const { image } = this.remainsImage(remains);
-    const x = Math.round(remains.x - image.width / 2);
-    const y = Math.round(remains.y - (remains.flight?.lift ?? 0) - image.height);
-    if (highlight) this.drawOutline(image, { x: 0, y: 0, w: image.width, h: image.height }, x, y, false, highlight);
+    const { x, y } = this.remainsOrigin(remains, image);
+    if (highlight) this.drawOutline(image, wholeImage(image), x, y, false, highlight);
     this.ctx.drawImage(image, x, y);
   }
 }

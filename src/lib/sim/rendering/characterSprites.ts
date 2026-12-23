@@ -17,8 +17,12 @@ export type FrameName =
   | `${'idleRight' | 'idleFront' | 'idleBack' | 'sitRight' | 'sitFront' | 'talkRight' | 'tripRight' | 'holdRight'}${1 | 2}`
   | `useRight${1 | 2 | 3 | 4 | 5 | 6}`;
 
+const CELL_SIZE = 96;
+/** The size a full character sheet is laid out for: six cells across (the longest row) and twelve rows. */
+export const CHARACTER_SHEET_SIZE = { w: 6 * CELL_SIZE, h: 12 * CELL_SIZE };
+
 const gridFrame = (column: number, row: number): Frame => ({
-  x: column * 96, y: row * 96, w: 96, h: 96, anchorX: 48,
+  x: column * CELL_SIZE, y: row * CELL_SIZE, w: CELL_SIZE, h: CELL_SIZE, anchorX: CELL_SIZE / 2,
 });
 
 // Untrimmed 96x96 cells, anchored at bottom center. Right-facing poses are mirrored for left.

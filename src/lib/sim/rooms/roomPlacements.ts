@@ -5,7 +5,7 @@ import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { NavMapError } from './navMap.ts';
 import type { PlacedProp } from './room.ts';
-import { itemFrame } from '../rendering/itemSprites.ts';
+import { ITEM_ASSET_PREFIX, itemFrame } from '../rendering/itemSprites.ts';
 import { propFrame, type PropSheetImage } from '../props/propSprites.ts';
 import { isPropSide, propSheetFeatures, propTypeOf } from '../props/propTypes.ts';
 import { itemAssetType, type PlacedItem } from '../items/item.ts';
@@ -120,7 +120,7 @@ async function readItem(entry: ItemJson, where: string, known: string[], assetsD
   }
   const assetType = itemAssetType(type);
   const frame = itemFrame(assetType, await itemImage(path.join(assetsDir, 'items', `${assetType}.png`)));
-  return { type, asset: `item:${assetType}`, x, y, w: frame.w, h: frame.h, flip: flip === true };
+  return { type, asset: `${ITEM_ASSET_PREFIX}${assetType}`, x, y, w: frame.w, h: frame.h, flip: flip === true };
 }
 
 export async function readItems(raw: unknown, file: string, assetsDir: string): Promise<PlacedItem[]> {
