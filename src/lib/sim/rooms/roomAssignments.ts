@@ -1,8 +1,8 @@
-import type { Room } from './room.ts';
-import type { RoomType } from './roomTypes.ts';
-
 // Who owns which personal room. Ownership itself lives on each Room (see Room.assignOwner);
 // this module enforces the facility-wide rule that a character owns at most one room.
+
+import type { Room } from './room.ts';
+import type { RoomType } from './roomTypes.ts';
 
 type Facility = { readonly rooms: readonly Room[] };
 

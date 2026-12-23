@@ -41,6 +41,20 @@ export interface ParticleSet {
 /** Downward acceleration shared by debris and falling agents, in room pixels per second squared. */
 export const GRAVITY = 420;
 
+/** Everything the cum and pee sprays share: a short forward arc that splashes and stays put. */
+const FLUID_SPRAY: Omit<ParticleSet, 'sprites' | 'lifetime'> = {
+  count: [3, 6],
+  spreadSpeed: 12,
+  forwardSpeed: [55, 120],
+  upSpeed: [20, 60],
+  spinSpeed: [1, 4],
+  gravity: GRAVITY,
+  bounce: 0,
+  friction: 14,
+  fade: 0.8,
+  scatter: 2,
+};
+
 /** Particle sets for events such as prop breakage and creature attacks. */
 export const PARTICLE_SETS: Record<string, ParticleSet> = {
   rock: {
@@ -96,34 +110,8 @@ export const PARTICLE_SETS: Record<string, ParticleSet> = {
     fade: 0.65,
     scatter: 0,
   },
-  cum: {
-    sprites: ['cum_1', 'cum_2', 'cum_3'],
-    count: [3, 6],
-    spreadSpeed: 12,
-    forwardSpeed: [55, 120],
-    upSpeed: [20, 60],
-    spinSpeed: [1, 4],
-    gravity: GRAVITY,
-    bounce: 0,
-    friction: 14,
-    lifetime: [6, 10],
-    fade: 0.8,
-    scatter: 2,
-  },
-  pee: {
-    sprites: ['pee_1', 'pee_2', 'pee_3'],
-    count: [3, 6],
-    spreadSpeed: 12,
-    forwardSpeed: [55, 120],
-    upSpeed: [20, 60],
-    spinSpeed: [1, 4],
-    gravity: GRAVITY,
-    bounce: 0,
-    friction: 14,
-    lifetime: [5, 8],
-    fade: 0.8,
-    scatter: 2,
-  },
+  cum: { sprites: ['cum_1', 'cum_2', 'cum_3'], ...FLUID_SPRAY, lifetime: [6, 10] },
+  pee: { sprites: ['pee_1', 'pee_2', 'pee_3'], ...FLUID_SPRAY, lifetime: [5, 8] },
   milk: {
     sprites: ['milk_1', 'milk_2', 'milk_3'],
     count: [1, 2],
@@ -251,34 +239,37 @@ export class Particle {
       this.resting = false;
       previousX = this.x;
     }
-    if (!this.resting) {
-      this.angle += this.angularVelocity * dt;
-      this.vy += gravity * dt;
-      this.y += this.vy * dt;
-      if (this.vy > 0 && this.y >= this.floor) {
-        const dx = this.x - previousX;
-        const dy = this.y - previousY;
-        const start = Math.max(0, (this.floor - previousY) / dy);
-        const end = Math.min(1, (this.room.height - 1 - previousY) / dy);
-        // Sample the swept path at pixel resolution so fast debris cannot skip thin floor.
-        const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), dy) * (end - start)));
-        for (let i = 0; i <= steps && end >= start; i++) {
-          const t = start + (end - start) * i / steps;
-          const x = previousX + dx * t;
-          const y = previousY + dy * t;
-          if (!this.room.isFloor(x, y)) continue;
-          this.x = x;
-          this.y = this.floor = y;
-          this.angularVelocity = 0;
-          if (this.vy * bounce > SETTLE_SPEED) {
-            this.vy = -this.vy * bounce;
-          } else {
-            this.vy = 0;
-            this.resting = true;
-          }
-          break;
-        }
+    if (this.resting) return;
+    this.angle += this.angularVelocity * dt;
+    this.vy += gravity * dt;
+    this.y += this.vy * dt;
+    if (this.vy > 0 && this.y >= this.floor) this.landOnFloor(previousX, previousY);
+  }
+
+  /** Finds where this step's path first touches painted floor, then bounces or settles there. */
+  private landOnFloor(previousX: number, previousY: number) {
+    const { bounce } = this.set;
+    const dx = this.x - previousX;
+    const dy = this.y - previousY;
+    const start = Math.max(0, (this.floor - previousY) / dy);
+    const end = Math.min(1, (this.room.height - 1 - previousY) / dy);
+    // Sample the swept path at pixel resolution so fast debris cannot skip thin floor.
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), dy) * (end - start)));
+    for (let i = 0; i <= steps && end >= start; i++) {
+      const t = start + (end - start) * i / steps;
+      const x = previousX + dx * t;
+      const y = previousY + dy * t;
+      if (!this.room.isFloor(x, y)) continue;
+      this.x = x;
+      this.y = this.floor = y;
+      this.angularVelocity = 0;
+      if (this.vy * bounce > SETTLE_SPEED) {
+        this.vy = -this.vy * bounce;
+      } else {
+        this.vy = 0;
+        this.resting = true;
       }
+      break;
     }
   }
 }

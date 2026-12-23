@@ -76,19 +76,36 @@ export async function itemPreview(type: string, assetsDir = SIM_ASSETS_DIR): Pro
   return `data:image/png;base64,${png.toString('base64')}`;
 }
 
-export async function checkDoorAssets(rooms: RoomData[], assetsDir: string) {
-  const required = new Map<string, {
-    room: string;
-    door: string;
-    panel: boolean;
-    cellSize: number;
-    side: DoorSide;
-    style?: DoorStyle;
-    crop?: { x: number; y: number; w: number; h: number };
-  }>();
+/** Panel sheets are laid out in 96px cells; see passagePanelFrame in door.ts. */
+const PANEL_CELL_SIZE = 96;
+
+/** A door or panel sprite sheet that a room needs, and the door that asked for it (for error messages). */
+interface DoorAssetNeed {
+  room: string;
+  door: string;
+  panel: boolean;
+  cellSize: number;
+  side: DoorSide;
+  style?: DoorStyle;
+  crop?: Rect;
+}
+
+/** The pixels of one decoded sheet, with what error messages need to name it. */
+interface DoorSheet {
+  asset: string;
+  label: string;
+  need: DoorAssetNeed;
+  data: Uint8Array;
+  width: number;
+}
+
+/** Every sprite sheet the rooms' configured doors need, keyed by asset name. */
+function requiredDoorAssets(rooms: RoomData[]): Map<string, DoorAssetNeed> {
+  const required = new Map<string, DoorAssetNeed>();
   for (const room of rooms) {
     for (const [id, config] of Object.entries(room.doors ?? {})) {
-      const exit = room.nav.exits.find((candidate) => candidate.kind === 'door' && candidate.id === id)!;
+      const exit = room.nav.exits.find((candidate) => candidate.kind === 'door' && candidate.id === id);
+      if (!exit) throw new NavMapError(`${roomJsonPath(room.templateId ?? room.id)}: door "${id}" has no matching door in nav_map.png.`);
       const side = config.artSide ?? exit.side ?? 'west';
       const layout = passageDoorLayout(side, config.big, config.style);
       required.set(passageDoorAsset(config.clearance, side, config.big, config.style), {
@@ -96,70 +113,82 @@ export async function checkDoorAssets(rooms: RoomData[], assetsDir: string) {
       });
       if (!config.style || !DOOR_STYLES[config.style].panel.integrated) {
         required.set(passagePanelAsset(side, config.style), {
-          room: room.templateId ?? room.id, door: id, panel: true, cellSize: 96, side, style: config.style,
+          room: room.templateId ?? room.id, door: id, panel: true, cellSize: PANEL_CELL_SIZE, side, style: config.style,
         });
       }
     }
   }
+  return required;
+}
+
+/** One cell of a door or panel sheet must show artwork, and only inside its crop. */
+function checkCrop(sheet: DoorSheet, column: number, row: number, crop: Rect) {
+  const { asset, label, need, data, width } = sheet;
+  const { x, y, w, h } = crop;
+  if (![x, y, w, h].every(Number.isSafeInteger) || x < 0 || y < 0 || w <= 0 || h <= 0 ||
+    x + w > need.cellSize || y + h > need.cellSize) {
+    throw new NavMapError(`${label}: ${asset}.png has a crop that does not fit inside its ${need.cellSize}px cell.`);
+  }
+  let visibleInCrop = false;
+  for (let cellY = 0; cellY < need.cellSize; cellY++) {
+    for (let cellX = 0; cellX < need.cellSize; cellX++) {
+      const alpha = data[((row * need.cellSize + cellY) * width + column * need.cellSize + cellX) * 4 + 3];
+      if (!alpha) continue;
+      if (cellX < x || cellX >= x + w || cellY < y || cellY >= y + h) {
+        const cell = need.panel ? `, column ${column + 1}` : '';
+        throw new NavMapError(
+          `${label}: ${asset}.png has visible artwork at (${cellX}, ${cellY}) in row ${row + 1}${cell}, outside crop (${x}, ${y}, ${w}, ${h}).`,
+        );
+      }
+      visibleInCrop = true;
+    }
+  }
+  if (!visibleInCrop) {
+    const cell = need.panel ? `, column ${column + 1}` : '';
+    throw new NavMapError(`${label}: ${asset}.png has no visible ${need.panel ? 'panel' : 'door'} artwork inside its crop in row ${row + 1}${cell}.`);
+  }
+}
+
+/** Checks one sheet's file, cell layout, frames and crops. */
+async function checkDoorSheet(asset: string, need: DoorAssetNeed, folder: string, files: Set<string>) {
+  const label = `${roomJsonPath(need.room)}: door "${need.door}"`;
+  if (!files.has(`${asset}.png`)) throw new NavMapError(`${label} needs sim_assets/props/${asset}.png.`);
+  const file = path.join(folder, `${asset}.png`);
+  const { data, info } = await sharp(file).toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const image = { width: info.width, height: info.height };
+  const cells = propCellOccupancy(image, data, need.cellSize);
+  const validSize = info.width % need.cellSize === 0 && info.height % need.cellSize === 0;
+  const integrated = need.style && DOOR_STYLES[need.style].panel.integrated;
+  const validFrames = need.panel || integrated
+    ? cells?.[0]?.[0] && cells?.[0]?.[1] && cells?.[3]?.[0] && cells?.[3]?.[1]
+    : cells?.[0]?.[0];
+  if (!validSize || !validFrames || !cells?.[2]?.[0]) {
+    throw new NavMapError(`${label}: ${asset}.png needs complete ${need.cellSize}px cells and ${need.panel || integrated ? 'two red and two green panel frames' : 'a closed door frame'}, plus a broken frame in the third row.`);
+  }
+  const sheet: DoorSheet = { asset, label, need, data, width: info.width };
+  if (!need.panel && need.crop) {
+    for (const row of [0, 2]) checkCrop(sheet, 0, row, need.crop);
+    if (integrated && need.style) {
+      const panel = DOOR_STYLES[need.style].panel;
+      for (const row of [0, 3]) {
+        const crop = { ...need.crop, y: need.crop.y + (row === 3 ? panel.unlockedY - panel.crop.y : 0) };
+        for (const column of [0, 1]) checkCrop(sheet, column, row, crop);
+      }
+    }
+  } else if (need.panel && need.style) {
+    for (const row of [0, 2, 3]) {
+      const frame = passagePanelFrame(need.side, row === 3, 0, row === 2, undefined, need.style);
+      const crop = { ...frame, y: frame.y - row * need.cellSize };
+      const columns = row === 2 ? cells[row].flatMap((populated, column) => populated ? [column] : []) : [0, 1];
+      for (const column of columns) checkCrop(sheet, column, row, crop);
+    }
+  }
+}
+
+export async function checkDoorAssets(rooms: RoomData[], assetsDir: string) {
+  const required = requiredDoorAssets(rooms);
   if (!required.size) return;
   const folder = path.join(assetsDir, 'props');
   const files = new Set(await readdir(folder));
-  for (const [asset, source] of required) {
-    const label = `${roomJsonPath(source.room)}: door "${source.door}"`;
-    if (!files.has(`${asset}.png`)) throw new NavMapError(`${label} needs sim_assets/props/${asset}.png.`);
-    const file = path.join(folder, `${asset}.png`);
-    const { data, info } = await sharp(file).toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-    const image = { width: info.width, height: info.height };
-    const cells = propCellOccupancy(image, data, source.cellSize);
-    const validSize = info.width % source.cellSize === 0 && info.height % source.cellSize === 0;
-    const integrated = source.style && DOOR_STYLES[source.style].panel.integrated;
-    const validFrames = source.panel || integrated
-      ? cells?.[0]?.[0] && cells?.[0]?.[1] && cells?.[3]?.[0] && cells?.[3]?.[1]
-      : cells?.[0]?.[0];
-    if (!validSize || !validFrames || !cells?.[2]?.[0]) {
-      throw new NavMapError(`${label}: ${asset}.png needs complete ${source.cellSize}px cells and ${source.panel || integrated ? 'two red and two green panel frames' : 'a closed door frame'}, plus a broken frame in the third row.`);
-    }
-    const checkCrop = (column: number, row: number, crop: { x: number; y: number; w: number; h: number }) => {
-      const { x, y, w, h } = crop;
-      if (![x, y, w, h].every(Number.isSafeInteger) || x < 0 || y < 0 || w <= 0 || h <= 0 ||
-        x + w > source.cellSize || y + h > source.cellSize) {
-        throw new NavMapError(`${label}: ${asset}.png has a crop that does not fit inside its ${source.cellSize}px cell.`);
-      }
-      let visibleInCrop = false;
-      for (let cellY = 0; cellY < source.cellSize; cellY++) {
-        for (let cellX = 0; cellX < source.cellSize; cellX++) {
-          const alpha = data[((row * source.cellSize + cellY) * info.width + column * source.cellSize + cellX) * 4 + 3];
-          if (!alpha) continue;
-          if (cellX < x || cellX >= x + w || cellY < y || cellY >= y + h) {
-            const cell = source.panel ? `, column ${column + 1}` : '';
-            throw new NavMapError(
-              `${label}: ${asset}.png has visible artwork at (${cellX}, ${cellY}) in row ${row + 1}${cell}, outside crop (${x}, ${y}, ${w}, ${h}).`,
-            );
-          }
-          visibleInCrop = true;
-        }
-      }
-      if (!visibleInCrop) {
-        const cell = source.panel ? `, column ${column + 1}` : '';
-        throw new NavMapError(`${label}: ${asset}.png has no visible ${source.panel ? 'panel' : 'door'} artwork inside its crop in row ${row + 1}${cell}.`);
-      }
-    };
-    if (!source.panel && source.crop) {
-      for (const row of [0, 2]) checkCrop(0, row, source.crop);
-      if (integrated && source.style) {
-        const panel = DOOR_STYLES[source.style].panel;
-        for (const row of [0, 3]) {
-          const crop = { ...source.crop, y: source.crop.y + (row === 3 ? panel.unlockedY - panel.crop.y : 0) };
-          for (const column of [0, 1]) checkCrop(column, row, crop);
-        }
-      }
-    } else if (source.panel && source.style) {
-      for (const row of [0, 2, 3]) {
-        const frame = passagePanelFrame(source.side, row === 3, 0, row === 2, undefined, source.style);
-        const crop = { ...frame, y: frame.y - row * source.cellSize };
-        const columns = row === 2 ? cells[row].flatMap((populated, column) => populated ? [column] : []) : [0, 1];
-        for (const column of columns) checkCrop(column, row, crop);
-      }
-    }
-  }
+  for (const [asset, need] of required) await checkDoorSheet(asset, need, folder, files);
 }

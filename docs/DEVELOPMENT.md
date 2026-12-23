@@ -398,7 +398,8 @@ Agents and creatures are distinguished by their readonly `actorKind` discriminan
 the actor implementation at runtime.
 
 Keep filesystem and `sharp` loading in the build-side
-[`roomLoader.ts`](../src/lib/sim/rooms/roomLoader.ts) and
+[`roomLoader.ts`](../src/lib/sim/rooms/roomLoader.ts),
+[`roomPlacements.ts`](../src/lib/sim/rooms/roomPlacements.ts) and
 [`roomAssets.ts`](../src/lib/sim/rooms/roomAssets.ts); the browser uses the
 serialized config and [`renderAssets.ts`](../src/lib/sim/rendering/renderAssets.ts).
 The world can run headlessly without browser rendering. Shared sprite data and

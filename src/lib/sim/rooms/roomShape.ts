@@ -18,7 +18,7 @@ export interface RoomShape {
   cols: Span[];
 }
 
-export const ROOM_SHAPE_STYLE = {
+const ROOM_SHAPE_STYLE = {
   step: 8,
   /**
    * A pixel is void when its brightest channel is at most `voidLevel` or its alpha is below

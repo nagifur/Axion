@@ -1,14 +1,14 @@
+// What the monitoring UI calls a room. A room's `name` is its fixed identity from room.json; its
+// title follows whoever it belongs to, falling back to the name while nobody is assigned.
+
 import type { Agent } from '../actors/agent.ts';
 import type { Creature } from '../actors/creature.ts';
 import type { Room } from './room.ts';
 import { roomTypeDefinition } from './roomTypes.ts';
 import { entityDisplayName, type SimCharacter } from '../actors/roster.ts';
 
-// What the monitoring UI calls a room. A room's `name` is its fixed identity from room.json; its
-// title follows whoever it belongs to, falling back to the name while nobody is assigned.
-
 /** Title of a containment cell with an assigned resident; `{name}` is the creature's display name. */
-export const ASSIGNED_CELL_TITLE = '{name}';
+const ASSIGNED_CELL_TITLE = '{name}';
 
 type Facility = {
   readonly roster: readonly SimCharacter[];

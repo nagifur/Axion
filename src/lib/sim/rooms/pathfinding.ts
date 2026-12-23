@@ -1,3 +1,6 @@
+// Coarse walkability grid over a room: nearest-cell lookup, cached connected components for yes/no
+// reachability, and A* paths between points. Room supplies the walkability and edge rules.
+
 import type { Point } from './navMap.ts';
 
 const SQRT2 = Math.SQRT2;

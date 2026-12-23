@@ -25,7 +25,7 @@ export const OWN_PALETTE = 'own';
  * matching it exactly, are reported as mistakes: they look like keys but would not be swapped
  * (usually anti-aliasing, a colour profile, or a slip of the colour picker).
  */
-export const NEAR_KEY_TOLERANCE = 8;
+const NEAR_KEY_TOLERANCE = 8;
 
 /**
  * How each missing slot is derived from "base", in OKLCH. Lighter tones drift toward warm
@@ -34,7 +34,7 @@ export const NEAR_KEY_TOLERANCE = 8;
  * (about −0.12 and −0.25 lightness, losing some saturation); light tones mirror them.
  * lightness: added to OKLab L (0–1); chroma: multiplier; hueDrift: degrees toward warm (+) or cool (−).
  */
-export const DERIVED_TONES = {
+const DERIVED_TONES = {
   highlight: { lightness: 0.14, chroma: 0.75, hueDrift: 8 },
   light: { lightness: 0.07, chroma: 0.9, hueDrift: 4 },
   shade: { lightness: -0.12, chroma: 0.85, hueDrift: -4 },
@@ -42,7 +42,7 @@ export const DERIVED_TONES = {
 } as const satisfies Record<Exclude<PaletteSlot, 'base' | 'glow'>, { lightness: number; chroma: number; hueDrift: number }>;
 
 /** Derived glow: lifted and saturated on base's hue (white for grey bases); vivid beats pale. */
-export const DERIVED_GLOW = { lift: 0.15, minLightness: 0.78, minChroma: 0.15, chromaScale: 1.5 } as const;
+const DERIVED_GLOW = { lift: 0.15, minLightness: 0.78, minChroma: 0.15, chromaScale: 1.5 } as const;
 
 const WARM_HUE = 85;
 const COOL_HUE = 265;
@@ -52,10 +52,10 @@ const GREY_CHROMA = 0.02;
 // ---- Colour helpers ----------------------------------------------------------------------
 
 export const rgbOf = (r: number, g: number, b: number): Rgb => (r << 16) | (g << 8) | b;
-export const channels = (rgb: Rgb): [number, number, number] => [(rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255];
+const channels = (rgb: Rgb): [number, number, number] => [(rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255];
 export const hex = (rgb: Rgb) => `#${rgb.toString(16).padStart(6, '0')}`;
 
-export function parseHex(value: unknown, where: string): Rgb {
+function parseHex(value: unknown, where: string): Rgb {
   if (typeof value !== 'string' || !/^#[0-9a-f]{6}$/i.test(value)) {
     throw new Error(`${where} must be a colour like "#3a6252".`);
   }
@@ -73,7 +73,7 @@ const toByte = (linear: number) => {
   return Math.round(Math.min(1, Math.max(0, v)) * 255);
 };
 
-export function toOklab(rgb: Rgb): Oklab {
+function toOklab(rgb: Rgb): Oklab {
   const [r, g, b] = channels(rgb).map(toLinear);
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
   const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
@@ -100,7 +100,7 @@ function oklabToLinear({ L, a, b }: Oklab): [number, number, number] {
 const inGamut = (linear: number[]) => linear.every((v) => v >= -1e-4 && v <= 1 + 1e-4);
 
 /** OKLCH (hue in degrees) to sRGB, keeping lightness and hue and giving up chroma until it fits. */
-export function fromOklch(L: number, C: number, h: number): Rgb {
+function fromOklch(L: number, C: number, h: number): Rgb {
   L = Math.min(1, Math.max(0, L));
   const at = (chroma: number) => oklabToLinear({
     L, a: chroma * Math.cos((h * Math.PI) / 180), b: chroma * Math.sin((h * Math.PI) / 180),
@@ -139,7 +139,7 @@ function driftHue(hue: number, target: number, degrees: number) {
 }
 
 /** The colour of a missing slot, derived from a palette's base colour (see DERIVED_TONES). */
-export function deriveTone(base: Rgb, slot: Exclude<PaletteSlot, 'base'>): Rgb {
+function deriveTone(base: Rgb, slot: Exclude<PaletteSlot, 'base'>): Rgb {
   const { L, C, h } = toOklch(base);
   const grey = C < GREY_CHROMA;
   if (slot === 'glow') {
@@ -161,7 +161,7 @@ export interface PaletteBook {
 }
 
 /** Largest per-channel difference between two colours. */
-export function channelDistance(a: Rgb, b: Rgb) {
+function channelDistance(a: Rgb, b: Rgb) {
   const p = channels(a);
   const q = channels(b);
   return Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]), Math.abs(p[2] - q[2]));
@@ -220,7 +220,7 @@ export function parsePalettes(data: unknown): PaletteBook {
   return { keys: Object.freeze({ ...keys }), palettes };
 }
 
-export const PALETTE_BOOK: PaletteBook = parsePalettes(authored);
+const PALETTE_BOOK: PaletteBook = parsePalettes(authored);
 export const KEY_COLORS = PALETTE_BOOK.keys;
 export const ROOM_PALETTES = PALETTE_BOOK.palettes;
 

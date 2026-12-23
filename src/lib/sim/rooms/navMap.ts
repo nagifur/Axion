@@ -1,6 +1,7 @@
-// Reads a room's nav map: a pixel-exact copy of the room image painted with flat colours that
-// tell the simulation where feet can go. Runs at build time. Takes raw RGBA pixels instead of a
-// file so it stays free of image libraries and can be unit tested.
+// Shared 2D geometry (points, rectangles, segment tests) and the reader of a room's nav map: a
+// pixel-exact copy of the room image painted with flat colours that tell the simulation where feet
+// can go. Parsing runs at build time. It takes raw RGBA pixels instead of a file so it stays free
+// of image libraries and can be unit tested.
 
 export interface Point {
   x: number;
@@ -176,16 +177,20 @@ function regions(kinds: NavKind[], width: number, height: number, kind: NavKind)
   return found;
 }
 
-function average(points: Point[]): Point {
-  const sum = points.reduce((total, point) => ({ x: total.x + point.x, y: total.y + point.y }), { x: 0, y: 0 });
-  return { x: Math.round(sum.x / points.length), y: Math.round(sum.y / points.length) };
+/** A nav map after its pixels were read: what each pixel is, and where it came from for error messages. */
+interface PaintedMap {
+  kinds: NavKind[];
+  width: number;
+  height: number;
+  file: string;
 }
 
-export function parseNavMap(pixels: ArrayLike<number>, width: number, height: number, file = 'nav_map.png', disconnectedFloors = false): NavMapData {
-  if (pixels.length !== width * height * 4) {
-    throw new NavMapError(`${file}: expected ${width}×${height} RGBA pixels.`);
-  }
+/** A floor pixel next to an exit, and the directions the exit touches it from. */
+interface FloorContact extends Point {
+  from: Set<TouchSide>;
+}
 
+function classifyPixels(pixels: ArrayLike<number>, width: number, height: number, file: string): NavKind[] {
   const kinds: NavKind[] = new Array(width * height);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
@@ -193,7 +198,24 @@ export function parseNavMap(pixels: ArrayLike<number>, width: number, height: nu
       kinds[index] = classify(pixels, index * 4, x, y, file);
     }
   }
+  return kinds;
+}
 
+function average(points: Point[]): Point {
+  const sum = points.reduce((total, point) => ({ x: total.x + point.x, y: total.y + point.y }), { x: 0, y: 0 });
+  return { x: Math.round(sum.x / points.length), y: Math.round(sum.y / points.length) };
+}
+
+function boundsOf(points: Point[]): Rect {
+  const xs = points.map((point) => point.x);
+  const ys = points.map((point) => point.y);
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return { x, y, w: Math.max(...xs) - x + 1, h: Math.max(...ys) - y + 1 };
+}
+
+/** Separate green areas; more than one is only allowed for rooms that opt into disconnected floors. */
+function findFloorAreas({ kinds, width, height, file }: PaintedMap, disconnectedFloors: boolean): number[][] {
   const floorAreas = regions(kinds, width, height, 'floor');
   if (!floorAreas.length) throw new NavMapError(`${file}: no green floor painted.`);
   if (floorAreas.length > 1 && !disconnectedFloors) {
@@ -204,10 +226,11 @@ export function parseNavMap(pixels: ArrayLike<number>, width: number, height: nu
       `For intentional separate areas, set "disconnectedFloors": true in room.json.`,
     );
   }
-  const areaOf = new Int32Array(kinds.length).fill(-1);
-  floorAreas.forEach((area, id) => area.forEach((index) => { areaOf[index] = id; }));
-  const accessibleAreas = new Set<number>();
+  return floorAreas;
+}
 
+/** The floor of every row as flat [start, end) pairs. */
+function floorSpans({ kinds, width, height }: PaintedMap): number[][] {
   const floor: number[][] = [];
   for (let y = 0; y < height; y++) {
     const spans: number[] = [];
@@ -219,85 +242,12 @@ export function parseNavMap(pixels: ArrayLike<number>, width: number, height: nu
     }
     floor.push(spans);
   }
+  return floor;
+}
 
-  const exits: NavExit[] = [];
-  for (const kind of ['door', 'elevator'] as const) {
-    for (const region of regions(kinds, width, height, kind)) {
-      const points = region.map((index) => ({ x: index % width, y: Math.floor(index / width) }));
-      const xs = points.map((point) => point.x);
-      const ys = points.map((point) => point.y);
-      const bounds = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs) + 1, h: Math.max(...ys) - Math.min(...ys) + 1 };
-
-      const contact = new Map<number, Point & { from: Set<TouchSide> }>();
-      // How much floor touches the exit from each direction.
-      const touch = { left: 0, right: 0, above: 0, below: 0 };
-      const isFloor = (nx: number, ny: number) => nx >= 0 && ny >= 0 && nx < width && ny < height && kinds[ny * width + nx] === 'floor';
-      for (const { x, y } of points) {
-        for (const [nx, ny, from] of [[x - 1, y, 'left'], [x + 1, y, 'right'], [x, y - 1, 'above'], [x, y + 1, 'below']] as const) {
-          if (!isFloor(nx, ny)) continue;
-          const index = ny * width + nx;
-          const known = contact.get(index);
-          if (known) known.from.add(from);
-          else contact.set(index, { x: nx, y: ny, from: new Set([from]) });
-          touch[from]++;
-        }
-      }
-      if (!contact.size) {
-        throw new NavMapError(
-          `${file}: the ${kind} at (${bounds.x}, ${bounds.y}) doesn't touch the green floor, so nobody can walk through it.`,
-        );
-      }
-      const touchingAreas = new Set([...contact.keys()].map((index) => areaOf[index]));
-      if (touchingAreas.size > 1) {
-        throw new NavMapError(`${file}: the ${kind} at (${bounds.x}, ${bounds.y}) touches multiple separate floor areas. Each exit must serve just one area.`);
-      }
-      accessibleAreas.add([...touchingAreas][0]);
-
-      // Side-wall doors on the slanted walls touch the floor sideways about as much as from below.
-      const sideways = Math.max(touch.left, touch.right);
-      const side: DoorSide = sideways * 2 >= Math.max(touch.above, touch.below)
-        ? (touch.right >= touch.left ? 'west' : 'east')
-        : (touch.above > touch.below ? 'south' : 'north');
-
-      const baseY = bounds.y + bounds.h - EXIT_BASE_ROWS;
-      // Free-standing door art can have floor on both sides; stand on the side the room is on.
-      const roomFacing = kind === 'door' ? ROOM_FACING[side] : undefined;
-      const facing = [...contact.values()].filter((point) => !roomFacing || roomFacing.some((from) => point.from.has(from)));
-      const approach = facing.length ? facing : [...contact.values()];
-      const center = average(approach);
-      const threshold = floorAreas.length > 1
-        ? approach.reduce((best, point) => distance(point, center) < distance(best, center) ? point : best)
-        : center;
-      exits.push({
-        id: kind,
-        kind,
-        side: kind === 'door' ? side : undefined,
-        bounds,
-        threshold,
-        base: average(points.filter((point) => point.y >= baseY)),
-      });
-    }
-  }
-
-  const elevators = exits.filter((exit) => exit.kind === 'elevator');
-  if (elevators.length > 1) throw new NavMapError(`${file}: only one elevator per room is supported (found ${elevators.length}).`);
-
-  // Name doors by their wall; number them left to right if a wall has several.
-  const doors = exits.filter((exit) => exit.kind === 'door').sort((a, b) => a.bounds.x - b.bounds.x || a.bounds.y - b.bounds.y);
-  for (const door of doors) {
-    const sameSide = doors.filter((other) => other.side === door.side);
-    door.id = sameSide.length > 1 ? `${door.side}-${sameSide.indexOf(door) + 1}` : door.side!;
-  }
-
-  if (floorAreas.length > 1) {
-    for (const [id, area] of floorAreas.entries()) {
-      if (accessibleAreas.has(id)) continue;
-      const index = area[0];
-      throw new NavMapError(`${file}: separate floor area near (${index % width}, ${Math.floor(index / width)}) has no door or elevator.`);
-    }
-  }
-
-  const separate = floorAreas.length > 1 ? floorAreas.map((area) => {
+/** Each floor area's spans, in the same flat [start, end) form as the combined floor. */
+function areaSpans(floorAreas: number[][], width: number, height: number): number[][][] {
+  return floorAreas.map((area) => {
     const rows: number[][] = Array.from({ length: height }, () => []);
     for (const index of area) rows[Math.floor(index / width)].push(index % width);
     return rows.map((xs) => {
@@ -310,6 +260,124 @@ export function parseNavMap(pixels: ArrayLike<number>, width: number, height: nu
       }
       return spans;
     });
-  }) : undefined;
-  return { width, height, floor, ...(separate ? { floorAreas: separate } : {}), exits: [...doors, ...elevators] };
+  });
+}
+
+/** The floor pixels next to an exit, and how many exit pixels touch floor from each direction. */
+function floorContacts({ kinds, width, height }: PaintedMap, points: Point[]) {
+  const contact = new Map<number, FloorContact>();
+  const touch: Record<TouchSide, number> = { left: 0, right: 0, above: 0, below: 0 };
+  const isFloor = (nx: number, ny: number) => nx >= 0 && ny >= 0 && nx < width && ny < height && kinds[ny * width + nx] === 'floor';
+  for (const { x, y } of points) {
+    for (const [nx, ny, from] of [[x - 1, y, 'left'], [x + 1, y, 'right'], [x, y - 1, 'above'], [x, y + 1, 'below']] as const) {
+      if (!isFloor(nx, ny)) continue;
+      const index = ny * width + nx;
+      const known = contact.get(index);
+      if (known) known.from.add(from);
+      else contact.set(index, { x: nx, y: ny, from: new Set([from]) });
+      touch[from]++;
+    }
+  }
+  return { contact, touch };
+}
+
+/** The wall a door is in; side-wall doors on the slanted walls touch the floor sideways about as much as from below. */
+function wallSide(touch: Record<TouchSide, number>): DoorSide {
+  const sideways = Math.max(touch.left, touch.right);
+  return sideways * 2 >= Math.max(touch.above, touch.below)
+    ? (touch.right >= touch.left ? 'west' : 'east')
+    : (touch.above > touch.below ? 'south' : 'north');
+}
+
+/** Where people stand to use an exit: the middle of the floor touching it, or the touching pixel nearest that middle. */
+function exitThreshold(approach: FloorContact[], multipleAreas: boolean): Point {
+  const center = average(approach);
+  return multipleAreas
+    ? approach.reduce((best, point) => distance(point, center) < distance(best, center) ? point : best)
+    : center;
+}
+
+/** Turns one painted door or elevator region into an exit, and finds the floor area it serves. */
+function readExit(map: PaintedMap, kind: 'door' | 'elevator', region: number[], areaOf: Int32Array, multipleAreas: boolean) {
+  const { width, file } = map;
+  const points = region.map((index) => ({ x: index % width, y: Math.floor(index / width) }));
+  const bounds = boundsOf(points);
+  const { contact, touch } = floorContacts(map, points);
+  if (!contact.size) {
+    throw new NavMapError(
+      `${file}: the ${kind} at (${bounds.x}, ${bounds.y}) doesn't touch the green floor, so nobody can walk through it.`,
+    );
+  }
+  const touchingAreas = new Set([...contact.keys()].map((index) => areaOf[index]));
+  if (touchingAreas.size > 1) {
+    throw new NavMapError(`${file}: the ${kind} at (${bounds.x}, ${bounds.y}) touches multiple separate floor areas. Each exit must serve just one area.`);
+  }
+
+  const side = wallSide(touch);
+  const baseY = bounds.y + bounds.h - EXIT_BASE_ROWS;
+  // Free-standing door art can have floor on both sides; stand on the side the room is on.
+  const roomFacing = kind === 'door' ? ROOM_FACING[side] : undefined;
+  const facing = [...contact.values()].filter((point) => !roomFacing || roomFacing.some((from) => point.from.has(from)));
+  const approach = facing.length ? facing : [...contact.values()];
+  const exit: NavExit = {
+    id: kind,
+    kind,
+    side: kind === 'door' ? side : undefined,
+    bounds,
+    threshold: exitThreshold(approach, multipleAreas),
+    base: average(points.filter((point) => point.y >= baseY)),
+  };
+  return { exit, area: [...touchingAreas][0] };
+}
+
+/** Sorts doors left to right and names them by wall, numbered when a wall has several. */
+function nameDoors(exits: NavExit[]): NavExit[] {
+  const doors = exits.filter((exit) => exit.kind === 'door').sort((a, b) => a.bounds.x - b.bounds.x || a.bounds.y - b.bounds.y);
+  for (const door of doors) {
+    const sameSide = doors.filter((other) => other.side === door.side);
+    door.id = sameSide.length > 1 ? `${door.side}-${sameSide.indexOf(door) + 1}` : `${door.side}`;
+  }
+  return doors;
+}
+
+export function parseNavMap(pixels: ArrayLike<number>, width: number, height: number, file = 'nav_map.png', disconnectedFloors = false): NavMapData {
+  if (pixels.length !== width * height * 4) {
+    throw new NavMapError(`${file}: expected ${width}×${height} RGBA pixels.`);
+  }
+
+  const map: PaintedMap = { kinds: classifyPixels(pixels, width, height, file), width, height, file };
+  const floorAreas = findFloorAreas(map, disconnectedFloors);
+  const multipleAreas = floorAreas.length > 1;
+  const areaOf = new Int32Array(map.kinds.length).fill(-1);
+  floorAreas.forEach((area, id) => area.forEach((index) => { areaOf[index] = id; }));
+  const accessibleAreas = new Set<number>();
+
+  const exits: NavExit[] = [];
+  for (const kind of ['door', 'elevator'] as const) {
+    for (const region of regions(map.kinds, width, height, kind)) {
+      const { exit, area } = readExit(map, kind, region, areaOf, multipleAreas);
+      accessibleAreas.add(area);
+      exits.push(exit);
+    }
+  }
+
+  const elevators = exits.filter((exit) => exit.kind === 'elevator');
+  if (elevators.length > 1) throw new NavMapError(`${file}: only one elevator per room is supported (found ${elevators.length}).`);
+  const doors = nameDoors(exits);
+
+  if (multipleAreas) {
+    for (const [id, area] of floorAreas.entries()) {
+      if (accessibleAreas.has(id)) continue;
+      const index = area[0];
+      throw new NavMapError(`${file}: separate floor area near (${index % width}, ${Math.floor(index / width)}) has no door or elevator.`);
+    }
+  }
+
+  return {
+    width,
+    height,
+    floor: floorSpans(map),
+    ...(multipleAreas ? { floorAreas: areaSpans(floorAreas, width, height) } : {}),
+    exits: [...doors, ...elevators],
+  };
 }
