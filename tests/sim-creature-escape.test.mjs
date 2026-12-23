@@ -6,7 +6,7 @@ import { Room } from '../src/lib/sim/rooms/room.ts';
 import { loadFacility } from '../src/lib/sim/rooms/roomLoader.ts';
 import { World } from '../src/lib/sim/world.ts';
 import { FacilityEventDirector } from '../src/lib/sim/events/facilityEvents.ts';
-import { ATTACK_CHANCE, ESCAPE_CHANCE, RESIST_CHANCE, escapeChance } from '../src/lib/sim/actors/creature.ts';
+import { ATTACK_CHANCE, ESCAPE_CHANCE, RESIST_CHANCE, escapeChance } from '../src/lib/sim/actors/creatureTuning.ts';
 import { PassageDoor } from '../src/lib/sim/facility/door.ts';
 import { dropTarget, placeActor } from '../src/lib/sim/monitoring/agentDrag.ts';
 import { wait } from '../src/lib/sim/actors/tasks.ts';

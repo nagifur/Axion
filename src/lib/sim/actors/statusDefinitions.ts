@@ -86,11 +86,13 @@ export interface StatusEffectDefinition {
 
 export const SHOCK_SECONDS = 2;
 export const WET_SECONDS = 6;
-export const SCARED_SECONDS = 10;
+const SCARED_SECONDS = 10;
 export const EXHAUSTED_SECONDS = 5;
 export const NAP_SECONDS = 20;
+/** Share of maximum HP that a shock costs someone who is also wet. */
+const WET_SHOCK_DAMAGE = 0.4;
 
-const isActor = (target: StatusTarget): target is Extract<StatusTarget, { kind: 'agent' | 'creature' }> =>
+export const isActor = (target: StatusTarget): target is Extract<StatusTarget, { kind: 'agent' | 'creature' }> =>
   target.kind === 'agent' || target.kind === 'creature';
 
 /**
@@ -175,7 +177,7 @@ export const STATUS_EFFECTS: Record<string, StatusEffectDefinition> = {
       background: 'rgba(80, 8, 13, 0.92)',
     },
     onApply(target) {
-      if (target.kind !== 'agent' && target.kind !== 'creature') return;
+      if (!isActor(target)) return;
       target.entity.statuses.wake();
       target.entity.stats.hp.current = 0;
       if (target.kind === 'agent') {
@@ -236,7 +238,7 @@ export const STATUS_EFFECTS: Record<string, StatusEffectDefinition> = {
       with: 'wet',
       durationMultiplier: 3,
       onApply(target) {
-        if (isActor(target)) target.entity.stats.hp.current -= target.entity.stats.hp.max * 0.4;
+        if (isActor(target)) target.entity.stats.hp.current -= target.entity.stats.hp.max * WET_SHOCK_DAMAGE;
       },
     }],
     blocksActions: true,
@@ -296,7 +298,7 @@ export const STATUS_EFFECTS: Record<string, StatusEffectDefinition> = {
     satisfaction: { perMinute: -0.6 },
     popup: { color: '#3dff5a', background: 'rgba(8, 60, 18, 0.92)' },
     onUpdate(target, _world, dt) {
-      if (target.kind !== 'agent' && target.kind !== 'creature') return;
+      if (!isActor(target)) return;
       const { stats, vore } = target.entity;
       const digestion = vore.inside ? VORE_TYPES[vore.inside.type].digestion : 1;
       stats.hp.current -= VORE_TUNING.acidDps * digestion * dt;

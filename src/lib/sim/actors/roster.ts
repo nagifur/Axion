@@ -119,7 +119,7 @@ export const SIM_OVERRIDES: Record<string, SimOverride> = {
   reef: { trespassResponse: { swallowChance: 0.1, sizeRatio: 1 } },
 };
 
-export const DEFAULT_TINT = '#7ef5ff';
+const DEFAULT_TINT = '#7ef5ff';
 const BASE_HEIGHT_M = DEFAULT_HEIGHT_METERS;
 /** Sprite scale of an average-height character; remains artwork is drawn 1:1 at this size. */
 export const DEFAULT_SCALE = 0.85;
@@ -155,7 +155,7 @@ export function heightToScale(meters: number | null): number {
 }
 
 /** Heights written as "Variable" or "{{Varies | ...}}" belong to shapeshifters who can be any size. */
-export function heightVaries(raw: unknown): boolean {
+function heightVaries(raw: unknown): boolean {
   return typeof raw === 'string' && /\bvari(?:es|able|ous|ation)\b/i.test(raw);
 }
 
@@ -229,13 +229,14 @@ export function toSimCharacter(entry: PersonnelInput, base = '', image?: string)
   if (override.exclude || entry.data.wanted) return null;
 
   const traits = [...entry.data.positiveTraits, ...entry.data.negativeTraits];
+  const heightMeters = parseHeightMeters(entry.data.height);
   return {
     id,
     name: entry.data.title,
     href: `${base}/Personnel/${id}`,
     tint: entry.data.colorTint ?? DEFAULT_TINT,
-    scale: heightToScale(parseHeightMeters(entry.data.height)),
-    heightMeters: parseHeightMeters(entry.data.height) ?? undefined,
+    scale: heightToScale(heightMeters),
+    heightMeters: heightMeters ?? undefined,
     vore: voreProfile(id, entry.data.vorePreference, entry.data.species, entry.data.height),
     position: entry.data.position.trim(),
     species: entry.data.species.trim(),
@@ -280,16 +281,20 @@ interface CreatureInput {
   };
 }
 
+/** Containment classes that mark an entity as an ally rather than a contained creature. */
+const ALLY_CLASS = /^(?:ally|a|class a(?:\s*-\s*ally)?)$/i;
+
 export function toSimCreature(entry: CreatureInput, base = '', image?: string): SimCreature | null {
   const { data } = entry;
   const containmentClass = data.containmentClass.trim();
-  if (!/^creature$/i.test(data.type.trim()) || /^(?:ally|a|class a(?:\s*-\s*ally)?)$/i.test(containmentClass)) return null;
+  if (!/^creature$/i.test(data.type.trim()) || ALLY_CLASS.test(containmentClass)) return null;
   const id = entry.id.replace(/\.md$/, '');
+  const heightMeters = parseHeightMeters(data.height);
   return {
     id, name: data.title, nickname: data.nickname, containmentClass, species: data.species,
     href: `${base}/Entities/${id}`, image, tint: data.colorTint ?? DEFAULT_TINT,
-    scale: heightToScale(parseHeightMeters(data.height)),
-    heightMeters: parseHeightMeters(data.height) ?? undefined,
+    scale: heightToScale(heightMeters),
+    heightMeters: heightMeters ?? undefined,
     vore: voreProfile(id, data.vorePreference, data.species, data.height),
     stats: resolveStats(data.stats),
   };

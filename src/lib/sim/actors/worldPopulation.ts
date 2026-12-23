@@ -12,10 +12,38 @@ const RETURN_DELAY_SECONDS = { min: 45, max: 165 };
 const ARRIVAL_INTERVAL_SECONDS = { min: 4, max: 12 };
 /** Average number of staff per room, by the viewer's local time. */
 const DENSITY = { night: 1, evening: 2.5, day: 3.5 };
+/** Chance that someone on shift when the simulation starts begins in one of their work rooms. */
+const WORK_ROOM_START_CHANCE = 0.85;
+/** Relative weight of arriving by a free or busy elevator, against 1 for a door. */
+const ELEVATOR_ENTRANCE_WEIGHT = { free: 1.5, busy: 0.15 };
+/** How much more likely a worker on shift is to arrive in one of their work rooms. */
+const WORK_ROOM_ENTRANCE_BIAS = 8;
+/** Chance that a ghost phases in through a wall even when a regular entrance is open. */
+const GHOST_WALL_ARRIVAL_CHANCE = 0.4;
 
 type Entrance =
   | { kind: 'elevator'; room: Room; weight: number }
   | { kind: 'door'; room: Room; door: Door; weight: number };
+
+/** Every elevator and usable outer door into `rooms`, and whether any outer door refused this character. */
+function findEntrances(world: World, character: SimCharacter, rooms: readonly Room[], impostor?: SimImpostor) {
+  const entrances: Entrance[] = [];
+  let deniedDoor = false;
+  for (const room of rooms) {
+    // Don't stack arrivals on an elevator that is already busy.
+    const elevator = world.elevatorFor(room);
+    if (elevator) {
+      entrances.push({ kind: 'elevator', room, weight: elevator.busy ? ELEVATOR_ENTRANCE_WEIGHT.busy : ELEVATOR_ENTRANCE_WEIGHT.free });
+    }
+    for (const door of room.outerDoors) {
+      if (!world.passageDoorFor(door)?.blocked && (impostor || world.canUsePassage(character, door))) {
+        entrances.push({ kind: 'door', room, door, weight: 1 });
+      }
+      else deniedDoor = true;
+    }
+  }
+  return { entrances, deniedDoor };
+}
 
 /** Staff availability, guard assignments and arrival decisions. World performs the actual transfers. */
 export class WorldPopulation {
@@ -64,7 +92,7 @@ export class WorldPopulation {
       }
       const period = scheduleFor(character, world.now());
       const workRooms = world.workRooms(character);
-      const room = period === 'work' && workRooms.length && chance(0.85) ? pick(workRooms)
+      const room = period === 'work' && workRooms.length && chance(WORK_ROOM_START_CHANCE) ? pick(workRooms)
         : weightedPick(rooms.map((room) => ({ room, weight: roomPreference(room, period, world.isNight()) })))!.room;
       world.spawn(character, room, room.randomFloorPoint());
     }
@@ -97,25 +125,12 @@ export class WorldPopulation {
       world.log(`No rooms within ${character.name}'s clearance are available.`, 'warn');
       return undefined;
     }
-    const entrances: Entrance[] = [];
-    let deniedDoor = false;
     const workRooms = new Set(!impostor && scheduleFor(character, world.now()) === 'work' ? world.workRooms(character) : []);
-    for (const room of rooms) {
-      // Don't stack arrivals on an elevator that is already busy.
-      const elevator = world.elevatorFor(room);
-      if (elevator) entrances.push({ kind: 'elevator', room, weight: elevator.busy ? 0.15 : 1.5 });
-      for (const door of room.outerDoors) {
-        if (!world.passageDoorFor(door)?.blocked && (impostor || world.canUsePassage(character, door))) {
-          entrances.push({ kind: 'door', room, door, weight: 1 });
-        }
-        else deniedDoor = true;
-      }
-    }
-
+    const { entrances, deniedDoor } = findEntrances(world, character, rooms, impostor);
     const typedEntrances = !impostor && entrances.some(({ room }) => (roomTypeDefinition(room).entranceWeight ?? 1) > 1);
     for (const entrance of entrances) {
       entrance.weight *= typedEntrances ? roomTypeDefinition(entrance.room).entranceWeight ?? 1
-        : workRooms.has(entrance.room) ? 8 : 1;
+        : workRooms.has(entrance.room) ? WORK_ROOM_ENTRANCE_BIAS : 1;
     }
     const entrance = weightedPick(entrances);
     if (!entrance && impostor) {
@@ -126,7 +141,7 @@ export class WorldPopulation {
       world.log(`No entrances within ${character.name}'s clearance are available.`, 'warn');
       return undefined;
     }
-    if (!entrance || (ghost && chance(0.4))) {
+    if (!entrance || (ghost && chance(GHOST_WALL_ARRIVAL_CHANCE))) {
       const preferred = [...workRooms];
       return world.arriveThroughWall(character, entrance?.room ?? pick(preferred.length ? preferred : rooms));
     }

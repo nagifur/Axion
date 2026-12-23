@@ -205,8 +205,8 @@ export function rest(agent: Agent, spot: Spot, world: World, period: SchedulePer
         if (tryElectricalShock(agent, world, spot.prop)) return false;
       }
       if (spot.prop.broken) return true;
-      if (sleeping) return !agent.statuses.has('napping');
-      const done = task!.update(agent, world, dt);
+      if (!task) return !agent.statuses.has('napping');
+      const done = task.update(agent, world, dt);
       if (done && period !== 'work') recordSatisfaction(agent, 'rest');
       return done;
     },

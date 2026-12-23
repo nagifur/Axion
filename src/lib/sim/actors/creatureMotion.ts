@@ -1,13 +1,22 @@
 import type { Creature } from './creature.ts';
 import type { Point } from '../rooms/room.ts';
+import type { World } from '../world.ts';
+import { distance } from '../rooms/navMap.ts';
 import { IDLE_CYCLES, IDLE_FRAME_SECONDS, WALK_CYCLES, WALK_STRIDE } from '../rendering/characterSprites.ts';
 import type { Crowd } from './crowd.ts';
+import { CREATURE_TUNING } from './creatureTuning.ts';
+import { spendStamina } from './stats.ts';
+
+/** How a pursuit closes in; see CreatureMotion.closeIn. */
+export type ChaseRules = { reach: number; rerouteSeconds: number; live: boolean; giveUp: boolean };
 
 /** Floor movement and the animation phase accumulated while moving or idling. */
 export class CreatureMotion {
   elapsed = 0;
   distance = 0;
   walking = false;
+  /** Set once the creature has dashed this frame; the owner clears it at the start of each update. */
+  dashed = false;
 
   frame(creature: Creature, falling: boolean) {
     const { facing } = creature;
@@ -48,6 +57,42 @@ export class CreatureMotion {
       path.shift();
     }
     return true;
+  }
+
+  /** Dashing costs stamina; an `exhausted` creature can only manage its pacing speed. */
+  dashSpeed(creature: Creature, dt: number): number {
+    if (!spendStamina(creature, dt)) return CREATURE_TUNING.paceSpeed;
+    this.dashed = true;
+    return CREATURE_TUNING.dashSpeed;
+  }
+
+  /** Follows `path` at the creature's pacing speed, or at a stamina-draining dash. */
+  followPath(creature: Creature, world: World, path: Point[], dt: number, dash = false): boolean {
+    const speed = (dash ? this.dashSpeed(creature, dt) : CREATURE_TUNING.paceSpeed) * creature.statuses.speedMultiplier;
+    return this.follow(creature, path, speed, dt, world.crowd, this.dashed ? speed : 0);
+  }
+
+  /**
+   * Dashes along a periodically refreshed route toward `target`, stopping to face it once
+   * within reach. `live` routes to the target itself, so a clear-line path keeps homing in
+   * between reroutes; otherwise it heads for where the target was. With `giveUp`, an empty
+   * fresh route ends the chase ('unreachable'); without it the creature keeps retrying.
+   */
+  closeIn(creature: Creature, world: World, chase: { path: Point[]; reroute: number }, target: Point, rules: ChaseRules,
+    dt: number): 'reached' | 'chasing' | 'unreachable' {
+    if (distance(creature, target) > rules.reach) {
+      chase.reroute -= dt;
+      if (!chase.path.length || chase.reroute <= 0) {
+        chase.path = creature.room.route(creature, rules.live ? target : { x: target.x, y: target.y }) ?? [];
+        chase.reroute = rules.rerouteSeconds;
+        if (!chase.path.length && rules.giveUp) return 'unreachable';
+      }
+      if (!this.followPath(creature, world, chase.path, dt, true)) chase.path = [];
+    }
+    if (distance(creature, target) > rules.reach) return 'chasing';
+    this.face(creature, target.x - creature.x, target.y - creature.y);
+    this.walking = false;
+    return 'reached';
   }
 
   /** Moves straight toward a doorway point, which may lie off the walkable floor. */

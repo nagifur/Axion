@@ -531,8 +531,8 @@ main extension points are:
 | --- | --- |
 | `DEFAULT_BEHAVIOR`, `BEHAVIOR_RULES` in [`roster.ts`](../../src/lib/sim/actors/roster.ts) | Baseline staff behavior and ordered trait/species matches. Matching rules merge `values`; later matches win. Behavior fields include speed, nap chance, clumsiness, sociability, ghosting and `meow` (the idle meow weight; cats/felines get `1`). |
 | `SIM_OVERRIDES` in [`roster.ts`](../../src/lib/sim/actors/roster.ts) | Per-profile behavior, starting items, vore settings and trespass responses, keyed by profile slug. Behavior overrides apply after trait rules. |
-| `AGENT_ACTIVITIES` in [`planning.ts`](../../src/lib/sim/actors/planning.ts) | Named ordinary activities with `weight(context)` and `build(context)`. Add or replace entries without editing the planner. |
-| `CREATURE_TUNING` in [`creature.ts`](../../src/lib/sim/actors/creature.ts) | Movement, attack damage/reach/timing, roaming and door behavior. Existing containment-class chance tables remain independently configurable. |
+| `AGENT_ACTIVITIES` in [`agentActivities.ts`](../../src/lib/sim/actors/agentActivities.ts) | Named ordinary activities with `weight(context)` and `build(context)`. Add or replace entries without editing the planner. |
+| `CREATURE_TUNING` in [`creatureTuning.ts`](../../src/lib/sim/actors/creatureTuning.ts) | Movement, attack damage/reach/timing, roaming and door behavior. Existing containment-class chance tables remain independently configurable. |
 | `VORE_PROFILE_RULES`, `VORE_STAFF_RULES`, `VORE_TYPES`, `VORE_TUNING` in [`vore.ts`](../../src/lib/sim/vore/vore.ts) | Size/capacity defaults, staff restrictions, type definitions and lifecycle tuning. |
 
 For example, an activity can be appended at initialization:
@@ -673,9 +673,9 @@ never flicker.
 | [`src/lib/sim/rooms/room.ts`](../../src/lib/sim/rooms/room.ts) | Room geometry: walkable floor, exits, seats, and path finding. |
 | [`src/lib/sim/actors/roster.ts`](../../src/lib/sim/actors/roster.ts) | Profile → character conversion, trait rules, and per-character overrides. |
 | [`src/lib/sim/actors/schedule.ts`](../../src/lib/sim/actors/schedule.ts) | Editable daily routine, breaks, and per-character schedule overrides. |
-| [`src/lib/sim/actors/agent.ts`](../../src/lib/sim/actors/agent.ts) | Staff state, movement, and task execution. [`agentInventory.ts`](../../src/lib/sim/actors/agentInventory.ts) manages transfers between hand, storage, and floor. |
-| [`src/lib/sim/actors/creature.ts`](../../src/lib/sim/actors/creature.ts) | Creature state and action execution. [`creaturePlanning.ts`](../../src/lib/sim/actors/creaturePlanning.ts) chooses plans; [`creatureMotion.ts`](../../src/lib/sim/actors/creatureMotion.ts) moves and animates the actor. |
-| [`src/lib/sim/actors/planning.ts`](../../src/lib/sim/actors/planning.ts) | Decision making: new staff plans (`planNext`) and priority replacements (`planInterrupt`). |
+| [`src/lib/sim/actors/agent.ts`](../../src/lib/sim/actors/agent.ts) | Staff state and task execution. [`agentMotion.ts`](../../src/lib/sim/actors/agentMotion.ts) walks paths and spends stamina on running; [`agentInventory.ts`](../../src/lib/sim/actors/agentInventory.ts) manages transfers between hand, storage, and floor. |
+| [`src/lib/sim/actors/creature.ts`](../../src/lib/sim/actors/creature.ts) | Creature state and action execution. [`creaturePlanning.ts`](../../src/lib/sim/actors/creaturePlanning.ts) chooses plans; [`creatureMotion.ts`](../../src/lib/sim/actors/creatureMotion.ts) moves and animates the actor; [`creatureTuning.ts`](../../src/lib/sim/actors/creatureTuning.ts) holds its tuning tables. |
+| [`src/lib/sim/actors/planning.ts`](../../src/lib/sim/actors/planning.ts) | Decision making: new staff plans (`planNext`) and priority replacements (`planInterrupt`). [`agentActivities.ts`](../../src/lib/sim/actors/agentActivities.ts) holds the weighted ordinary activities and [`planningContext.ts`](../../src/lib/sim/actors/planningContext.ts) the room and route queries they share. |
 | [`src/lib/sim/facility/security.ts`](../../src/lib/sim/facility/security.ts) | Elevator watch, breach response, and escorts back to assigned cells. |
 | [`src/lib/sim/facility/trespass.ts`](../../src/lib/sim/facility/trespass.ts) | Reef's and guards' trespass response and staff escorts between floors. |
 | [`src/lib/sim/actors/tasks.ts`](../../src/lib/sim/actors/tasks.ts) | Basic tasks: walking, waiting, resting, falling, tripping, and prop breakage. |

@@ -4,47 +4,23 @@ import type { Door, Facing, Point, Room } from '../rooms/room.ts';
 import type { World } from '../world.ts';
 import { distance } from '../rooms/navMap.ts';
 import { CHARACTER_FRAMES } from '../rendering/characterSprites.ts';
-import { CreatureMotion } from './creatureMotion.ts';
+import { CreatureMotion, type ChaseRules } from './creatureMotion.ts';
 import type { Agent } from './agent.ts';
 import type { Prop } from '../props/prop.ts';
 import { fallMotion, wait } from './tasks.ts';
-import { createLiveStats, hasMagic, recoverStamina, spendStamina, type LiveStats } from './stats.ts';
+import { createLiveStats, hasMagic, recoverStamina, type LiveStats } from './stats.ts';
 import { StatusEffects } from './statusEffects.ts';
 import { VORE_TUNING, VoreState, insideActivity, type VoreActor, type VoreType } from '../vore/vore.ts';
-import { canContinueDisposal, DISPOSAL_TRAVEL_ACTIVITY } from '../vore/remainsDisposal.ts';
-import { canUseDoor, headFor, planCreatureDisposal, planCreatureProvision, planFlight, planIdle, provisionVerb, type CreaturePlan as Plan } from './creaturePlanning.ts';
+import { canContinueDisposal } from '../vore/remainsDisposal.ts';
+import { canUseDoor, headFor, planActivity, planCreatureDisposal, planCreatureProvision, planFlight, planIdle, watchFor, type CreaturePlan as Plan } from './creaturePlanning.ts';
 import { replenishNeed, type Exertion } from './needs.ts';
 import { containmentTier } from './creatureCareTuning.ts';
+import {
+  ATTACK_CHANCE, CREATURE_TUNING, ERRAND_PAUSE_SECONDS, escapeChance, PROVISION_REACH, PROVISION_SEARCH_SECONDS, RESIST_CHANCE,
+  SETTLE_SECONDS,
+} from './creatureTuning.ts';
 import { ATTACK_URGE, changeSatisfaction, ESCAPE_URGE, moodOf, recordSatisfaction, urgeOdds } from './satisfaction.ts';
-export { containmentTier, type ContainmentTier } from './creatureCareTuning.ts';
 
-const CONTAINED_LABELS = { rest: 'Resting', watch: 'Watching the cell', pace: 'Pacing the cell' };
-const LOOSE_LABELS = { rest: 'Lurking', watch: 'Looking around', pace: 'Prowling' };
-/** Chance of making a break for it each time its cell door swings fully open, by containment class. Mood scales it (ESCAPE_URGE). */
-export const ESCAPE_CHANCE = { maximum: 0.4, containment: 0.06, safe: 0.03 };
-/** Probability of breaking an escort's grasp over one second on open floor. Mood scales it (ESCAPE_URGE). */
-export const RESIST_CHANCE = { maximum: 0.04, containment: 0.015, safe: 0.005 };
-/** Probability of starting an attack over one second with an eligible target in the room. Mood scales it (ATTACK_URGE). */
-export const ATTACK_CHANCE = { maximum: 0.08, containment: 0.025, safe: 0.005 };
-export const CREATURE_TUNING = {
-  paceSpeed: 22,
-  dashSpeed: 60,
-  attack: { damage: 10, reach: 14, cooldown: 5, pursuitSeconds: 10, rerouteSeconds: 0.5, recoverySeconds: 3 },
-  /** Chance of going for each door seen swinging fully open while loose. */
-  looseNoticeChance: 0.6,
-  /** Chance of heading for a passable door when choosing a new plan while loose. */
-  roamChance: 0.35,
-  squeezeOpening: 0.5,
-  doorWaitSeconds: 2,
-};
-
-/** Maximum Containment (Class M) creatures try far more often than Containment (C) or Safe (S) ones. */
-export function escapeChance(containmentClass: string): number {
-  return ESCAPE_CHANCE[containmentTier(containmentClass)];
-}
-
-/** How a pursuit closes in; see Creature.closeIn. */
-type ChaseRules = { reach: number; rerouteSeconds: number; live: boolean; giveUp: boolean };
 // Built per call because tuning tables are live-editable.
 const attackChase = (): ChaseRules => ({
   reach: CREATURE_TUNING.attack.reach, rerouteSeconds: CREATURE_TUNING.attack.rerouteSeconds, live: true, giveUp: false,
@@ -79,10 +55,9 @@ export class Creature {
   consumed = false;
   escort?: Agent;
   private riding = false;
-  private currentPlan: Plan = { action: 'watch', remaining: range(1, 5) };
+  private currentPlan: Plan = watchFor(range(1, 5));
   private nextProvisionSearch = 0;
   private readonly motion = new CreatureMotion();
-  private dashed = false;
   private attackCooldown = 0;
   private layout: Room['props'];
   /** Doors already seen standing fully open, so each opening is only considered once. */
@@ -120,15 +95,19 @@ export class Creature {
     return this.escort?.layer ?? 'room';
   }
 
+  /** On its own two feet on some camera: not held, falling, dead, escorted or inside a prop. */
+  private get afoot() {
+    return !this.held && !this.falling && !this.dead && this.onCamera && !this.escort && !this.insideProp;
+  }
+
   /** On the floor where others can get at it: not dead, escorted, slipping through a doorway or fading in. */
   get exposed() {
-    return !this.held && !this.falling && !this.dead && this.onCamera && !this.escort && !this.escaping && !this.insideProp && this.alpha >= 1;
+    return this.afoot && !this.escaping && this.alpha >= 1;
   }
 
   get crowdBody(): boolean {
     const plan = this.plan;
-    return !this.held && !this.falling && !this.dead && this.onCamera && !this.escort && !this.insideProp &&
-      this.alpha >= 1 && plan.action !== 'enter' &&
+    return this.afoot && this.alpha >= 1 && plan.action !== 'enter' &&
       !((plan.action === 'escape' || plan.action === 'disposalDoor') && plan.crossing);
   }
 
@@ -157,7 +136,7 @@ export class Creature {
 
   get needsExertion(): Exertion {
     if (this.held || this.dead || !this.onCamera || this.statuses.blocksActions) return 'idle';
-    return this.motion.walking ? (this.dashed ? 'running' : 'walking') : 'idle';
+    return this.motion.walking ? (this.motion.dashed ? 'running' : 'walking') : 'idle';
   }
 
   get hasMagic() {
@@ -173,7 +152,7 @@ export class Creature {
   }
 
   get loose() {
-    return !this.held && !this.falling && !this.dead && this.onCamera && !this.contained && !this.escort && !this.insideProp;
+    return this.afoot && !this.contained;
   }
 
   get escaping() {
@@ -200,17 +179,7 @@ export class Creature {
     if (this.escaped) return 'Escaped the facility';
     if (this.falling) return 'Falling';
     if (this.escort) return `Being escorted to ${this.home.name}`;
-    if (this.plan.action === 'attack') return `Attacking ${this.plan.target.character.name}`;
-    if (this.plan.action === 'swallow') return `Hunting ${this.plan.target.character.name}`;
-    if (this.plan.action === 'flee') return 'Running away from security';
-    if (this.plan.action === 'provision') return this.plan.path.length
-      ? `Going to ${provisionVerb(this.plan.need)}` : this.plan.need === 'hunger' ? 'Eating' : 'Drinking';
-    if (this.plan.action === 'dispose') return this.plan.path.length
-      ? DISPOSAL_TRAVEL_ACTIVITY : this.plan.site.remains.disposal.activity;
-    if (this.plan.action === 'disposalDoor') return DISPOSAL_TRAVEL_ACTIVITY;
-    if (this.plan.action === 'escape') return this.contained ? 'Escaping the cell' : 'Slipping through a door';
-    if (this.plan.action === 'enter') return 'Slipping through a door';
-    return (this.contained ? CONTAINED_LABELS : LOOSE_LABELS)[this.plan.action];
+    return planActivity(this.plan, this.contained);
   }
 
   get frame() {
@@ -228,7 +197,7 @@ export class Creature {
     for (const door of this.home.doors) if (world.passageDoorFor(door)?.open === 1) this.noticed.add(door);
   }
 
-  reposition(room: Room, point: Point, watchSeconds = 2) {
+  reposition(room: Room, point: Point, watchSeconds = SETTLE_SECONDS) {
     this.insideProp?.leave(this);
     if (room !== this.room) this.noticed.clear();
     this.room = room;
@@ -238,7 +207,7 @@ export class Creature {
     this.alpha = 1;
     this.motion.walking = false;
     this.falling = room.isFloor(point.x, point.y) ? undefined : fallMotion();
-    this.plan = { action: 'watch', remaining: watchSeconds };
+    this.plan = watchFor(watchSeconds);
   }
 
   releaseEscort() {
@@ -251,7 +220,7 @@ export class Creature {
     this.y = point.y;
     this.alpha = 1;
     this.motion.walking = false;
-    this.plan = { action: 'watch', remaining: 2 };
+    this.plan = watchFor(SETTLE_SECONDS);
   }
 
   private breakFree(world: World, guard: Agent) {
@@ -318,14 +287,14 @@ export class Creature {
     plan.remaining -= dt;
     if (!this.canAttack(plan.target) || plan.remaining <= 0) {
       this.attackCooldown = CREATURE_TUNING.attack.cooldown;
-      this.plan = { action: 'watch', remaining: 2 };
+      this.plan = watchFor(SETTLE_SECONDS);
       return;
     }
-    if (this.closeIn(world, plan, plan.target, attackChase(), dt) === 'reached') {
+    if (this.motion.closeIn(this, world, plan, plan.target, attackChase(), dt) === 'reached') {
       this.injure(world, plan.target);
       world.log(`${this.character.name} attacked ${plan.target.character.name} in the ${this.room.name}, causing ${CREATURE_TUNING.attack.damage} HP damage!`, 'alert');
       world.incidents.record('attacked', { creature: this, other: plan.target, room: this.room });
-      this.plan = { action: 'watch', remaining: 2 };
+      this.plan = watchFor(SETTLE_SECONDS);
     }
   }
 
@@ -339,46 +308,23 @@ export class Creature {
   /** Abandon an interrupted occupation without losing any carried remains. */
   stopPropUse() {
     this.insideProp?.leave(this);
-    if (this.plan.action === 'dispose') this.plan = { action: 'watch', remaining: 1 };
+    if (this.plan.action === 'dispose') this.plan = watchFor(ERRAND_PAUSE_SECONDS);
   }
 
   private pursueSwallow(world: World, plan: Extract<Plan, { action: 'swallow' }>, dt: number) {
     const { target } = plan;
     plan.remaining -= dt;
     if (!world.vore.eligible(this, target) || plan.remaining <= 0) {
-      this.plan = { action: 'watch', remaining: 2 };
+      this.plan = watchFor(SETTLE_SECONDS);
       return;
     }
-    const step = this.closeIn(world, plan, target, swallowChase(), dt);
+    const step = this.motion.closeIn(this, world, plan, target, swallowChase(), dt);
     if (step === 'unreachable') {
-      this.plan = { action: 'watch', remaining: 2 };
+      this.plan = watchFor(SETTLE_SECONDS);
     } else if (step === 'reached') {
       world.vore.swallow(this, target, plan.type);
-      this.plan = { action: 'watch', remaining: 2 };
+      this.plan = watchFor(SETTLE_SECONDS);
     }
-  }
-
-  /**
-   * Dashes along a periodically refreshed route toward `target`, stopping to face it once
-   * within reach. `live` routes to the target itself, so a clear-line path keeps homing in
-   * between reroutes; otherwise it heads for where the target was. With `giveUp`, an empty
-   * fresh route ends the chase ('unreachable'); without it the creature keeps retrying.
-   */
-  private closeIn(world: World, chase: { path: Point[]; reroute: number }, target: Point, rules: ChaseRules,
-    dt: number): 'reached' | 'chasing' | 'unreachable' {
-    if (distance(this, target) > rules.reach) {
-      chase.reroute -= dt;
-      if (!chase.path.length || chase.reroute <= 0) {
-        chase.path = this.room.route(this, rules.live ? target : { x: target.x, y: target.y }) ?? [];
-        chase.reroute = rules.rerouteSeconds;
-        if (!chase.path.length && rules.giveUp) return 'unreachable';
-      }
-      if (!this.followPath(world, chase.path, dt, true)) chase.path = [];
-    }
-    if (distance(this, target) > rules.reach) return 'chasing';
-    this.motion.face(this, target.x - this.x, target.y - this.y);
-    this.motion.walking = false;
-    return 'reached';
   }
 
   /** Spat back out into `room` at `point` (VoreSystem clears the swallowed state first). */
@@ -391,7 +337,7 @@ export class Creature {
     if (!this.exposed || this.statuses.blocksActions || this.meetingNeeds ||
       this.plan.action === 'flee' || this.plan.action === 'attack' || this.plan.action === 'swallow') return;
     this.motion.walking = false;
-    this.plan = { action: 'watch', remaining: seconds };
+    this.plan = watchFor(seconds);
     if (Math.abs(toward.x - this.x) >= 2) this.facing = toward.x < this.x ? 'left' : 'right';
   }
 
@@ -402,12 +348,12 @@ export class Creature {
   private disposeRemains(world: World, plan: Extract<Plan, { action: 'dispose' }>, dt: number) {
     if (canContinueDisposal(this, world, plan.site)) {
       if (plan.path.length) {
-        if (this.followPath(world, plan.path, dt)) return;
+        if (this.motion.followPath(this, world, plan.path, dt)) return;
       } else {
         const { remains, prop } = plan.site;
         if (prop && !this.insideProp) {
           if (!prop.enter(this)) {
-            this.plan = { action: 'watch', remaining: 1 };
+            this.plan = watchFor(ERRAND_PAUSE_SECONDS);
             return;
           }
           this.facing = prop.interactionFacing;
@@ -420,7 +366,7 @@ export class Creature {
       }
     }
     this.insideProp?.leave(this);
-    this.plan = { action: 'watch', remaining: 1 };
+    this.plan = watchFor(ERRAND_PAUSE_SECONDS);
   }
 
   /** Watches the room's doors; a door swinging fully open is a chance to get out. */
@@ -446,12 +392,13 @@ export class Creature {
   private cross(world: World, door: Door) {
     const from = this.room;
     const { name, nickname } = this.character;
-    const room = door.to && world.room(door.to.room);
-    const arrival = room?.doors.find((other) => other.id === door.to!.door);
+    const link = door.to;
+    const room = link && world.room(link.room);
+    const arrival = link && room?.doors.find((other) => other.id === link.door);
     if (!room || !arrival) {
       this.escaped = true;
       this.motion.walking = false;
-      this.plan = { action: 'watch', remaining: 0 };
+      this.plan = watchFor(0);
       world.log(`Containment breach: ${name} "${nickname}" fled the facility through the ${door.id} door in the ${from.name}. Security team notified.`, 'alert');
       world.incidents.record('fled', { creature: this, room: from });
       return;
@@ -472,18 +419,6 @@ export class Creature {
     }
   }
 
-  /** Dashing costs stamina; an `exhausted` creature can only manage its pacing speed. */
-  private dashSpeed(dt: number): number {
-    if (!spendStamina(this, dt)) return CREATURE_TUNING.paceSpeed;
-    this.dashed = true;
-    return CREATURE_TUNING.dashSpeed;
-  }
-
-  private followPath(world: World, path: Point[], dt: number, dash = false): boolean {
-    const speed = (dash ? this.dashSpeed(dt) : CREATURE_TUNING.paceSpeed) * this.statuses.speedMultiplier;
-    return this.motion.follow(this, path, speed, dt, world.crowd, this.dashed ? speed : 0);
-  }
-
   private syncEscort(world: World) {
     const guard = this.escort;
     this.riding = !!guard && world.isRiding(guard);
@@ -502,11 +437,16 @@ export class Creature {
     this.motion.distance = guard.walkDistance;
   }
 
-  update(world: World, dt: number, blockedSeconds = 0) {
+  /** A provision it was heading for or using is lost if it can no longer act there or the serving is gone. */
+  private dropSpoiledProvision() {
     if (this.plan.action === 'provision' && (!this.exposed || this.statuses.blocksActions ||
       !this.room.props.includes(this.plan.prop) || !this.plan.prop.creatureServing)) {
-      this.plan = { action: 'watch', remaining: 1 };
+      this.plan = watchFor(ERRAND_PAUSE_SECONDS);
     }
+  }
+
+  update(world: World, dt: number, blockedSeconds = 0) {
+    this.dropSpoiledProvision();
     if (this.held) return;
     this.syncEscort(world);
     if (!dt) return;
@@ -523,7 +463,7 @@ export class Creature {
       this.motion.walking = false;
       return;
     }
-    this.dashed = false;
+    this.motion.dashed = false;
     if (this.falling) {
       if (this.falling(this, world, dt)) {
         this.falling = undefined;
@@ -532,7 +472,48 @@ export class Creature {
       return;
     }
     this.act(world, dt);
-    if (!this.dashed) recoverStamina(this.stats, dt);
+    if (!this.motion.dashed) recoverStamina(this.stats, dt);
+  }
+
+  /** Held by a guard it may break free of, but only once the escort is on open floor. */
+  private struggleInGrasp(world: World, guard: Agent, dt: number) {
+    // Keep doorway fades and completed deliveries atomic.
+    if (this.room !== this.home && guard.alpha === 1 && guard.layer === 'room' && this.room.isWalkable(guard) &&
+      chance(this.getawayOdds(RESIST_CHANCE[containmentTier(this.character.containmentClass)], dt))) {
+      this.breakFree(world, guard);
+    }
+  }
+
+  /** Live prop edits invalidate both the path and potentially the current standing point. */
+  private refreshLayout(world: World) {
+    if (this.layout === this.room.props || this.escaping) return;
+    this.layout = this.room.props;
+    if (!this.room.isWalkable(this)) {
+      const point = this.room.nearestWalkable(this);
+      this.x = point.x;
+      this.y = point.y;
+    }
+    this.plan = planIdle(this, world, CREATURE_TUNING.roamChance);
+  }
+
+  /** An idle or wandering creature may drop everything for remains to dispose of or something to eat or drink. */
+  private startErrand(world: World, plan: Plan): boolean {
+    if (plan.action !== 'attack' && plan.action !== 'swallow' && plan.action !== 'provision' && !this.disposingRemains) {
+      const disposal = planCreatureDisposal(this, world);
+      if (disposal) {
+        this.plan = disposal;
+        return true;
+      }
+    }
+    if ((plan.action === 'rest' || plan.action === 'watch' || plan.action === 'pace') && world.time >= this.nextProvisionSearch) {
+      const provision = planCreatureProvision(this);
+      if (provision) {
+        this.plan = provision;
+        return true;
+      }
+      this.nextProvisionSearch = world.time + PROVISION_SEARCH_SECONDS;
+    }
+    return false;
   }
 
   private act(world: World, dt: number) {
@@ -541,46 +522,17 @@ export class Creature {
     const attackDt = Math.max(0, dt - this.attackCooldown);
     this.attackCooldown = Math.max(0, this.attackCooldown - dt);
     if (this.escort) {
-      const guard = this.escort;
-      // Keep doorway fades and completed deliveries atomic.
-      if (this.room !== this.home && guard.alpha === 1 && guard.layer === 'room' && this.room.isWalkable(guard) &&
-        chance(this.getawayOdds(RESIST_CHANCE[containmentTier(this.character.containmentClass)], dt))) {
-        this.breakFree(world, guard);
-      }
+      this.struggleInGrasp(world, this.escort, dt);
       return;
     }
-    // Live prop edits invalidate both the path and potentially the current standing point.
-    if (this.layout !== this.room.props && !this.escaping) {
-      this.layout = this.room.props;
-      if (!this.room.isWalkable(this)) {
-        const point = this.room.nearestWalkable(this);
-        this.x = point.x;
-        this.y = point.y;
-      }
-      this.plan = planIdle(this, world, CREATURE_TUNING.roamChance);
-    }
+    this.refreshLayout(world);
     if (!this.insideProp && this.plan.action !== 'flee') this.noticeDoors(world);
     this.noticeAgents(world, attackDt);
     const plan = this.plan;
+    if (!this.startErrand(world, plan)) this.runPlan(world, plan, dt);
+  }
 
-    if (plan.action !== 'attack' && plan.action !== 'swallow' && plan.action !== 'provision' && !this.disposingRemains) {
-      const disposal = planCreatureDisposal(this, world);
-      if (disposal) {
-        this.plan = disposal;
-        return;
-      }
-    }
-    if (plan.action === 'rest' || plan.action === 'watch' || plan.action === 'pace') {
-      if (world.time >= this.nextProvisionSearch) {
-        const provision = planCreatureProvision(this);
-        if (provision) {
-          this.plan = provision;
-          return;
-        }
-        this.nextProvisionSearch = world.time + 2;
-      }
-    }
-
+  private runPlan(world: World, plan: Plan, dt: number) {
     switch (plan.action) {
       case 'attack': return this.pursueAttack(world, plan, dt);
       case 'swallow': return this.pursueSwallow(world, plan, dt);
@@ -593,8 +545,8 @@ export class Creature {
         return;
       case 'pace':
       case 'flee':
-        if (!this.followPath(world, plan.path, dt, plan.action === 'flee') || !plan.path.length) {
-          this.plan = { action: 'watch', remaining: range(1, 4) };
+        if (!this.motion.followPath(this, world, plan.path, dt, plan.action === 'flee') || !plan.path.length) {
+          this.plan = watchFor(range(1, 4));
         }
         return;
       case 'enter': return this.enterRoom(plan.door, dt);
@@ -606,10 +558,10 @@ export class Creature {
   private useProvision(world: World, plan: Extract<Plan, { action: 'provision' }>, dt: number) {
     const { prop, point } = plan;
     if (plan.path.length) {
-      if (!this.followPath(world, plan.path, dt)) this.plan = { action: 'watch', remaining: 1 };
+      if (!this.motion.followPath(this, world, plan.path, dt)) this.plan = watchFor(ERRAND_PAUSE_SECONDS);
       return;
     }
-    if (distance(this, point) <= 4) {
+    if (distance(this, point) <= PROVISION_REACH) {
       this.facing = prop.interactionFacing;
       prop.setUser(this, true);
       plan.remaining -= dt;
@@ -621,17 +573,17 @@ export class Creature {
         if (prop.empty) world.log(`The ${prop.type.replaceAll('_', ' ')} in the ${this.room.name} needs a refill.`, 'warn');
       }
     }
-    this.plan = { action: 'watch', remaining: 1 };
+    this.plan = watchFor(ERRAND_PAUSE_SECONDS);
   }
 
   private enterRoom(door: Door, dt: number) {
     const total = Math.max(1, distance(door.outside, door.inside));
-    const reached = this.motion.stepToward(this, door.inside, this.dashSpeed(dt), dt);
+    const reached = this.motion.stepToward(this, door.inside, this.motion.dashSpeed(this, dt), dt);
     this.alpha = Math.min(1, 1 - distance(door.inside, this) / total);
     if (reached) {
       this.alpha = 1;
       this.layout = this.room.props;
-      this.plan = { action: 'watch', remaining: range(1, 3) };
+      this.plan = watchFor(range(1, 3));
     }
   }
 
@@ -642,7 +594,7 @@ export class Creature {
         this.motion.face(this, door.outside.x - this.x, door.outside.y - this.y);
         plan.waited += dt;
         if (plan.waited >= CREATURE_TUNING.doorWaitSeconds) {
-          this.plan = { action: 'watch', remaining: range(2, 5) };
+          this.plan = watchFor(range(2, 5));
           if (plan.action === 'escape' && this.contained) {
             world.log(`${this.character.name}'s cell door in ${this.room.name} closed just in time.`, 'ok');
           }
@@ -652,10 +604,10 @@ export class Creature {
       plan.crossing = true;
     }
     if (!plan.crossing) {
-      if (!this.followPath(world, plan.path, dt, plan.action === 'escape')) this.plan = { action: 'watch', remaining: range(1, 4) };
+      if (!this.motion.followPath(this, world, plan.path, dt, plan.action === 'escape')) this.plan = watchFor(range(1, 4));
       return;
     }
-    const speed = plan.action === 'disposalDoor' ? CREATURE_TUNING.paceSpeed : this.dashSpeed(dt);
+    const speed = plan.action === 'disposalDoor' ? CREATURE_TUNING.paceSpeed : this.motion.dashSpeed(this, dt);
     const total = Math.max(1, distance(door.outside, door.inside));
     const reached = this.motion.stepToward(this, door.outside, speed, dt);
     this.alpha = Math.max(0, distance(door.outside, this) / total);

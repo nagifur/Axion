@@ -3,7 +3,7 @@ import test, { afterEach } from 'node:test';
 import { dropTarget, placeActor } from '../src/lib/sim/monitoring/agentDrag.ts';
 import { Creature } from '../src/lib/sim/actors/creature.ts';
 import { Item } from '../src/lib/sim/items/item.ts';
-import { AGENT_ACTIVITIES } from '../src/lib/sim/actors/planning.ts';
+import { AGENT_ACTIVITIES } from '../src/lib/sim/actors/agentActivities.ts';
 import { freeStandingSlots, planPropTrip, useProp, useStandingProp } from '../src/lib/sim/props/propUse.ts';
 import { setRandomSource } from '../src/lib/sim/random.ts';
 import { Remains } from '../src/lib/sim/vore/remains.ts';

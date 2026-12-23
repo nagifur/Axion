@@ -18,65 +18,92 @@ type NeedSource = {
   build(): Task[];
 };
 
+/** A source lying somewhere in a room, which the agent must walk to. */
+type RoomSource = NeedSource & { point: Point };
+
 /** Route options, plus a dispenser whose repair or refill is being evaluated. */
 export type NeedSearch = RouteOptions & { repairedProp?: Prop; refilledProp?: Prop };
+
+const freeHand = (agent: Agent): Task[] => agent.item ? [storeItem(agent.item)] : [];
+
+const seeking = (need: Need) => `Seeking ${need === 'hunger' ? 'food' : 'a drink'}`;
+
+/** Something already in hand or pocket that restores `need`. */
+function carriedSource(agent: Agent, need: Need): NeedSource | undefined {
+  const held = itemActions(agent.item).find((action) => actionRestores(action, need));
+  if (held) return { room: agent.room, build: () => [useItem(held)] };
+  for (const item of agent.inventory) {
+    const action = itemActions(item).find((candidate) => actionRestores(candidate, need));
+    if (action) return { room: agent.room, build: () => [...freeHand(agent), retrieveItem(item), useItem(action)] };
+  }
+  return undefined;
+}
+
+function switchOn(prop: Prop): Task {
+  return {
+    activity: `Switching on the ${prop.type.replaceAll('_', ' ')}`,
+    interruptible: false,
+    update(actor, world) {
+      if (!actor.room.props.includes(prop) || !prop.powered || prop.broken) {
+        world.log(`${actor.character.name} couldn't switch on the ${prop.type.replaceAll('_', ' ')}.`, 'muted');
+      } else if (!breakPropOnUse(actor, world, prop)) prop.setOn(true);
+      return true;
+    },
+  };
+}
+
+function looseItemSources(agent: Agent, room: Room, need: Need): RoomSource[] {
+  const sources: RoomSource[] = [];
+  for (const item of room.items) {
+    const action = itemActions(item).find((candidate) => actionRestores(candidate, need));
+    const point = action && itemPickupPoint(room, item);
+    if (!action || !point) continue;
+    sources.push({
+      room, point,
+      build: () => {
+        agent.curiousAbout = item;
+        return [...freeHand(agent), walkTo(point, seeking(need)), pickUp(item)];
+      },
+    });
+  }
+  return sources;
+}
+
+function dispenserSources(agent: Agent, room: Room, need: Need, search: NeedSearch): RoomSource[] {
+  const sources: RoomSource[] = [];
+  for (const prop of room.props) {
+    const type = prop.kind.dispenses;
+    if ((prop.broken && prop !== search.repairedProp) || (prop.empty && prop !== search.refilledProp)
+      || !prop.powered || !itemTypeRestores(type, need)) continue;
+    const point = prop.standPoint(room);
+    if (!point) continue;
+    sources.push({
+      room, point,
+      build: () => [
+        ...freeHand(agent), walkTo(point, seeking(need)),
+        ...(prop.switchable && !prop.on ? [switchOn(prop)] : []),
+        getFromDispenser(prop),
+      ],
+    });
+  }
+  return sources;
+}
 
 /**
  * Availability and planning use the same floor-area-aware source search.
  * With `forcing`, routes may lead through jammed doors, which are pried open on arrival.
  */
 export function findNeedSource(agent: Agent, world: World, need: Need, search: NeedSearch = {}): NeedSource | undefined {
-  const held = itemActions(agent.item).find((action) => actionRestores(action, need));
-  if (held) return { room: agent.room, build: () => [useItem(held)] };
-  const freeHand = (): Task[] => agent.item ? [storeItem(agent.item)] : [];
-  for (const item of agent.inventory) {
-    const action = itemActions(item).find((candidate) => actionRestores(candidate, need));
-    if (action) return { room: agent.room, build: () => [...freeHand(), retrieveItem(item), useItem(action)] };
-  }
+  const carried = carriedSource(agent, need);
+  if (carried) return carried;
   const rooms = [...world.rooms].sort((a, b) => Number(b === agent.room) - Number(a === agent.room) ||
     Math.abs(a.level - agent.room.level) - Math.abs(b.level - agent.room.level));
   for (const room of rooms) {
     if (room !== agent.room && room.cell) continue;
-    const candidates: NeedSource[] = [];
-    for (const item of room.items) {
-      const action = itemActions(item).find((candidate) => actionRestores(candidate, need));
-      const point = action && itemPickupPoint(room, item);
-      if (!action || !point) continue;
-      candidates.push({
-        room, point,
-        build: () => {
-          agent.curiousAbout = item;
-          return [...freeHand(), walkTo(point, `Seeking ${need === 'hunger' ? 'food' : 'a drink'}`), pickUp(item)];
-        },
-      });
-    }
-    for (const prop of room.props) {
-      const type = prop.kind.dispenses;
-      if ((prop.broken && prop !== search.repairedProp) || (prop.empty && prop !== search.refilledProp)
-        || !prop.powered || !itemTypeRestores(type, need)) continue;
-      const point = prop.standPoint(room);
-      if (!point) continue;
-      candidates.push({
-        room, point,
-        build: () => [
-          ...freeHand(), walkTo(point, `Seeking ${need === 'hunger' ? 'food' : 'a drink'}`),
-          ...(prop.switchable && !prop.on ? [{
-            activity: `Switching on the ${prop.type.replaceAll('_', ' ')}`,
-            interruptible: false,
-            update(actor: Agent, currentWorld: World) {
-              if (!actor.room.props.includes(prop) || !prop.powered || prop.broken) {
-                currentWorld.log(`${actor.character.name} couldn't switch on the ${prop.type.replaceAll('_', ' ')}.`, 'muted');
-              } else if (!breakPropOnUse(actor, currentWorld, prop)) prop.setOn(true);
-              return true;
-            },
-          }] : []),
-          getFromDispenser(prop),
-        ],
-      });
-    }
-    if (room === agent.room) candidates.sort((a, b) => distance(agent, a.point!) - distance(agent, b.point!));
+    const candidates = [...looseItemSources(agent, room, need), ...dispenserSources(agent, room, need, search)];
+    if (room === agent.room) candidates.sort((a, b) => distance(agent, a.point) - distance(agent, b.point));
     for (const candidate of candidates) {
-      if (room === agent.room && room.canReach(agent, candidate.point!, agent.ghost)) return candidate;
+      if (room === agent.room && room.canReach(agent, candidate.point, agent.ghost)) return candidate;
       const step = stepTowardRoom(world, agent, room, candidate.point, search);
       if (step) return {
         room, point: candidate.point,

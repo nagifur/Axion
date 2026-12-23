@@ -337,11 +337,13 @@ so it is not a substitute for pause. Preserve these handoffs when changing the l
   [status effects](simulation/behavior.md#status-effects).
 - **Planning and execution.** [`planning.ts`](../src/lib/sim/actors/planning.ts)
   can replace an interruptible staff plan for a priority action; it builds a new
-  `Task[]` when no active or queued task remains. The [`Agent`](../src/lib/sim/actors/agent.ts)
-  runs one task at a time; `Task.update` returns `true` when it finishes. Keep activity
+  `Task[]` when no active or queued task remains, drawing ordinary activities from
+  the weighted `AGENT_ACTIVITIES` in [`agentActivities.ts`](../src/lib/sim/actors/agentActivities.ts).
+  The [`Agent`](../src/lib/sim/actors/agent.ts) runs one task at a time; `Task.update` returns `true` when it finishes. Keep activity
   weights side-effect-free and reserve only for the chosen plan.
   [`Creature`](../src/lib/sim/actors/creature.ts) executes its own action records,
-  with helpers from [`creaturePlanning.ts`](../src/lib/sim/actors/creaturePlanning.ts),
+  with helpers from [`creaturePlanning.ts`](../src/lib/sim/actors/creaturePlanning.ts)
+  and [`creatureMotion.ts`](../src/lib/sim/actors/creatureMotion.ts) (movement and chases),
   rather than using the staff task runner. [Creature care](simulation/behavior.md#creature-care)
   uses the staff runner for caretaker duties and creature action records for feeding.
 - **Interruption and reservations.** `interrupt` (such as a trip) suspends the

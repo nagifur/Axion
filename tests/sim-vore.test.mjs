@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { access } from 'node:fs/promises';
 import test, { afterEach } from 'node:test';
-import { ATTACK_CHANCE, CREATURE_TUNING, Creature } from '../src/lib/sim/actors/creature.ts';
+import { Creature } from '../src/lib/sim/actors/creature.ts';
+import { ATTACK_CHANCE, CREATURE_TUNING } from '../src/lib/sim/actors/creatureTuning.ts';
 import { Item } from '../src/lib/sim/items/item.ts';
 import { MonitorFile } from '../src/lib/sim/monitoring/monitorFile.ts';
 import { followCameraRoom } from '../src/lib/sim/monitoring/monitorFollow.ts';

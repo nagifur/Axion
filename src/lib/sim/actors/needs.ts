@@ -45,7 +45,7 @@ export const NEEDS: Record<Need, NeedDefinition> = {
   },
 };
 export const NEED_IDS: readonly Need[] = ['hunger', 'thirst'];
-export const METABOLISM_VARIATION = { min: 0.85, max: 1.15 };
+const METABOLISM_VARIATION = { min: 0.85, max: 1.15 };
 
 const metabolism = new WeakMap<NeedsUser, Record<Need, number>>();
 

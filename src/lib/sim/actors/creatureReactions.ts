@@ -77,7 +77,7 @@ function distance(a: Point, b: Point) {
 
 function flee(agent: Agent, world: World, creature: Creature): Task[] {
   const activity = `Fleeing from the ${creatureName(creature)}`;
-  const doors = wanderDoors(world, agent).filter((door) => !world.room(door.to!.room)?.cell);
+  const doors = wanderDoors(world, agent).filter((door) => !(door.to && world.room(door.to.room)?.cell));
   if (doors.length) {
     const farthest = doors.reduce((best: Door, door) => (distance(door.inside, creature) > distance(best.inside, creature) ? door : best));
     // A creature standing in the doorway blocks that escape route; run out of the facility instead.

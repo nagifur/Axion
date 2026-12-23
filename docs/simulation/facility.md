@@ -656,7 +656,7 @@ escapees are not dispatch targets. A loose or escorted shapeshifter is not
 chosen for impostor events.
 
 Creatures can randomly attack staff or security in the same room, including visitors
-to their cell. `ATTACK_CHANCE` in [`creature.ts`](../../src/lib/sim/actors/creature.ts) gives
+to their cell. `ATTACK_CHANCE` in [`creatureTuning.ts`](../../src/lib/sim/actors/creatureTuning.ts) gives
 the chance to start an attack per simulation second: Safe (S) 0.5%, Containment (C,
 also the fallback for unknown classes) 2.5%, and Maximum Containment (M) 8%.
 [Satisfied](behavior.md#satisfaction) creatures attack far less.

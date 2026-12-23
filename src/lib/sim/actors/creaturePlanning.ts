@@ -2,7 +2,7 @@ import type { Agent } from './agent.ts';
 import type { Creature } from './creature.ts';
 import { distance } from '../rooms/navMap.ts';
 import { chance, maybePick, pick, range } from '../random.ts';
-import { planDisposal, type DisposalSite } from '../vore/remainsDisposal.ts';
+import { DISPOSAL_TRAVEL_ACTIVITY, planDisposal, type DisposalSite } from '../vore/remainsDisposal.ts';
 import type { Door, Point } from '../rooms/room.ts';
 import { creatureMayUseDoor, stepTowardCreatureRoom } from '../facility/routing.ts';
 import type { VoreActor, VoreType } from '../vore/vore.ts';
@@ -25,6 +25,30 @@ export type CreaturePlan =
   | DoorPlan
   /** Fades in from the doorway it arrived through. */
   | { action: 'enter'; door: Door };
+
+/** Stands about looking around for `remaining` seconds. */
+export const watchFor = (remaining: number): CreaturePlan => ({ action: 'watch', remaining });
+
+const CONTAINED_LABELS = { rest: 'Resting', watch: 'Watching the cell', pace: 'Pacing the cell' };
+const LOOSE_LABELS = { rest: 'Lurking', watch: 'Looking around', pace: 'Prowling' };
+
+/** What a creature with this plan is doing; `contained` picks the cell wording for idling and escaping. */
+export function planActivity(plan: CreaturePlan, contained: boolean): string {
+  switch (plan.action) {
+    case 'attack': return `Attacking ${plan.target.character.name}`;
+    case 'swallow': return `Hunting ${plan.target.character.name}`;
+    case 'flee': return 'Running away from security';
+    case 'provision': return plan.path.length
+      ? `Going to ${provisionVerb(plan.need)}` : plan.need === 'hunger' ? 'Eating' : 'Drinking';
+    case 'dispose': return plan.path.length ? DISPOSAL_TRAVEL_ACTIVITY : plan.site.remains.disposal.activity;
+    case 'disposalDoor': return DISPOSAL_TRAVEL_ACTIVITY;
+    case 'escape': return contained ? 'Escaping the cell' : 'Slipping through a door';
+    case 'enter': return 'Slipping through a door';
+    case 'rest':
+    case 'watch':
+    case 'pace': return (contained ? CONTAINED_LABELS : LOOSE_LABELS)[plan.action];
+  }
+}
 
 /** Never into a cell (its own included: getting back in is security's job), nor somewhere it can't reach. */
 export function canUseDoor(creature: Creature, world: World, door: Door) {
@@ -94,5 +118,5 @@ export function planIdle(creature: Creature, world: World, roamChance: number): 
     if (path?.length) return { action, path };
   }
   creature.facing = pick(['left', 'right', 'front', 'back'] as const);
-  return { action: 'watch', remaining: range(2, 6) };
+  return watchFor(range(2, 6));
 }
