@@ -9,42 +9,81 @@ import type { World, LogTone } from '../world.ts';
 const MAX_LOG_LINES = 40;
 const TOAST_MS = 4000;
 
+/** The incident list in the side panel: newest line on top, oldest dropped past the cap. */
+class ActivityLog {
+  private readonly node: HTMLOListElement | null;
+  private readonly world: World;
+
+  constructor(node: HTMLOListElement | null, world: World) {
+    this.node = node;
+    this.world = world;
+  }
+
+  add(text: string, tone: LogTone) {
+    const { node } = this;
+    if (!node) return;
+    const item = el('li', `monitor-log-line is-${tone}`);
+    item.append(el('time', 'monitor-log-time', clock(this.world.now())), document.createTextNode(text));
+    node.prepend(item);
+    while (node.children.length > MAX_LOG_LINES) node.lastElementChild?.remove();
+  }
+}
+
+/** A banner that shows a message for a few seconds; a newer message restarts the wait. */
+class Toast {
+  private readonly node: HTMLElement | null;
+  private timer = 0;
+
+  constructor(node: HTMLElement | null) {
+    this.node = node;
+  }
+
+  show(text: string) {
+    const { node } = this;
+    if (!node) return;
+    node.textContent = text;
+    node.hidden = false;
+    window.clearTimeout(this.timer);
+    this.timer = window.setTimeout(() => { node.hidden = true; }, TOAST_MS);
+  }
+
+  dispose() {
+    window.clearTimeout(this.timer);
+  }
+}
+
+function achievementItem(achievement: (typeof ACHIEVEMENTS)[number], done: boolean) {
+  const item = el('li', `monitor-achievement${done ? ' is-unlocked' : ''}`);
+  item.append(
+    el('span', 'monitor-achievement-mark', done ? '■' : '□'),
+    el('strong', 'monitor-achievement-title', achievement.title),
+    el('span', 'monitor-achievement-desc', achievement.description),
+  );
+  return item;
+}
+
 export function bindAchievements(
   root: HTMLElement, world: World, roster: SimCharacter[], progress: Progress,
   currentRoom: () => Room, diagnostics: MonitorDiagnostics,
 ) {
-  const logNode = root.querySelector<HTMLOListElement>('[data-monitor-log]');
+  const activity = new ActivityLog(root.querySelector<HTMLOListElement>('[data-monitor-log]'), world);
+  const toast = new Toast(root.querySelector<HTMLElement>('[data-monitor-toast]'));
   const achievementList = root.querySelector<HTMLUListElement>('[data-monitor-achievements]');
   const achievementCount = root.querySelector<HTMLElement>('[data-monitor-achievement-count]');
   const rosterCount = root.querySelector<HTMLElement>('[data-monitor-roster-count]');
-  const toast = root.querySelector<HTMLElement>('[data-monitor-toast]');
   // Stored IDs stay plain strings: saves can hold IDs no longer in the catalog.
   const unlocked = new Set<string>(progress.achievements);
   const identified = new Set(progress.identified);
   const camerasSeen = new Set(progress.cameras);
-  let toastTimer = 0;
 
   const log = (text: string, tone: LogTone = 'default') => {
     diagnostics.record(`incident:${tone}`, text);
-    if (!logNode) return;
-    const item = el('li', `monitor-log-line is-${tone}`);
-    item.append(el('time', 'monitor-log-time', clock(world.now())), document.createTextNode(text));
-    logNode.prepend(item);
-    while (logNode.children.length > MAX_LOG_LINES) logNode.lastElementChild?.remove();
+    activity.add(text, tone);
   };
 
   const renderAchievements = () => {
     if (achievementList) {
-      achievementList.replaceChildren(...ACHIEVEMENTS.map((achievement) => {
-        const done = unlocked.has(achievement.id);
-        const item = el('li', `monitor-achievement${done ? ' is-unlocked' : ''}`);
-        item.append(
-          el('span', 'monitor-achievement-mark', done ? '■' : '□'),
-          el('strong', 'monitor-achievement-title', achievement.title),
-          el('span', 'monitor-achievement-desc', achievement.description),
-        );
-        return item;
-      }));
+      achievementList.replaceChildren(...ACHIEVEMENTS.map((achievement) => achievementItem(achievement, unlocked.has(achievement.id))));
     }
     if (achievementCount) {
       const done = ACHIEVEMENTS.filter((achievement) => unlocked.has(achievement.id)).length;
@@ -64,13 +103,9 @@ export function bindAchievements(
     progress.achievements = [...unlocked];
     saveProgress(progress);
     renderAchievements();
-    log(`Achievement complete: ${achievement.title}`, 'ok');
-    if (toast) {
-      toast.textContent = `Achievement complete: ${achievement.title}`;
-      toast.hidden = false;
-      window.clearTimeout(toastTimer);
-      toastTimer = window.setTimeout(() => { toast.hidden = true; }, TOAST_MS);
-    }
+    const message = `Achievement complete: ${achievement.title}`;
+    log(message, 'ok');
+    toast.show(message);
   };
 
   function visit(room: Room) {
@@ -101,5 +136,5 @@ export function bindAchievements(
     renderAchievements();
   }
 
-  return { log, achieve, renderAchievements, visit, identify, reset, dispose: () => window.clearTimeout(toastTimer) };
+  return { log, achieve, renderAchievements, visit, identify, reset, dispose: () => toast.dispose() };
 }
