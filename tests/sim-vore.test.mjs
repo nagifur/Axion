@@ -1362,7 +1362,8 @@ for (const situation of [
       original.statuses.remove('dead');
     } else {
       original.statuses.apply('dead');
-      replacement = world.staffSecurityPost(post);
+      world.update(0.1);
+      replacement = world.agents.find((agent) => agent !== original && agent.security?.post === post);
       original.statuses.remove('dead');
     }
 

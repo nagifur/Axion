@@ -605,6 +605,31 @@ for (const roomId of ['level-0-main-entrance', 'level-0-lookout']) {
   }
 }
 
+test('a guard who dies away from the post is replaced by elevator while their body stays', async () => {
+  const [post, hall] = await Promise.all(['level-3-main-entrance', 'level-3-heavy-containment-room']
+    .map(async (id) => new Room(await loadRoom(id))));
+  const world = new World({ rooms: [post, hall], roster: [], now: () => at(12) });
+  world.populate();
+  const [guard] = world.agentsIn(post);
+  guard.room = hall;
+  Object.assign(guard, hall.nearestWalkable(guard));
+  guard.stats.hp.current = 0;
+
+  world.update(0.1);
+  const [replacement] = world.agentsIn(post);
+  assert.ok(replacement, 'the vacant post gets a replacement without waiting for a shift change');
+  assert.equal(guard.security.relieved, true);
+  assert.notEqual(replacement.character.employeeID, guard.character.employeeID);
+  assert.equal(replacement.security.post, post);
+  assert.equal(replacement.layer, 'inside', 'the replacement arrives by elevator');
+
+  for (let i = 0; i < 600 && replacement.activity !== 'Guarding the elevator'; i++) world.update(0.1);
+  assert.equal(replacement.activity, 'Guarding the elevator');
+  assert.deepEqual(world.agentsIn(post), [replacement], 'only one replacement is sent');
+  assert.deepEqual(world.agentsIn(hall), [guard], 'replacement does not remove the body');
+  assert.equal(guard.activity, 'Dead');
+});
+
 test('a guard travelling between floors still owns their security post', async () => {
   const rooms = (await loadFacility()).map((data) => new Room(data));
   const world = new World({ rooms, roster: [], now: () => at(12) });

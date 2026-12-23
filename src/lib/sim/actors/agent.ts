@@ -448,6 +448,11 @@ export class Agent {
     this.releaseStaffEscort(world);
     this.setPlan(world, []);
     this.releaseTarget();
+    const duty = this.security;
+    if (duty && !duty.relieved && world.elevatorFor(duty.post)) {
+      world.staffSecurityPost(duty.post);
+      world.log(`${this.character.name} died in the ${this.room.name}. A replacement was called to the ${duty.post.name} elevator on ${duty.post.label}.`, 'warn');
+    }
   }
 
   /** End a staff escort without leaving either person tied to the other. */
