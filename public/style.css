@@ -888,16 +888,17 @@
     .level-chip.restricted{ border-style:dashed }
     .console-log{
       container:terminal / inline-size;
-      display:flex; flex-direction:column;
       flex:1 1 auto;
       margin:0 0 var(--space-4); padding:var(--space-2) var(--space-3);
       border:1px solid var(--line-soft); border-radius:var(--radius);
       background:var(--well);
       font-family:var(--font-mono);
       font-size:var(--fs-sm); line-height:1.5; color:var(--muted);
-      max-height:17em; cursor:text;
+      /* Keep room for the boot log and prompt after clear. Both scroll together. */
+      min-height:calc(7lh + 3 * var(--space-2) + 2px);
+      max-height:17em; overflow-y:auto; cursor:text;
     }
-    .console-lines{ list-style:none; margin:0; padding:0; overflow-y:auto }
+    .console-lines{ list-style:none; margin:0; padding:0 }
     .console-log li{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
     .console-log li.console-output{ white-space:pre-wrap; overflow-wrap:anywhere }
     .console-prompt{ color:var(--primary) }
@@ -907,7 +908,7 @@
     .console-muted{ color:var(--muted) }
     .console-log li.console-output:not(.console-ok, .console-denied, .console-muted){ color:var(--text) }
     .console-input-line{
-      flex:none; position:relative; display:grid; grid-template-columns:1ch minmax(0, 1fr); column-gap:1ch;
+      position:relative; display:grid; grid-template-columns:1ch minmax(0, 1fr); column-gap:1ch;
       margin-top:var(--space-2); padding-inline-start:2ch; cursor:text;
     }
     /* Join the midpoints of the two prompt lines without relying on box-drawing glyphs. */

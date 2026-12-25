@@ -161,7 +161,7 @@ export function initTerminal(root: HTMLElement) {
   let historyIndex = history.length;
   let draft = '';
 
-  const scrollToBottom = () => { output.scrollTop = output.scrollHeight; };
+  const scrollToBottom = () => { root.scrollTop = root.scrollHeight; };
 
   const print = (text: string, tone: OutputTone = 'default') => {
     const line = document.createElement('li');
@@ -278,6 +278,7 @@ export function initTerminal(root: HTMLElement) {
       input.value = historyIndex === history.length ? draft : history[historyIndex];
       input.setSelectionRange(input.value.length, input.value.length);
       render();
+      scrollToBottom();
       return;
     }
 
@@ -291,10 +292,14 @@ export function initTerminal(root: HTMLElement) {
     input.addEventListener(type, render);
   }
 
+  // Reading or selecting scrollback should leave it in place until the next edit.
+  input.addEventListener('input', scrollToBottom);
+
   root.addEventListener('click', () => {
     if (window.getSelection()?.isCollapsed === false) return;
     if (document.activeElement !== input) input.focus({ preventScroll: true });
   });
 
   render();
+  scrollToBottom();
 }
