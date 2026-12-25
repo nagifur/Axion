@@ -158,11 +158,10 @@ export function initTerminal(root: HTMLElement) {
   const mirror = root.querySelector<HTMLElement>('[data-terminal-mirror]');
   if (!output || !input || !mirror) return;
 
-  const placeholder = input.placeholder;
   let historyIndex = history.length;
   let draft = '';
 
-  const scrollToBottom = () => { root.scrollTop = root.scrollHeight; };
+  const scrollToBottom = () => { output.scrollTop = output.scrollHeight; };
 
   const print = (text: string, tone: OutputTone = 'default') => {
     const line = document.createElement('li');
@@ -191,25 +190,15 @@ export function initTerminal(root: HTMLElement) {
     const line = document.createElement('li');
     line.className = 'console-output';
     const prompt = document.createElement('span');
-    prompt.className = 'console-prompt';
-    prompt.textContent = '>';
+    prompt.className = 'console-dollar';
+    prompt.textContent = '$';
     line.append(prompt, ` ${text}`);
     output.append(line);
   };
 
   const render = () => {
     mirror.replaceChildren();
-    const focused = document.activeElement === input;
     const value = input.value;
-    const caret = document.createElement('span');
-    caret.className = 'console-caret';
-
-    if (!value && !focused) {
-      mirror.append(placeholder, caret);
-      mirror.scrollLeft = 0;
-      return;
-    }
-
     const start = input.selectionStart ?? value.length;
     const end = input.selectionEnd ?? start;
 
@@ -221,7 +210,8 @@ export function initTerminal(root: HTMLElement) {
       return;
     }
 
-    caret.classList.add('console-caret-char');
+    const caret = document.createElement('span');
+    caret.className = 'console-caret';
     caret.textContent = value[start] ?? '\u00a0';
     mirror.append(value.slice(0, start), caret, value.slice(start + 1));
 

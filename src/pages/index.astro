@@ -227,12 +227,16 @@ const bulletins = [
               <li><span class="console-prompt">&gt;</span> Server connection <span class="console-ok">OK</span></li>
             </ol>
             <label class="console-input-line">
-              <span class="console-prompt" aria-hidden="true">&gt;</span>
+              <span class="console-session" aria-hidden="true">
+                <span class="console-ok">user6382<span class="console-host">@axion-labs</span></span>
+                <span class="console-path">~/archive</span>
+                <span class="console-clearance">&lt;L4&gt;</span>
+              </span>
+              <span class="console-dollar" aria-hidden="true">$</span>
               <span class="console-input-field">
                 <input
                   class="console-input"
                   type="text"
-                  placeholder="Awaiting input"
                   aria-label="Terminal command (type help for a list of commands)"
                   autocomplete="off"
                   autocapitalize="off"
@@ -241,7 +245,7 @@ const bulletins = [
                   enterkeyhint="send"
                   data-terminal-input
                 />
-                <span class="console-input-mirror" aria-hidden="true" data-terminal-mirror>Awaiting input<span class="console-caret"></span></span>
+                <span class="console-input-mirror" aria-hidden="true" data-terminal-mirror><span class="console-caret">&nbsp;</span></span>
               </span>
             </label>
           </div>
