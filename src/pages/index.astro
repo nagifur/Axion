@@ -96,10 +96,10 @@ const formatDate = (date: Date) => date.toLocaleDateString('en-US', {
 const formatDateTime = (date: Date) => `${formatDate(date)} — ${date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false })}`;
 
 const archiveIndex = [
-  { label: 'Entities', unit: 'files', count: entities.length, tab: 'entities' },
-  { label: 'Personnel', unit: 'records', count: personnel.length, tab: 'personnel' },
-  { label: 'Synthetics', unit: 'units', count: synthetics.length, tab: 'synthetics' },
-  { label: 'Reports', unit: 'logs', count: articles.length, tab: 'articles' },
+  { label: 'Entities', count: entities.length, tab: 'entities' },
+  { label: 'Personnel', count: personnel.length, tab: 'personnel' },
+  { label: 'Synthetics', count: synthetics.length, tab: 'synthetics' },
+  { label: 'Reports', count: articles.length, tab: 'articles' },
 ];
 
 const facilityLevels = [
@@ -110,7 +110,6 @@ const facilityLevels = [
   { level: 4, name: 'Research' },
   { level: 5, name: 'Private', restricted: true },
 ];
-const levelsOnline = facilityLevels.filter((level) => !level.restricted).length;
 const archiveTotal = archiveIndex.reduce((sum, item) => sum + item.count, 0);
 const latestUpdate = recentUpdates[0];
 
@@ -157,16 +156,13 @@ const bulletins = [
                 <span class="kicker-keep-case">A1oS · ver 1.0</span>
               </div>
               <h1 id="welcome-title">Welcome</h1>
-              <p class="lead">Axion Labs main database.</p>
 
               <nav class="command-grid" aria-label="Quick access">
                 <a class="command-tile primary" href="/database">
-                  <span class="command-key">CMD.01 / Archive</span>
                   <span class="command-label">Access Database</span>
                   <span class="command-arrow" aria-hidden="true">&gt;</span>
                 </a>
                 <a class="command-tile" href="/facility">
-                  <span class="command-key">CMD.02 / Schematics</span>
                   <span class="command-label">Facility Overview</span>
                   <span class="command-arrow" aria-hidden="true">&gt;</span>
                 </a>
@@ -176,13 +172,12 @@ const bulletins = [
             <nav class="archive-index" aria-labelledby="archive-index-title">
               <div class="panel-kicker">
                 <span id="archive-index-title">Archive Index</span>
-                <span class="panel-kicker-meta">{archiveTotal} records</span>
               </div>
               <div class="archive-grid">
                 {archiveIndex.map((item) => (
                   <a class="archive-tile" href={`/database?tab=${item.tab}`}>
                     <span class="archive-count">{String(item.count).padStart(3, '0')}</span>
-                    <span class="archive-label">{item.label} <span class="archive-unit">{item.unit}</span></span>
+                    <span class="archive-label">{item.label}</span>
                   </a>
                 ))}
               </div>
@@ -191,8 +186,7 @@ const bulletins = [
 
           <nav class="level-strip" aria-labelledby="level-strip-title">
             <div class="panel-kicker">
-              <span id="level-strip-title">Level Connection Status</span>
-              <span class="panel-kicker-meta">{levelsOnline}/{facilityLevels.length} accessible</span>
+              <span id="level-strip-title">Facility Levels</span>
             </div>
             <ol class="level-grid">
               {facilityLevels.map((item) => (
@@ -203,9 +197,11 @@ const bulletins = [
                     data-level={item.level}
                     aria-label={item.restricted ? `Level ${item.level}, restricted` : undefined}
                   >
-                    <span class="level-num">Level {item.level}</span>
+                    <span class="level-num">Level {item.level}<span class="status-dot" aria-hidden="true"></span></span>
                     <span class="level-name">{item.name}</span>
-                    <span class="level-state"><span class="status-dot" aria-hidden="true"></span>{item.restricted ? 'Unauthorized' : 'Online'}</span>
+                    {item.restricted
+                      ? <span class="level-state">Unauthorized</span>
+                      : <span class="sr-only">Online</span>}
                   </a>
                 </li>
               ))}
