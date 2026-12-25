@@ -6,6 +6,7 @@ import { getCollection, render } from 'astro:content';
 import HoverText from '../../components/HoverText.astro';
 import StatIcon from '../../components/StatIcon.astro';
 import WantedNotice from '../../components/WantedNotice.astro';
+import { normalizeStatValue } from '../../lib/profileStats';
 
 export async function getStaticPaths() {
   const entries = await getCollection('entities', ({ data }) => !data.draft);
@@ -23,6 +24,12 @@ export async function getStaticPaths() {
 const { entry, slug } = Astro.props;
 const { Content } = await render(entry);
 const { data: entity } = entry;
+const isArtifact = entity.type === 'Artifact';
+const hasArtifactStat = (value: string) => {
+  const text = value.trim().toLowerCase();
+  return text !== '' && text !== 'none';
+};
+const trophicRole = entity.vorePreference.length ? entity.vorePreference.join(', ') : 'None';
 
 // Load every image asset from the assets/images folder and index them by "slug/filename".
 const galleryImages = Object.fromEntries(
@@ -128,37 +135,45 @@ const profileIsPlaceholder = profileImport === placeholderImage;
           <div class="stat-cell">
             <span class="info-icon" aria-hidden="true"><StatIcon name="containment" /> </span>Containment Class
             <span class="stat-value">
-              {containmentClassHref ? <a href={containmentClassHref}>{entity.containmentClass}</a> : entity.containmentClass}
+              {containmentClassHref ? <a href={containmentClassHref}>{entity.containmentClass}</a> : normalizeStatValue(entity.containmentClass)}
             </span>
           </div>
           <div class="stat-cell">
             <span class="info-icon" aria-hidden="true"><StatIcon name="type" /> </span>Type
-            <span class="stat-value"><HoverText value={entity.type} /></span>
+            <span class="stat-value"><HoverText value={normalizeStatValue(entity.type)} /></span>
           </div>
-          <div class="stat-cell">
-            <span class="info-icon" aria-hidden="true"><StatIcon name="species" /> </span>Species
-            <span class="stat-value"><HoverText value={entity.species} /></span>
-          </div>
-          <div class="stat-cell">
-            <span class="info-icon" aria-hidden="true"><StatIcon name="gender" /> </span>Gender
-            <span class="stat-value"><HoverText value={entity.gender} /></span>
-          </div>
-          <div class="stat-cell">
-            <span class="info-icon" aria-hidden="true"><StatIcon name="height" /> </span>Height
-            <span class="stat-value"><HoverText value={entity.height} /></span>
-          </div>
+          {(!isArtifact || hasArtifactStat(entity.species)) && (
+            <div class="stat-cell">
+              <span class="info-icon" aria-hidden="true"><StatIcon name="species" /> </span>Species
+              <span class="stat-value"><HoverText value={normalizeStatValue(entity.species)} /></span>
+            </div>
+          )}
+          {(!isArtifact || hasArtifactStat(entity.gender)) && (
+            <div class="stat-cell">
+              <span class="info-icon" aria-hidden="true"><StatIcon name="gender" /> </span>Gender
+              <span class="stat-value"><HoverText value={normalizeStatValue(entity.gender)} /></span>
+            </div>
+          )}
+          {(!isArtifact || hasArtifactStat(entity.height)) && (
+            <div class="stat-cell">
+              <span class="info-icon" aria-hidden="true"><StatIcon name="height" /> </span>Height
+              <span class="stat-value"><HoverText value={normalizeStatValue(entity.height)} /></span>
+            </div>
+          )}
           <div class="stat-cell">
             <span class="info-icon" aria-hidden="true"><StatIcon name="age" /> </span>Age
-            <span class="stat-value"><HoverText value={String(entity.age)} /></span>
+            <span class="stat-value"><HoverText value={normalizeStatValue(entity.age)} /></span>
           </div>
           <div class="stat-cell">
             <span class="info-icon" aria-hidden="true"><StatIcon name="foundOn" /> </span>Found On
-            <span class="stat-value"><HoverText value={entity.foundOn} /></span>
+            <span class="stat-value"><HoverText value={normalizeStatValue(entity.foundOn)} /></span>
           </div>
-          <div class="stat-cell">
-            <span class="info-icon" aria-hidden="true"><StatIcon name="trophic" /> </span>Trophic Role
-            <span class="stat-value"><HoverText value={entity.vorePreference?.length ? entity.vorePreference.join(', ') : 'None'} /></span>
-          </div>
+          {(!isArtifact || entity.vorePreference.some(hasArtifactStat)) && (
+            <div class="stat-cell">
+              <span class="info-icon" aria-hidden="true"><StatIcon name="trophic" /> </span>Trophic Role
+              <span class="stat-value"><HoverText value={normalizeStatValue(trophicRole)} /></span>
+            </div>
+          )}
         </div>
       </div>
     </section>

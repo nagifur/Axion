@@ -6,6 +6,7 @@ import { getCollection, render } from 'astro:content';
 import HoverText from '../../components/HoverText.astro';
 import StatIcon from '../../components/StatIcon.astro';
 import WantedNotice from '../../components/WantedNotice.astro';
+import { normalizeStatValue } from '../../lib/profileStats';
 
 // getStaticPaths tells Astro which pages to build. For a dynamic route for [slug].astro
 export async function getStaticPaths() {
@@ -47,9 +48,11 @@ const base = ((Astro as any).base ?? import.meta.env.BASE_URL ?? '').replace(/\/
 const placeholderImage = `${base}/placeholder.png`;
 const personnelBase = `${base}/Personnel`;
 // Link the access level stat to its Levels page when it's a known numeric level.
-const accessLevelHref = /^\d+$/.test(String(character.accessLevel))
+const accessLevel = normalizeStatValue(character.accessLevel);
+const accessLevelHref = /^\d+$/.test(accessLevel)
   ? `${base}/Levels/${character.accessLevel}`
   : undefined;
+const accessLevelLabel = accessLevel === 'Unknown' ? accessLevel : `Level ${accessLevel}`;
 
 // Look up a gallery image by slug and filename.
 // If the exact filename is not found, fall back to the same basename with any supported extension.
@@ -130,36 +133,36 @@ const profileIsPlaceholder = profileImport === placeholderImage;
           <div class="stat-cell">
            <span class="info-icon" aria-hidden="true"><StatIcon name="access" /> </span>Access Level
             <span class="stat-value">
-              {accessLevelHref ? <a href={accessLevelHref}>Level {character.accessLevel}</a> : `Level ${character.accessLevel}`}
+              {accessLevelHref ? <a href={accessLevelHref}>{accessLevelLabel}</a> : accessLevelLabel}
             </span>
           </div>
           <div class="stat-cell">
             <span class="info-icon" aria-hidden="true"><StatIcon name="position" /> </span>Facility Position
-            <span class="stat-value"><HoverText value={character.position} /></span>
+            <span class="stat-value"><HoverText value={normalizeStatValue(character.position)} /></span>
           </div>
           <div class="stat-cell">
             <span class="info-icon" aria-hidden="true"><StatIcon name="species" /> </span>Species
-            <span class="stat-value"><HoverText value={character.species} /></span>
+            <span class="stat-value"><HoverText value={normalizeStatValue(character.species)} /></span>
           </div>
           <div class="stat-cell">
             <span class="info-icon" aria-hidden="true"><StatIcon name="gender" /> </span>Gender
-            <span class="stat-value"><HoverText value={character.gender} /></span>
+            <span class="stat-value"><HoverText value={normalizeStatValue(character.gender)} /></span>
           </div>
           <div class="stat-cell">
             <span class="info-icon" aria-hidden="true"><StatIcon name="height" /> </span>Height
-            <span class="stat-value"><HoverText value={character.height} /></span>
+            <span class="stat-value"><HoverText value={normalizeStatValue(character.height)} /></span>
           </div>
           <div class="stat-cell">
             <span class="info-icon" aria-hidden="true"><StatIcon name="age" /> </span><HoverText value="{{Age|Relative to Ventria}}" />
-            <span class="stat-value"><HoverText value={String(character.age)} /></span>
+            <span class="stat-value"><HoverText value={normalizeStatValue(character.age)} /></span>
           </div>
           <div class="stat-cell">
             <span class="info-icon" aria-hidden="true"><StatIcon name="origin" /> </span>Birthplace
-            <span class="stat-value"><HoverText value={character.birthplace} /></span>
+            <span class="stat-value"><HoverText value={normalizeStatValue(character.birthplace)} /></span>
           </div>
           <div class="stat-cell">
             <span class="info-icon" aria-hidden="true"><StatIcon name="trophic" /> </span>Trophic Role
-            <span class="stat-value"><HoverText value={character.vorePreference?.length ? character.vorePreference.join(', ') : 'None'} /></span>
+            <span class="stat-value"><HoverText value={normalizeStatValue(character.vorePreference.length ? character.vorePreference.join(', ') : 'None')} /></span>
           </div>
         </div>
       </div>

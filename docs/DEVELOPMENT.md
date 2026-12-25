@@ -125,6 +125,11 @@ that need to be served directly are stored in [`public/`](../public/).
 Profile pages omit the Gallery window when no gallery entries are defined.
 The database omits empty record groups, but unavailable records still count.
 
+Profile stat grids display standalone `Unknown` values consistently, regardless
+of case or surrounding hyphens. Artifact profiles omit Species, Gender, Height,
+and Trophic Role when those values are blank or `None`. Redactions and tooltip
+markup stay intact; these display rules do not change the Markdown records.
+
 ### Article Images
 
 Place article images in `src/assets/images/<article-slug>/`, where the slug is
