@@ -74,7 +74,8 @@ the top of the file: `motionEnabled()`, `motionMs(token)`, and
   Valid `?tab=` deep links override the saved `db-active-tab`; initialization does
   not animate or move focus.
 - Legend filters dim the records that are leaving, FLIP the ones that remain,
-  then fade restored records back in.
+  then fade restored records back in. A tab with no matches offers to clear the
+  active filter.
 - Facility map levels trace their rule in the level tint on hover or keyboard focus.
 - A successful submission shows a "Received" button in `--ok` before the alert.
 
@@ -121,6 +122,8 @@ Remove the block once the character is captured or cleared.
 
 Images are stored in [`src/assets/images/`](../src/assets/images/), while files
 that need to be served directly are stored in [`public/`](../public/).
+Profile pages omit the Gallery window when no gallery entries are defined.
+The database omits empty record groups, but unavailable records still count.
 
 ### Article Images
 

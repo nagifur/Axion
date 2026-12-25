@@ -827,6 +827,7 @@ document.addEventListener('astro:page-load', function () {
     var tabs = Array.prototype.slice.call(tablist.querySelectorAll('[role="tab"]'));
     var panels = Array.prototype.slice.call(document.querySelectorAll('.db-panel[role="tabpanel"]'));
     if (!tabs.length || !panels.length) return;
+    var applyFilters = initDatabaseFilters();
     panels.forEach(function(panel){
       panel.addEventListener('animationend', function(event){
         if (event.target === panel) panel.removeAttribute('data-motion-reveal');
@@ -900,6 +901,7 @@ document.addEventListener('astro:page-load', function () {
         panel.hidden = !isTarget;
         panel.classList.toggle('db-panel-active', isTarget);
       });
+      if (applyFilters) applyFilters();
 
       try { localStorage.setItem(tabStorageKey, tab.id); } catch (_) {}
       placeIndicator();
@@ -949,13 +951,17 @@ document.addEventListener('astro:page-load', function () {
   })();
 
   // Database link legend: filter listed entries by link color
-  (function(){
+  function initDatabaseFilters(){
     var buttons = Array.prototype.slice.call(document.querySelectorAll('.db-legend-filter'));
-    if (!buttons.length) return;
+    var panelList = document.querySelector('.db-panels');
+    if (!buttons.length || !panelList) return;
 
     var hint = document.querySelector('[data-db-filter-hint]');
-    var items = Array.prototype.slice.call(document.querySelectorAll('.db-panels .db-list > li'));
-    var groups = Array.prototype.slice.call(document.querySelectorAll('.db-panels .db-group'));
+    var emptyState = panelList.querySelector('[data-db-filter-empty]');
+    var status = panelList.querySelector('[data-db-filter-status]');
+    var unfilteredNote = panelList.querySelector('[data-db-unfiltered]');
+    var items = Array.prototype.slice.call(panelList.querySelectorAll('.db-list > li'));
+    var groups = Array.prototype.slice.call(panelList.querySelectorAll('.db-group, .db-tree-list'));
     var activeFilter = null;
     var pendingTimer = null;
 
@@ -974,7 +980,7 @@ document.addEventListener('astro:page-load', function () {
 
     function groupMatches(group){
       var groupItems = Array.prototype.slice.call(group.querySelectorAll('.db-list > li'));
-      return !groupItems.length || groupItems.some(itemMatches);
+      return groupItems.some(itemMatches);
     }
 
     function syncButtons(){
@@ -984,6 +990,12 @@ document.addEventListener('astro:page-load', function () {
     }
 
     function apply(){
+      if (pendingTimer !== null) {
+        window.clearTimeout(pendingTimer);
+        pendingTimer = null;
+        panelList.querySelectorAll('.db-filter-dimming').forEach(function(el){ el.classList.remove('db-filter-dimming'); });
+      }
+
       items.forEach(function(item){
         item.classList.toggle('db-filter-hidden', !itemMatches(item));
       });
@@ -994,6 +1006,13 @@ document.addEventListener('astro:page-load', function () {
 
       syncButtons();
       if (hint) hint.hidden = !activeFilter;
+      if (unfilteredNote) unfilteredNote.hidden = !!activeFilter;
+
+      var branch = panelList.querySelector('.db-panel-active .db-section-branch');
+      emptyState.hidden = !activeFilter || !branch || !!branch.querySelector('.db-list > li:not(.db-filter-hidden)');
+      if (!emptyState.hidden && emptyState.parentElement !== branch) branch.appendChild(emptyState);
+      var message = emptyState.hidden ? '' : emptyState.querySelector('p').textContent;
+      if (status.textContent !== message) status.textContent = message;
     }
 
     function shown(el){
@@ -1002,7 +1021,7 @@ document.addEventListener('astro:page-load', function () {
 
     // Records being excluded dim first, then the list closes up around the ones that remain.
     function applyAnimated(){
-      var panel = document.querySelector('.db-panel.db-panel-active');
+      var panel = panelList.querySelector('.db-panel.db-panel-active');
       if (!panel || !motionEnabled()) {
         apply();
         return;
@@ -1030,7 +1049,7 @@ document.addEventListener('astro:page-load', function () {
         var fade = { duration: motionMs('--dur-reveal'), easing: motionToken('--ease-out') };
         wasHidden.forEach(function(el){
           if (!shown(el)) return;
-          if (el.parentElement && el.parentElement.closest('li, .db-group') && wasHidden.indexOf(el.parentElement.closest('li, .db-group')) >= 0) return;
+          if (el.parentElement && wasHidden.indexOf(el.parentElement.closest('li, .db-group, .db-tree-list')) >= 0) return;
           el.animate([{ opacity: 0 }, { opacity: 1 }], fade);
         });
       }, leaving.length ? motionMs('--dur-micro') : 0);
@@ -1040,10 +1059,7 @@ document.addEventListener('astro:page-load', function () {
       button.addEventListener('click', function(){
         var value = button.dataset.dbFilter;
         activeFilter = activeFilter === value ? null : value;
-        if (pendingTimer) {
-          window.clearTimeout(pendingTimer);
-          pendingTimer = null;
-          document.querySelectorAll('.db-filter-dimming').forEach(function(el){ el.classList.remove('db-filter-dimming'); });
+        if (pendingTimer !== null) {
           apply();
           return;
         }
@@ -1051,8 +1067,16 @@ document.addEventListener('astro:page-load', function () {
       });
     });
 
-    apply();
-  })();
+    emptyState.querySelector('button').addEventListener('click', function(){
+      var pressed = buttons.find(function(button){ return button.dataset.dbFilter === activeFilter; });
+      if (pressed) {
+        pressed.focus();
+        pressed.click();
+      }
+    });
+
+    return apply;
+  }
 
   // Animation toggle: apply and persist motion preference
   (function(){

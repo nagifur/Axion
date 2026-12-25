@@ -35,7 +35,6 @@ const activeLevelUrls = [0, 1, 2, 3, 4, 5].map((level) => `/Levels/${level}`);
 type EntityGroup = {
   title: string;
   entries: { href: string; label: string }[];
-  note?: string;
 };
 
 const allyEntries = Array.from(
@@ -161,7 +160,7 @@ const personnelByAccessLevel = [0, 1, 2, 3, 4, 5].map((level) => ({
   members: personnel
     .filter((entry) => Number(entry.data.accessLevel ?? 1) === level)
     .sort((first, second) => first.data.title.localeCompare(second.data.title)),
-}));
+})).filter((group) => group.members.length > 0);
 
 const syntheticTypes = ['Living', 'Robot', 'Biomech'];
 const syntheticsByType = syntheticTypes.map((type) => ({
@@ -169,7 +168,7 @@ const syntheticsByType = syntheticTypes.map((type) => ({
   members: synthetics
     .filter((entry) => (entry.data.type || '').toLowerCase() === type.toLowerCase())
     .sort((first, second) => first.data.title.localeCompare(second.data.title)),
-}));
+})).filter((group) => group.members.length > 0);
 const otherSynthetics = synthetics
   .filter((entry) => !syntheticTypes.some((t) => t.toLowerCase() === (entry.data.type || '').toLowerCase()))
   .sort((first, second) => first.data.title.localeCompare(second.data.title));
@@ -276,10 +275,9 @@ const linkClass = (href: string) => patreonUrls.has(href) ? `${linkState(href)} 
               <div class="db-section-branch">
                 <div class="db-content-grid db-tree">
                   <div class="db-content-column">
-                    {[...entityGroups.left, ...entityGroups.right].map((group) => (
+                    {[...entityGroups.left, ...entityGroups.right].filter((group) => group.entries.length > 0).map((group) => (
                       <section class="db-group" aria-label={group.title}>
                         <h3 class="db-section-title"><DatabaseFolderIcon />{group.title}</h3>
-                        {group.note && <p class="db-group-note">{group.note}</p>}
                         <ul class="db-list db-sublist">
                           {group.entries.map((entry) => (
                             <li><a href={entry.href} class={linkClass(entry.href)}>{entry.label}</a>{wantedStatusByUrl.has(entry.href) && <span class="db-wanted-tag">{wantedStatusByUrl.get(entry.href)}</span>}</li>
@@ -305,9 +303,9 @@ const linkClass = (href: string) => patreonUrls.has(href) ? `${linkState(href)} 
                       <section class="db-group" aria-label={`${group.type} synthetics`}>
                         <h3 class="db-section-title"><DatabaseFolderIcon />{group.type}</h3>
                         <ul class="db-list db-sublist">
-                          {group.members.length ? group.members.map((synthetic) => (
+                          {group.members.map((synthetic) => (
                             <li><a href={`/Synthetics/${contentSlug(synthetic.id)}`} class={linkClass(`/Synthetics/${contentSlug(synthetic.id)}`)}>{databaseEntryLabel(synthetic.data)}</a>{wantedStatusByUrl.has(`/Synthetics/${contentSlug(synthetic.id)}`) && <span class="db-wanted-tag">{wantedStatusByUrl.get(`/Synthetics/${contentSlug(synthetic.id)}`)}</span>}</li>
-                          )) : <li class="db-group-note">No entries.</li>}
+                          ))}
                         </ul>
                       </section>
                     ))}
@@ -388,12 +386,17 @@ const linkClass = (href: string) => patreonUrls.has(href) ? `${linkState(href)} 
                     </div>
                   </div>
                 ) : (
-                  <p class="db-group-note">No published reports yet.</p>
+                  <p class="db-group-note" data-db-unfiltered>No published reports yet.</p>
                 )}
               </div>
             </div>
           </div>
         </section>
+        <span class="sr-only" data-db-filter-status role="status"></span>
+        <div data-db-filter-empty hidden>
+          <p class="db-group-note">No matching records.</p>
+          <button type="button" class="btn secondary">Clear filter</button>
+        </div>
       </div>
     </div>
   </section>

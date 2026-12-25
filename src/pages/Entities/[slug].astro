@@ -189,10 +189,10 @@ const profileIsPlaceholder = profileImport === placeholderImage;
       </div>
     </section>
 
-    <section class="card" role="region" aria-labelledby="gallery-title">
+    {entity.gallery.length > 0 && <section class="card" role="region" aria-labelledby="gallery-title">
       <h2 id="gallery-title">Gallery</h2>
       <div class="gallery-grid">
-        {entity.gallery.length ? entity.gallery.map((item) => {
+        {entity.gallery.map((item) => {
           const imageSrc = getGalleryImage(slug, item.file) ?? placeholderImage;
           const isGif = /\.gif$/i.test(item.file);
           const isPlaceholder = imageSrc === placeholderImage;
@@ -208,9 +208,9 @@ const profileIsPlaceholder = profileImport === placeholderImage;
               <figcaption><HoverText value={item.caption} /></figcaption>
             </figure>
           );
-        }) : <p class="field-hint">No gallery images added yet.</p>}
+        })}
       </div>
-    </section>
+    </section>}
 
     <nav class="article-return" aria-label="Database navigation">
       <a href={`${base}/database`}>← Back</a>
