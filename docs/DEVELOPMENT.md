@@ -120,6 +120,14 @@ wanted:
 
 Remove the block once the character is captured or cleared.
 
+The home terminal's `watchlist` command lists these published records. The
+homepage builds the list from its draft-filtered collections with
+[`src/lib/watchlist.ts`](../src/lib/watchlist.ts) and passes only the ID,
+display name, and status through the console's `data-watchlist` attribute.
+Entities and synthetics show their designation and nickname, and personnel show
+their name. Placeholder nicknames are skipped, and the status is shown as written,
+in uppercase.
+
 Images are stored in [`src/assets/images/`](../src/assets/images/), while files
 that need to be served directly are stored in [`public/`](../public/).
 Profile pages omit the Gallery window when no gallery entries are defined.

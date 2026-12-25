@@ -1,5 +1,6 @@
 import { navigate } from 'astro:transitions/client';
 import { terminalKey } from './terminalKey';
+import { formatWatchlist, type WatchlistEntry } from './watchlist';
 
 export type OutputTone = 'default' | 'ok' | 'denied' | 'muted';
 
@@ -9,6 +10,8 @@ export interface TerminalContext {
   print: (text: string, tone?: OutputTone) => void;
   clear: () => void;
   open: (href: string) => void;
+  /** How many monospace characters fit on one output line. */
+  columns: () => number;
   history: readonly string[];
 }
 
@@ -21,29 +24,34 @@ export interface TerminalCommand {
   run: (ctx: TerminalContext) => void | Promise<void>;
 }
 
-const destinations: Record<string, string> = {
-  home: '/',
-  database: '/database',
-  archive: '/database',
-  facility: '/facility',
-  about: '/about',
-  contact: '/contact',
-  submit: '/submit',
-  reports: '/Articles',
-  articles: '/Articles',
+type Destination = readonly [href: string, name: string];
+
+const destinations: Record<string, Destination> = {
+  home: ['/', 'home'],
+  database: ['/database', 'database'],
+  archive: ['/database', 'database'],
+  facility: ['/facility', 'facility overview'],
+  about: ['/about', 'About Axion'],
+  contact: ['/contact', 'comms channel'],
+  submit: ['/submit', 'file submission'],
+  reports: ['/Articles', 'report archive'],
+  articles: ['/Articles', 'report archive'],
 };
 
 // Filled at runtime from the page's data-destinations attribute (database slugs and nicknames).
-const databaseDestinations: Record<string, string> = {};
+const databaseDestinations: Record<string, Destination> = {};
 
-function resolveDestination(target: string): string | null {
+// Filled at runtime from the page's data-watchlist attribute (published records with a wanted block).
+const watchlist: WatchlistEntry[] = [];
+
+function resolveDestination(target: string): Destination | null {
   const key = terminalKey(target);
   if (Object.hasOwn(destinations, key)) return destinations[key];
   if (Object.hasOwn(databaseDestinations, key)) return databaseDestinations[key];
   const level = key.match(/^(?:level-?|l)?([0-5])$/);
-  if (level) return `/Levels/${level[1]}`;
+  if (level) return [`/Levels/${level[1]}`, `Level ${level[1]}`];
   const cls = key.match(/^class-?([acmsx])$/);
-  if (cls) return `/Classes/${cls[1]}`;
+  if (cls) return [`/Classes/${cls[1]}`, `Class ${cls[1].toUpperCase()}`];
   return null;
 }
 
@@ -72,13 +80,22 @@ export const commands: Record<string, TerminalCommand> = {
         print('...or any database ID or nickname, e.g. m-031, mei, nagi, revie', 'muted');
         return;
       }
-      const href = resolveDestination(target);
-      if (!href) {
+      const destination = resolveDestination(target);
+      if (!destination) {
         print(`open: destination "${args.join(' ')}" not found`, 'denied');
         return;
       }
-      print(`Routing to ${href} ...`, 'ok');
+      const [href, name] = destination;
+      print(`Opening ${name}...`, 'ok');
       open(href);
+    },
+  },
+  watchlist: {
+    description: 'List active security notices',
+    run: ({ print, columns }) => {
+      if (!watchlist.length) return print('No active security notices.', 'muted');
+      print('AXION SECURITY WATCHLIST');
+      for (const row of formatWatchlist(watchlist, columns())) print(row);
     },
   },
   echo: {
@@ -132,6 +149,9 @@ export function initTerminal(root: HTMLElement) {
   try {
     Object.assign(databaseDestinations, JSON.parse(root.dataset.destinations ?? '{}'));
   } catch {}
+  try {
+    watchlist.splice(0, watchlist.length, ...JSON.parse(root.dataset.watchlist ?? '[]'));
+  } catch {}
 
   const output = root.querySelector<HTMLOListElement>('[data-terminal-output]');
   const input = root.querySelector<HTMLInputElement>('[data-terminal-input]');
@@ -150,6 +170,21 @@ export function initTerminal(root: HTMLElement) {
     if (tone !== 'default') line.classList.add(`console-${tone}`);
     line.textContent = text;
     output.append(line);
+  };
+
+  const columns = () => {
+    const line = document.createElement('li');
+    line.className = 'console-output console-reply';
+    line.style.visibility = 'hidden';
+    const probe = document.createElement('span');
+    probe.textContent = '0'.repeat(20);
+    line.append(probe);
+    output.append(line);
+    const style = getComputedStyle(line);
+    const width = line.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const count = Math.floor(width / (probe.getBoundingClientRect().width / 20));
+    line.remove();
+    return count || Infinity;
   };
 
   const echoCommand = (text: string) => {
@@ -220,6 +255,7 @@ export function initTerminal(root: HTMLElement) {
         print,
         clear: () => output.replaceChildren(),
         open: (href) => { void navigate(href); },
+        columns,
         history,
       });
     } catch (error) {

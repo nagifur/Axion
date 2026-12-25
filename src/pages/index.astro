@@ -6,6 +6,7 @@ import { execSync } from 'node:child_process';
 import { statSync } from 'node:fs';
 import path from 'node:path';
 import { terminalKey } from '../lib/terminalKey';
+import { watchlistEntries } from '../lib/watchlist';
 
 // Prefer real git history for "last updated"; fall back to filesystem mtime if git is unavailable.
 function lastUpdated(absPath: string): Date {
@@ -124,17 +125,27 @@ const nicknamesOf = (nickname: string) => nickname
 const entityHref = (entry: (typeof entities)[number]) => `/Entities/${slugOf(entry.id)}`;
 const syntheticHref = (entry: (typeof synthetics)[number]) => `/Synthetics/${slugOf(entry.id)}`;
 
-// Nicknames come first so a real slug always wins if the two ever collide.
+// Each key maps to [href, name]; the name is what `open` prints. Nicknames come
+// first so a real slug always wins if the two ever collide.
 const terminalDestinations = Object.fromEntries(
   [
-    ...entities.flatMap((entry) => nicknamesOf(entry.data.nickname).map((key) => [key, entityHref(entry)])),
-    ...synthetics.flatMap((entry) => nicknamesOf(entry.data.nickname).map((key) => [key, syntheticHref(entry)])),
-    ...entities.map((entry) => [slugOf(entry.id), entityHref(entry)]),
-    ...personnel.map((entry) => [slugOf(entry.id), `/Personnel/${slugOf(entry.id)}`]),
-    ...synthetics.map((entry) => [slugOf(entry.id), syntheticHref(entry)]),
-    ...articles.map((entry) => [entry.slug, `/Articles/${entry.slug}`]),
-  ].map(([key, href]) => [terminalKey(key), href]),
+    ...entities.flatMap((entry) => nicknamesOf(entry.data.nickname).map((key) => [key, [entityHref(entry), entry.data.title]] as const)),
+    ...synthetics.flatMap((entry) => nicknamesOf(entry.data.nickname).map((key) => [key, [syntheticHref(entry), entry.data.title]] as const)),
+    ...entities.map((entry) => [slugOf(entry.id), [entityHref(entry), entry.data.title]] as const),
+    ...personnel.map((entry) => [slugOf(entry.id), [`/Personnel/${slugOf(entry.id)}`, 'personnel record']] as const),
+    ...synthetics.map((entry) => [slugOf(entry.id), [syntheticHref(entry), entry.data.title]] as const),
+    ...articles.map((entry) => [entry.slug, [`/Articles/${entry.slug}`, entry.data.title]] as const),
+  ].map(([key, destination]) => [terminalKey(key), destination]),
 );
+
+const terminalWatchlist = watchlistEntries([
+  entities.filter((entry) => entry.data.wanted)
+    .map((entry) => ({ id: slugOf(entry.id).toUpperCase(), name: entry.data.nickname, status: entry.data.wanted!.status })),
+  synthetics.filter((entry) => entry.data.wanted)
+    .map((entry) => ({ id: entry.data.title, name: entry.data.nickname, status: entry.data.wanted!.status })),
+  personnel.filter((entry) => entry.data.wanted)
+    .map((entry) => ({ name: entry.data.title, status: entry.data.wanted!.status })),
+]);
 
 const bulletins = [
   { title: 'Gear 100% OFF!!', body: 'For all Axion employees, register for a new cybernetic magi-tech implant now!' },
@@ -205,11 +216,11 @@ const bulletins = [
             </ol>
           </nav>
 
-          <div class="console-log" data-terminal data-destinations={JSON.stringify(terminalDestinations)}>
+          <div class="console-log" data-terminal data-destinations={JSON.stringify(terminalDestinations)} data-watchlist={JSON.stringify(terminalWatchlist)}>
             <ol class="console-lines" aria-label="Terminal output" aria-live="polite" data-terminal-output>
               <li><span class="console-prompt">&gt;</span> A1oS boot sequence <span class="console-ok">OK</span></li>
               <li><span class="console-prompt">&gt;</span> Archive mounted: {archiveTotal} records indexed</li>
-              <li><span class="console-prompt">&gt;</span> Containment sweep: {entities.length} entities accounted for</li>
+              <li><span class="console-prompt">&gt;</span> Containment systems operational</li>
               {latestUpdate && (
                 <li><span class="console-prompt">&gt;</span> Last write: {latestUpdate.verb.toLowerCase()} [{latestUpdate.title}]</li>
               )}
