@@ -772,21 +772,25 @@
       background:currentColor;
     }
 
+    /* Sized by the window, not the viewport, so the intro/archive split also adapts in fullscreen */
+    .welcome-card{ container:welcome / inline-size }
     .welcome-top{
       display:grid;
       grid-template-columns:minmax(0, 1fr) minmax(220px, 300px);
       gap:var(--space-5);
       align-items:stretch;
     }
-    /* Mirrors .archive-index so both columns share a top kicker line and a bottom tile edge */
+    /* Mirrors .archive-index so both columns share a top line and a bottom tile edge */
     .welcome-intro{ min-width:0; display:flex; flex-direction:column; padding-top:var(--space-2) }
-    .welcome-intro > h1{ margin-top:var(--space-1) }
+    .welcome-intro > h1{ margin-top:0; align-items:baseline; text-transform:none }
+    .welcome-version{
+      color:var(--muted); font-family:var(--font-label); font-size:var(--fs-sm); font-weight:400; letter-spacing:0.1em;
+    }
     .panel-kicker{
       display:flex; justify-content:space-between; align-items:baseline; gap:var(--space-2);
       margin-bottom:var(--space-2);
       color:var(--muted); font-family:var(--font-label); font-size:var(--fs-xs); letter-spacing:0.14em; text-transform:uppercase;
     }
-    .kicker-keep-case{ text-transform:none }
     .command-grid{
       display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:var(--space-2);
       margin-top:auto; padding-top:var(--space-4);
@@ -860,13 +864,8 @@
       background:color-mix(in srgb, var(--tile-tint) 14%, transparent);
       border-color:color-mix(in srgb, var(--tile-tint) 48%, transparent);
     } }
-    .archive-count{
-      font-family:var(--font-display);
-      font-size:var(--fs-lg); line-height:1.1;
-      color:var(--tile-tint);
-      font-variant-numeric:tabular-nums;
-    }
-    .archive-label{ font-size:var(--fs-xs); letter-spacing:0.1em; text-transform:uppercase; color:var(--text) }
+    .archive-label{ font-family:var(--font-label); font-size:var(--fs-sm); letter-spacing:0.1em; text-transform:uppercase; color:var(--text) }
+    .archive-count{ font-family:var(--font-mono); font-size:var(--fs-xs); color:var(--muted); font-variant-numeric:tabular-nums }
 
     .level-strip{ margin:var(--space-4) 0; padding-top:var(--space-4); border-top:1px solid var(--line-soft); container-type:inline-size }
     .level-grid{ list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:var(--space-2) }
@@ -893,26 +892,30 @@
       border:1px solid var(--line-soft); border-radius:var(--radius);
       background:var(--well);
       font-family:var(--font-mono);
-      font-size:var(--fs-xs); line-height:1.5; color:var(--muted);
-      max-height:18em; overflow-y:auto; cursor:text;
+      font-size:var(--fs-sm); line-height:1.5; color:var(--muted);
+      max-height:15em; overflow-y:auto; cursor:text;
     }
     .console-lines{ list-style:none; margin:0; padding:0 }
     .console-log li{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
     .console-log li.console-output{ white-space:pre-wrap; overflow-wrap:anywhere }
     .console-prompt{ color:var(--primary) }
     .console-ok{ color:var(--ok) }
+    html[data-theme="light"] .console-ok{ color:color-mix(in srgb, var(--ok) 60%, var(--text)) }
     .console-denied{ color:var(--danger) }
-    .console-muted{ color:var(--muted); opacity:0.85 }
+    .console-muted{ color:var(--muted) }
     .console-log li.console-output:not(.console-ok, .console-denied, .console-muted){ color:var(--text) }
-    .console-input-line{ display:flex; align-items:baseline; gap:0.5ch; cursor:text }
+    .console-input-line{
+      display:flex; align-items:baseline; gap:0.5ch; cursor:text;
+      margin-top:var(--space-1); padding-top:var(--space-1); border-top:1px solid var(--line-soft);
+    }
     .console-input-field{ position:relative; flex:1 1 auto; min-width:0 }
     .console-input{
       position:absolute; inset:0; width:100%; height:100%;
       margin:0; padding:0; border:0; outline:0; background:transparent;
       font:inherit; color:transparent; caret-color:transparent; opacity:0;
     }
-    .console-input-mirror{ display:block; white-space:pre; overflow:hidden; pointer-events:none }
-    .console-input:focus ~ .console-input-mirror{ color:var(--text) }
+    .console-input-mirror{ display:block; white-space:pre; overflow:hidden; pointer-events:none; color:var(--text) }
+    .console-input:placeholder-shown:not(:focus) ~ .console-input-mirror{ color:var(--muted) }
     .console-log:focus-within{ border-color:var(--primary) }
     .console-selection{ background:var(--primary); color:var(--on-primary) }
     .console-caret{
@@ -927,7 +930,8 @@
       .console-input{ font-size:16px }
     }
     .welcome-card .bulletin{ margin-top:auto }
-    @media (max-width:1024px){
+    /* Stack the archive under the intro before the two command tiles get too narrow for one-line labels */
+    @container welcome (max-width:44rem){
       .welcome-top{ grid-template-columns:minmax(0, 1fr) }
       .archive-index{ padding-top:var(--space-4) }
       .archive-index::before{ top:0; bottom:auto; left:0; right:0; border-left:0; border-top:1px solid var(--line-soft) }

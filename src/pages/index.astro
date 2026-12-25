@@ -152,10 +152,7 @@ const bulletins = [
         <div class="card welcome-card" role="article" aria-labelledby="welcome-title">
           <div class="welcome-top">
             <div class="welcome-intro">
-              <div class="panel-kicker">
-                <span class="kicker-keep-case">A1oS · ver 1.0</span>
-              </div>
-              <h1 id="welcome-title">Welcome</h1>
+              <h1 id="welcome-title">A1oS <span class="welcome-version">ver 1.0</span></h1>
 
               <nav class="command-grid" aria-label="Quick access">
                 <a class="command-tile primary" href="/database">
@@ -176,8 +173,8 @@ const bulletins = [
               <div class="archive-grid">
                 {archiveIndex.map((item) => (
                   <a class="archive-tile" href={`/database?tab=${item.tab}`}>
-                    <span class="archive-count">{String(item.count).padStart(3, '0')}</span>
                     <span class="archive-label">{item.label}</span>
+                    <span class="archive-count">{String(item.count).padStart(3, '0')}</span>
                   </a>
                 ))}
               </div>
