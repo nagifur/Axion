@@ -1,6 +1,7 @@
 ---
 import Header from '../../components/header.astro';
 import Footer from '../../components/footer.astro';
+import BackLink from '../../components/BackLink.astro';
 import { Image } from 'astro:assets';
 import { getCollection, render } from 'astro:content';
 import HoverText from '../../components/HoverText.astro';
@@ -96,12 +97,7 @@ const profileIsPlaceholder = profileImport === placeholderImage;
   tabindex="-1"
   style={`--profile-tint: ${entity.colorTint ?? 'var(--primary)'}`}
 >
-  <nav class="article-return-top" aria-label="Database navigation">
-    <a href={`${base}/database`}>
-      <span class="article-return-arrow" aria-hidden="true">←</span>
-      <span>Back</span>
-    </a>
-  </nav>
+  <BackLink />
   <div class="page-stack">
     <section class="card" role="article">
       <div class="profile-header">
@@ -227,9 +223,7 @@ const profileIsPlaceholder = profileImport === placeholderImage;
       </div>
     </section>}
 
-    <nav class="article-return" aria-label="Database navigation">
-      <a href={`${base}/database`}>← Back</a>
-    </nav>
+    <BackLink placement="bottom" />
   </div>
 </main>
 

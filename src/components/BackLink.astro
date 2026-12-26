@@ -1,0 +1,24 @@
+---
+// Back navigation button. public/script.js turns clicks into history.back() when there is
+// history to return to and binds Backspace to it, so href is only the fallback destination.
+interface Props {
+  placement?: 'top' | 'bottom';
+  href?: string;
+  label?: string;
+  class?: string;
+}
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const {
+  placement = 'top',
+  href = `${base}/database`,
+  label = 'Database navigation',
+  class: className,
+} = Astro.props;
+---
+<nav class:list={[placement === 'top' ? 'article-return-top' : 'article-return', className]} aria-label={label}>
+  <a href={href}>
+    <span class="article-return-arrow" aria-hidden="true">←</span>
+    <span>Back</span>
+  </a>
+</nav>

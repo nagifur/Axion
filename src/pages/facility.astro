@@ -1,6 +1,7 @@
 ---
 import Header from '../components/header.astro';
 import Footer from '../components/footer.astro';
+import BackLink from '../components/BackLink.astro';
 
 interface Sector {
   name: string;
@@ -76,12 +77,7 @@ const levelHref = (level: number) => `/Levels/${level}/`;
 />
 
 <main id="main" tabindex="-1">
-  <nav class="article-return-top facility-return-top" aria-label="Site navigation">
-    <a href="/">
-      <span class="article-return-arrow" aria-hidden="true">←</span>
-      <span>Back</span>
-    </a>
-  </nav>
+  <BackLink href="/" label="Site navigation" class="facility-return-top" />
 
   <article class="facility-page">
     <header class="card article-header">
