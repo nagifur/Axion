@@ -963,7 +963,6 @@ document.addEventListener('astro:page-load', function () {
     var panelList = document.querySelector('.db-panels');
     if (!buttons.length || !panelList) return;
 
-    var clearButton = document.querySelector('[data-db-filter-clear]');
     var emptyState = panelList.querySelector('[data-db-filter-empty]');
     var status = panelList.querySelector('[data-db-filter-status]');
     var unfilteredNote = panelList.querySelector('[data-db-unfiltered]');
@@ -991,7 +990,6 @@ document.addEventListener('astro:page-load', function () {
     }
 
     function syncButtons(){
-      clearButton.hidden = !activeFilter;
       buttons.forEach(function(button){
         button.setAttribute('aria-pressed', button.dataset.dbFilter === activeFilter ? 'true' : 'false');
       });
@@ -1082,7 +1080,6 @@ document.addEventListener('astro:page-load', function () {
       }
     }
 
-    clearButton.addEventListener('click', clearFilter);
     emptyState.querySelector('button').addEventListener('click', clearFilter);
 
     return apply;

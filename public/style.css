@@ -1157,12 +1157,7 @@
     .card.compact{ padding:42px var(--space-4) var(--space-4) }
     .card.compact.is-window-fullscreen{ padding-top:56px }
     .db-legend{ margin:0 }
-    .db-legend-heading{ display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-1) }
     .db-legend-heading h2{ margin:0 }
-    .db-filter-clear{
-      padding:var(--space-1); border:0; background:transparent; color:var(--text);
-      font:inherit; font-size:var(--fs-sm); text-decoration:underline; cursor:pointer;
-    }
     .db-legend-list{ display:grid; gap:var(--space-1); margin:8px 0 0; padding:0; list-style:none }
     .db-legend-item{ color:var(--muted) }
     .db-legend-swatch{ font-weight:700; padding:1px 8px; border-radius:var(--radius) }
@@ -2047,10 +2042,10 @@
       /* Share the window title bar with the controls on narrow screens. */
       .db-legend:not(.is-window-fullscreen) .db-legend-heading{
         position:absolute; inset:0 var(--space-2) auto 90px; height:38px;
+        display:flex; align-items:center;
         z-index:3; pointer-events:none;
       }
       .db-legend-heading h2{ font-size:var(--fs-md) }
-      .db-filter-clear{ min-height:38px; pointer-events:auto }
       .db-legend-list{ grid-template-columns:repeat(4, auto); margin:0 }
       .db-legend-filter{
         width:100%; min-height:44px; padding:var(--space-1);
