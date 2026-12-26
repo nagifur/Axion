@@ -107,6 +107,9 @@
       --level-3:var(--ok);
       --level-4:var(--accent);
       --level-5:var(--danger);
+      /* Text-on-surface variants; light mode darkens them to keep 4.5:1 contrast */
+      --accent-text:var(--accent);
+      --ok-text:var(--ok);
 
       --card-surface-top:var(--panel-alt);
       --window-node-1:var(--danger);
@@ -147,7 +150,7 @@
     } }
     .profile-name .preview-inline-input{ text-transform:uppercase }
     .profile-author .preview-inline-input{ color:var(--muted); font-size:var(--fs-sm) }
-    .profile-nickname .preview-inline-input{ color:var(--ok) }
+    .profile-nickname .preview-inline-input{ color:var(--ok-text) }
     .stat-value .preview-inline-input, .stat-value .preview-inline-select{ color:var(--text); font-size:inherit }
     .preview-inline-select{
       display:block;
@@ -189,6 +192,8 @@
       --on-primary:#ffffff;
       --accent:#e78b00;
       --ok:#0aa639;
+      --accent-text:#8a5000;
+      --ok-text:#0a6c2c;
       --danger:#c70000;
       --danger-shade:#2a0a0a;
       --unavailable:#5f666b;
@@ -201,6 +206,9 @@
     [data-level="3"]{ --level-tint:var(--level-3) }
     [data-level="4"]{ --level-tint:var(--level-4) }
     [data-level="5"]{ --level-tint:var(--level-5) }
+    [data-level]{ --level-ink:var(--level-tint) }
+    html[data-theme="light"] [data-level="3"]{ --level-ink:var(--ok-text) }
+    html[data-theme="light"] [data-level="4"]{ --level-ink:var(--accent-text) }
 
     *{box-sizing:border-box}
     /* Nearest-neighbour scaling everywhere by default (pixel art shouldn't ever get smoothed) */
@@ -430,6 +438,8 @@
       padding:42px var(--space-4) var(--space-4);
       box-shadow:var(--shadow);
       color:var(--muted);
+      /* Break long unbroken runs (e.g. redaction bars) only where they would overflow */
+      overflow-wrap:break-word;
       position:relative;
       overflow:hidden;
     }
@@ -583,7 +593,7 @@
     .card:is(.is-window-floating, .is-window-fullscreen) > h2{
       color:var(--profile-ink);
     }
-    .card:is(.is-window-floating, .is-window-fullscreen) .profile-nickname{ color:color-mix(in srgb, var(--profile-ink) 72%, var(--ok)) }
+    .card:is(.is-window-floating, .is-window-fullscreen) .profile-nickname{ color:color-mix(in srgb, var(--profile-ink) 72%, var(--ok-text)) }
     .card:is(.is-window-floating, .is-window-fullscreen) .profile{ border-top-color:color-mix(in srgb, var(--profile-ink) 35%, var(--line-soft)) }
     .card:is(.is-window-floating, .is-window-fullscreen) .stat-cell{
       background:color-mix(in srgb, var(--stat-cell) 68%, var(--window-fullscreen-tint) 32%);
@@ -595,7 +605,7 @@
     .card:is(.is-window-floating, .is-window-fullscreen) .db-list a.active{ color:var(--primary) }
     .card:is(.is-window-floating, .is-window-fullscreen) .db-list a.inactive{ color:var(--unavailable) }
     .card:is(.is-window-floating, .is-window-fullscreen) .db-list a.restricted{ color:var(--danger) }
-    .card:is(.is-window-floating, .is-window-fullscreen) .db-list a.patreon{ color:var(--accent) }
+    .card:is(.is-window-floating, .is-window-fullscreen) .db-list a.patreon{ color:var(--accent-text) }
     @keyframes window-fullscreen-open{
       from{ opacity:.72; transform:translateY(12px) }
       to{ opacity:1; transform:none }
@@ -640,7 +650,7 @@
     .profile-page .db-title-cyan{
       color:var(--profile-ink);
     }
-    .profile-page .profile-nickname{ color:color-mix(in srgb, var(--profile-ink) 72%, var(--ok)) }
+    .profile-page .profile-nickname{ color:color-mix(in srgb, var(--profile-ink) 72%, var(--ok-text)) }
     .profile-page .profile{ border-top-color:color-mix(in srgb, var(--profile-ink) 35%, var(--line-soft)) }
     .profile-page .stat-cell{
       background:color-mix(in srgb, var(--stat-cell) 68%, var(--profile-tint) 32%);
@@ -737,10 +747,21 @@
     }
     .bulletin-item{ white-space:nowrap; color:var(--muted); font-size:var(--fs-sm) }
     .bulletin-item strong{
-      color:var(--accent); letter-spacing:0.08em; text-transform:uppercase;
+      color:var(--accent-text); letter-spacing:0.08em; text-transform:uppercase;
       font-size:var(--fs-xs); margin-right:8px;
     }
     @keyframes bulletin-scroll{ from{ transform:translateX(0) } to{ transform:translateX(-50%) } }
+    /* Without motion the ticker becomes a short, manually scrollable list showing each message once. */
+    @media (prefers-reduced-motion: reduce){
+      .bulletin{ max-height:calc(3 * 1.5em + 2 * var(--space-2)); overflow-y:auto; overscroll-behavior:contain }
+      .bulletin-track{ flex-direction:column; gap:var(--space-1); width:auto; padding:var(--space-2) var(--space-3) }
+      .bulletin-item{ white-space:normal; line-height:1.5 }
+      .bulletin-item[aria-hidden="true"]{ display:none }
+    }
+    html[data-animations="off"] .bulletin{ max-height:calc(3 * 1.5em + 2 * var(--space-2)); overflow-y:auto; overscroll-behavior:contain }
+    html[data-animations="off"] .bulletin-track{ flex-direction:column; gap:var(--space-1); width:auto; padding:var(--space-2) var(--space-3) }
+    html[data-animations="off"] .bulletin-item{ white-space:normal; line-height:1.5 }
+    html[data-animations="off"] .bulletin-item[aria-hidden="true"]{ display:none }
 
     aside .card, .status-card{padding:42px var(--space-4) var(--space-4)}
     aside .card h2, .status-card h2{
@@ -765,7 +786,7 @@
     @media (hover:hover){ .status-updates a:hover{ text-decoration:underline } }
     .status-updates time{ display:block; color:var(--muted); font-size:var(--fs-xs); margin-top:2px }
     .status-footer{ margin-top:auto; border-bottom:none; border-top:1px solid var(--line-soft) }
-    .status-ok{ display:inline-flex; align-items:center; gap:6px; color:var(--ok); font-weight:700; letter-spacing:0.08em; text-transform:uppercase; font-size:var(--fs-xs) }
+    .status-ok{ display:inline-flex; align-items:center; gap:6px; color:var(--ok-text); font-weight:700; letter-spacing:0.08em; text-transform:uppercase; font-size:var(--fs-xs) }
     .status-dot{
       width:7px; height:7px; flex:0 0 auto;
       border-radius:var(--radius);
@@ -876,7 +897,7 @@
     .level-chip{ height:100%; box-sizing:border-box; padding:var(--space-2) }
     .level-num{
       display:flex; justify-content:space-between; align-items:center; gap:var(--space-1);
-      font-family:var(--font-display); font-size:var(--fs-sm); color:var(--tile-tint); line-height:1.1;
+      font-family:var(--font-display); font-size:var(--fs-sm); color:var(--level-ink, var(--primary)); line-height:1.1;
     }
     .level-num .status-dot{ color:var(--ok) }
     .level-chip.restricted .status-dot{ color:var(--danger) }
@@ -1166,7 +1187,7 @@
     .db-legend-cyan{ color:var(--primary) }
     .db-legend-red{ color:var(--danger) }
     .db-legend-muted-blue{ color:var(--unavailable) }
-    .db-legend-orange{ color:var(--accent) }
+    .db-legend-orange{ color:var(--accent-text) }
     html[data-theme="light"] .db-legend-swatch{ background:color-mix(in srgb, currentColor 13%, transparent) }
     .db-legend-filter{ font:inherit; font-weight:700; border:1px solid transparent; background:transparent; cursor:pointer }
     @media (hover:hover){ .db-legend-filter:hover{ border-color:currentColor } }
@@ -1216,7 +1237,7 @@
     .db-list a.active{ color:var(--primary) }
     .db-list a.inactive{ color:var(--unavailable) }
     .db-list a.restricted{ color:var(--danger) }
-    .db-list a.patreon{ color:var(--accent) }
+    .db-list a.patreon{ color:var(--accent-text) }
     @media (hover:hover){ .db-list a:hover{ text-decoration:underline } }
 
     /* Database records: the whole row is the link. A layer behind the text (starting just
@@ -1382,7 +1403,7 @@
     .preview-inline-select:not(.is-editing):not(:hover):not(:focus){ cursor:text }
     .profile-name .preview-inline-input{ text-transform:uppercase }
     .profile-author .preview-inline-input{ color:var(--muted); font-size:var(--fs-sm) }
-    .profile-nickname .preview-inline-input{ color:var(--ok) }
+    .profile-nickname .preview-inline-input{ color:var(--ok-text) }
     .stat-value .preview-inline-input{ color:var(--text); font-size:inherit }
     .preview-inline-textarea{ display:block; min-height:3.5em; resize:vertical; color:var(--text); line-height:1.45 }
     .preview-bio-rendered{ min-height:14em; cursor:text }
@@ -1542,7 +1563,7 @@
       margin:0;
       padding-bottom:4px;
       border-bottom:1px solid var(--line-soft);
-      color:var(--accent);
+      color:var(--accent-text);
       font-size:var(--fs-xs);
       letter-spacing:0.08em;
       text-transform:uppercase;
@@ -1605,11 +1626,11 @@
       border-top:2px solid var(--accent);
     }
     .db-terminal-path{ margin:0 0 10px; color:var(--muted); font-family:var(--font-mono); font-size:var(--fs-xs); letter-spacing:0.08em }
-    .db-terminal-path::before{ content:'> '; color:var(--ok) }
+    .db-terminal-path::before{ content:'> '; color:var(--ok-text) }
     .db-group-note{ margin:6px 0 0; color:var(--muted); font-size:var(--fs-sm) }
     .db-divider{ list-style:none; margin:10px 0 }
     .db-divider hr{ border:none; border-top:1px dashed var(--line-soft); margin:0 }
-    .db-title-green{ margin:0 0 8px 0; color:var(--ok) }
+    .db-title-green{ margin:0 0 8px 0; color:var(--ok-text) }
     .db-title-cyan{ margin:0 0 8px 0; color:var(--primary) }
     .db-title-red{ margin:0 0 8px 0; color:var(--danger) }
 
@@ -1620,7 +1641,7 @@
     .patreon-indicator{
       position:absolute; top:2px; right:0;
       display:inline-flex; align-items:center; gap:7px;
-      color:var(--accent); font-family:var(--font-label); font-size:var(--fs-xs);
+      color:var(--accent-text); font-family:var(--font-label); font-size:var(--fs-xs);
       letter-spacing:0.06em; text-transform:uppercase; white-space:nowrap;
     }
     .patreon-indicator-light{
@@ -1633,7 +1654,7 @@
       display:block; min-width:0; max-width:100%; overflow-wrap:break-word; word-break:normal;
     }
     .profile-name .preview-inline-input{ display:block; width:100%; min-width:0; max-width:100%; box-sizing:border-box; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-    .profile-nickname{ margin:2px 0 0; font-size:var(--fs-lg); font-weight:700; color:var(--ok) }
+    .profile-nickname{ margin:2px 0 0; font-size:var(--fs-lg); font-weight:700; color:var(--ok-text) }
     .profile-author{ margin:4px 0 0; color:var(--muted); font-size:var(--fs-sm); }
     @media (max-width:520px){
       .profile-header:has(.patreon-indicator){ padding-right:0; }
@@ -1940,7 +1961,7 @@
     .article-preview h2{ margin:4px 0 0; font-size:var(--fs-lg) }
     .article-preview h2 a{ color:var(--primary); text-decoration:none }
     @media (hover:hover){ .article-preview h2 a:hover{ text-decoration:underline } }
-    .article-meta{ display:flex; flex-wrap:wrap; gap:8px 14px; margin:0; color:var(--accent); font-size:var(--fs-sm); text-transform:uppercase }
+    .article-meta{ display:flex; flex-wrap:wrap; gap:8px 14px; margin:0; color:var(--accent-text); font-size:var(--fs-sm); text-transform:uppercase }
     .article-meta time{ color:var(--muted) }
     .article-byline, .article-updated{ font-size:var(--fs-sm) }
     .article-empty{ margin-top:18px }
@@ -1963,7 +1984,7 @@
     .article-body > :last-child{ margin-bottom:0 }
     .article-body h2, .article-body h3, .article-body h4{ color:var(--primary); line-height:1.2; margin:2rem 0 0.75rem }
     .article-body h2{ font-size:var(--fs-xl) }
-    .article-body h3{ color:var(--accent); font-size:var(--fs-lg) }
+    .article-body h3{ color:var(--accent-text); font-size:var(--fs-lg) }
     /* Section breaks in long text: a dashed rule above each heading that isn't the first block */
     .article-body > :is(h2, h3):not(:first-child, h2 + h3){ padding-top:1.5rem; border-top:1px dashed var(--line-soft) }
     /* The global p rule is tuned for compact UI copy; long-form prose needs roomier rhythm */
@@ -1996,6 +2017,7 @@
       .article-image--center, .article-image--left, .article-image--right{ float:none; margin:1.5rem auto; width:100% }
     }
     .article-body pre{ max-width:100%; overflow-x:auto }
+    .card :is(pre, .katex){ overflow-wrap:normal }
     .access-gate{
       position:relative;
       overflow:hidden;
@@ -2336,6 +2358,8 @@
     font-size: clamp(5rem, 18vw, 9rem);
     line-height: 0.9;
     letter-spacing: 0.04em;
+    /* Balances the trailing letter-spacing so the number sits optically centred */
+    padding-left: 0.04em;
   }
 
   .error-content h1 {
@@ -2375,7 +2399,7 @@
   }
 
   .error-status-divider {
-    color: var(--ok);
+    color: var(--ok-text);
   }
 
   .error-actions {
@@ -2394,6 +2418,10 @@
     .error-content {
       width: min(100% - 24px, 700px);
       padding: 76px 12px 32px;
+    }
+
+    .error-code {
+      font-size: min(5rem, 22vw);
     }
 
     .error-status-divider {
@@ -2521,7 +2549,7 @@ html[data-theme="light"] .facility-map{ --schematic-line:color-mix(in srgb, var(
 
 .facility-level-info{ min-width:0; padding:var(--space-1) 0 var(--space-1) var(--shaft-gap) }
 .facility-level-title{ margin:0; font-family:var(--font-display); font-size:clamp(1.1rem, 2.2vw, 1.5rem); font-weight:400; letter-spacing:0.04em; text-transform:uppercase; line-height:1.1 }
-.facility-level-title a{ color:var(--level-tint); text-decoration:none }
+.facility-level-title a{ color:var(--level-ink); text-decoration:none }
 .facility-level-title a:focus-visible{ text-decoration:underline; text-underline-offset:6px; outline:none }
 @media (hover:hover){ .facility-level-title a:hover{ text-decoration:underline; text-underline-offset:6px; outline:none } }
 
@@ -2556,14 +2584,16 @@ html[data-theme="light"] .facility-map{ --schematic-line:color-mix(in srgb, var(
   transition:color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out);
 }
 .facility-sector img{ display:block; width:46px; height:46px }
+/* The cyan icon art is drawn for dark panels; deepen it on light ones without editing the SVGs */
+html[data-theme="light"] .facility-sector img{ filter:brightness(0.62) saturate(1.4) }
 .facility-sector:focus-visible{
-  color:var(--level-tint);
+  color:var(--level-ink);
   border-color:color-mix(in srgb, var(--level-tint) 45%, transparent);
   background:color-mix(in srgb, var(--level-tint) 10%, transparent);
   outline:none;
 }
 @media (hover:hover){ .facility-sector:hover{
-  color:var(--level-tint);
+  color:var(--level-ink);
   border-color:color-mix(in srgb, var(--level-tint) 45%, transparent);
   background:color-mix(in srgb, var(--level-tint) 10%, transparent);
   outline:none;
@@ -2577,8 +2607,8 @@ html[data-theme="light"] .facility-map{ --schematic-line:color-mix(in srgb, var(
   border:1px dashed transparent; border-radius:var(--radius);
   transition:color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
 }
-.facility-restricted:focus-visible{ color:var(--level-tint); border-color:color-mix(in srgb, var(--level-tint) 55%, transparent); outline:none }
-@media (hover:hover){ .facility-restricted:hover{ color:var(--level-tint); border-color:color-mix(in srgb, var(--level-tint) 55%, transparent); outline:none } }
+.facility-restricted:focus-visible{ color:var(--level-ink); border-color:color-mix(in srgb, var(--level-tint) 55%, transparent); outline:none }
+@media (hover:hover){ .facility-restricted:hover{ color:var(--level-ink); border-color:color-mix(in srgb, var(--level-tint) 55%, transparent); outline:none } }
 .facility-restricted span{ display:inline-block }
 
 /* Brief nudge on the sector a visitor jumped to from the facility map, so they can see where they landed */
