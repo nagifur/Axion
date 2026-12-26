@@ -225,6 +225,7 @@ const bulletins = [
                 <li><span class="console-prompt">&gt;</span> Last write: {latestUpdate.verb.toLowerCase()} [{latestUpdate.title}]</li>
               )}
               <li><span class="console-prompt">&gt;</span> Server connection <span class="console-ok">OK</span></li>
+              <li><span class="console-prompt">&gt;</span> Type '<span class="console-prompt">help</span>' for available commands.</li>
             </ol>
             <label class="console-input-line">
               <span class="console-session" aria-hidden="true">
@@ -359,10 +360,27 @@ const bulletins = [
     clockInterval = setInterval(tick, 1000);
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initializeStatusPanel, { once: true });
-  } else {
+  function initializeHome() {
     initializeStatusPanel();
+
+    // The Astro module is deferred on a full load, but can first run after a
+    // client-side swap. Leave focus alone once the initial document has loaded.
+    if (document.readyState === 'complete' || document.activeElement !== document.body
+      || document.visibilityState !== 'visible' || window.location.hash
+      || window.scrollX || window.scrollY || navigator.userActivation?.hasBeenActive
+      || window.getSelection()?.isCollapsed === false) return;
+    const [navigation] = performance.getEntriesByType('navigation');
+    if (navigation instanceof PerformanceNavigationTiming && navigation.type === 'back_forward') return;
+
+    // A fine pointer alone also matches tablets with a trackpad.
+    if (navigator.maxTouchPoints || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    document.querySelector<HTMLInputElement>('[data-terminal-input]')?.focus({ preventScroll: true });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initializeHome, { once: true });
+  } else {
+    initializeHome();
   }
   document.addEventListener('astro:page-load', initializeStatusPanel);
 </script>

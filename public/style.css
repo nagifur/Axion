@@ -895,7 +895,7 @@
       font-family:var(--font-mono);
       font-size:var(--fs-sm); line-height:1.5; color:var(--muted);
       /* Keep room for the boot log and prompt after clear. Both scroll together. */
-      min-height:calc(7lh + 3 * var(--space-2) + 2px);
+      min-height:calc(8lh + 3 * var(--space-2) + 2px);
       max-height:17em; overflow-y:auto; cursor:text;
     }
     .console-lines{ list-style:none; margin:0; padding:0 }
@@ -940,6 +940,10 @@
     }
     .console-input:focus ~ .console-input-mirror .console-caret{
       outline:none; background:var(--primary); color:var(--on-primary);
+      animation:console-caret-blink 1s step-end 250ms infinite;
+    }
+    @keyframes console-caret-blink{
+      50%, 100%{ background:transparent; color:var(--text) }
     }
     @supports (-webkit-touch-callout:none){
       /* Prevent iOS Safari from zooming in when the input gains focus. */
@@ -956,6 +960,7 @@
     @media (max-width:520px){
       .archive-grid, .level-grid{ grid-template-columns:repeat(2, minmax(0, 1fr)) }
       .command-grid{ grid-template-columns:minmax(0, 1fr) }
+      .console-log{ max-height:calc(14lh + 3 * var(--space-2) + 2px) }
       .console-log li{ white-space:normal; overflow-wrap:anywhere }
     }
 
@@ -2173,12 +2178,12 @@
       transform:scaleX(1);
       transition:transform var(--dur-micro) var(--ease-out), opacity var(--dur-exit) var(--ease-out) var(--dur-micro);
     }
-    /* Three groups, 40ms apart: the boot line, the checks, then the connection line. */
-    html[data-boot] .console-lines > li{
+    /* Three groups, 40ms apart: the boot line, the checks, then the connection and help hint. */
+    html[data-boot] .console-lines > li:not(.console-output){
       animation:motion-rise var(--dur-reveal) var(--ease-out) 40ms backwards;
     }
-    html[data-boot] .console-lines > li:first-child{ animation-delay:0ms; }
-    html[data-boot] .console-lines > li:last-child{ animation-delay:80ms; }
+    html[data-boot] .console-lines > li:not(.console-output):first-child{ animation-delay:0ms; }
+    html[data-boot] .console-lines > :nth-last-child(-n+2 of li:not(.console-output)){ animation-delay:80ms; }
     html[data-boot] .console-lines .console-ok{
       animation:motion-fade var(--dur-micro) var(--ease-out) calc(var(--dur-reveal) + 80ms) backwards;
     }

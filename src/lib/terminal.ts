@@ -210,6 +210,7 @@ export function initTerminal(root: HTMLElement) {
       return;
     }
 
+    // Replacing the caret restarts its blink from the solid phase on each edit.
     const caret = document.createElement('span');
     caret.className = 'console-caret';
     caret.textContent = value[start] ?? '\u00a0';
@@ -255,6 +256,15 @@ export function initTerminal(root: HTMLElement) {
   };
 
   input.addEventListener('keydown', (event) => {
+    if (event.isComposing || event.defaultPrevented) return;
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
+      // Preserve terminal clear without canceling the browser's address-bar shortcut.
+      if (event.key === 'l' && event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+        output.replaceChildren();
+      }
+      return;
+    }
+
     if (event.key === 'Enter') {
       event.preventDefault();
       const value = input.value;
@@ -279,12 +289,6 @@ export function initTerminal(root: HTMLElement) {
       input.setSelectionRange(input.value.length, input.value.length);
       render();
       scrollToBottom();
-      return;
-    }
-
-    if (event.key === 'l' && event.ctrlKey) {
-      event.preventDefault();
-      output.replaceChildren();
     }
   });
 

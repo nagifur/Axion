@@ -45,7 +45,7 @@ Motion tokens live in [`public/style.css`](../public/style.css): `--dur-micro`
 (180ms), `--dur-reveal` (480ms), `--dur-exit` (310ms), and `--ease-out`.
 Motion confirms actions, reveals requested content, or identifies a facility
 destination; there are no automatic page/scroll reveals. The home-page bulletin
-marquee is the one intentional loop (a story element) and stops when motion is off.
+marquee and the focused terminal caret are intentional loops that stop when motion is off.
 Wrap every `:hover` rule in `@media (hover:hover)`; keep `:focus-visible` outside it.
 
 Use interruptible transitions for interactive states and keyframes only for
@@ -64,7 +64,10 @@ the top of the file: `motionEnabled()`, `motionMs(token)`, and
 - The lightbox grows from its thumbnail and shrinks back to it on close.
 - `.retrieval-bar` appears only when navigation takes longer than 150ms.
 - The home boot log plays once per session: `data-boot` on `<html>` is set by
-  the head script in `header.astro` and cleared once the reveal finishes.
+  the head script in `header.astro` and cleared once the final `help` hint
+  finishes revealing. The terminal focuses only on an untouched desktop page
+  load without a fragment, never after a client-side navigation. The caret
+  stays solid during edits and with motion off, and is hollow when unfocused.
 - The restricted access gate drops its shackle and then reveals its heading.
   `.is-locked` stops the reveal from replaying when the card is moved.
 - Terminal replies (`.console-reply`) fade in; echoed commands appear instantly.
