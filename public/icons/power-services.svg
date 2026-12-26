@@ -6,7 +6,7 @@
 		<filter id="borderGlow" x="-60%" y="-60%" width="220%" height="220%">
 			<feGaussianBlur stdDeviation="0.5"/>
 		</filter>
-		<g id="atom-symbol">
+		<g id="atom-symbol" transform="translate(12 12) scale(0.85) translate(-12.4 -12.3)">
 			<ellipse cx="12" cy="12" rx="8.5" ry="3.4" fill="none" stroke-width="1.1"/>
 			<ellipse cx="12" cy="12" rx="8.5" ry="3.4" fill="none" stroke-width="1.1" transform="rotate(60 12 12)"/>
 			<ellipse cx="12" cy="12" rx="8.5" ry="3.4" fill="none" stroke-width="1.1" transform="rotate(120 12 12)"/>

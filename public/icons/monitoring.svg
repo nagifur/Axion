@@ -9,6 +9,7 @@
 	</defs>
 	<path d="M3.996,0.996h15.996c1.656,0,3,1.344,3,3v15.996c0,1.656-1.344,3-3,3H3.996c-1.656,0-3-1.344-3-3V3.996 C0.996,2.34,2.34,0.996,3.996,0.996z" fill="none" stroke="#00F0FF" opacity="0.6" filter="url(#borderGlow)"/>
 	<path d="M3.996,0.996h15.996c1.656,0,3,1.344,3,3v15.996c0,1.656-1.344,3-3,3H3.996c-1.656,0-3-1.344-3-3V3.996 C0.996,2.34,2.34,0.996,3.996,0.996z" fill="none" stroke="#7CFBFF"/>
+	<g transform="translate(12 12) scale(0.8854) translate(-11.604 -12.39)">
 	<g fill="#00F0FF" opacity="0.85" filter="url(#glow)">
 		<rect x="8.856" y="4.14" width="0.792" height="0.78"/>
 		<rect x="9.648" y="4.14" width="0.792" height="0.78"/>
@@ -770,4 +771,5 @@
 	<rect x="15.924" y="7.284" width="0.78" height="0.792" fill="#7CFBFF"/>
 	<rect x="16.716" y="6.504" width="0.78" height="0.792" fill="#7CFBFF"/>
 	<rect x="17.496" y="5.712" width="0.78" height="0.792" fill="#7CFBFF"/>
+	</g>
 </svg>

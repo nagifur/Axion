@@ -9,6 +9,7 @@
 	</defs>
 	<rect x="1" y="1" width="22" height="22" rx="3" fill="none" stroke="#00f0ff" opacity="0.6" filter="url(#borderGlow)"/>
 	<rect x="1" y="1" width="22" height="22" rx="3" fill="none" stroke="#7CFBFF"/>
+	<g transform="translate(12 12) scale(0.9256) translate(-12 -12)">
 	<g fill="#00f0ff" opacity="0.85" filter="url(#glow)">
 		<rect x="6.500" y="3.357" width="0.786" height="0.786"/>
 		<rect x="7.286" y="3.357" width="0.786" height="0.786"/>
@@ -328,5 +329,6 @@
 		<rect x="17.500" y="19.071" width="0.786" height="0.786"/>
 		<rect x="15.929" y="19.857" width="0.786" height="0.786"/>
 		<rect x="16.714" y="19.857" width="0.786" height="0.786"/>
+	</g>
 	</g>
 </svg>
