@@ -1217,6 +1217,53 @@
     .db-list a.patreon{ color:var(--accent) }
     @media (hover:hover){ .db-list a:hover{ text-decoration:underline } }
 
+    /* Database records: the whole row is the link. A layer behind the text (starting just
+       before it, clear of the tree connectors) widens the hit area and carries the tint. */
+    .db-panels{ --db-row-pad:3px }
+    /* Only the link takes pointer events, so clicks on the row or a status badge open it. */
+    .db-panels .db-list > li{ padding-block:var(--db-row-pad); isolation:isolate; pointer-events:none }
+    .db-panels .db-list a{ pointer-events:auto }
+    .db-panels .db-sublist > li{ --db-row-inset:14px }
+    .db-panels .db-tree-list > li{ --db-row-inset:32px }
+    .db-panels :is(.db-sublist, .db-tree-list) > li::before{ top:calc(var(--db-row-pad) + 0.72em) }
+    /* The vertical connector is drawn per row so it stops at the last visible stub,
+       even when that record wraps onto several lines. */
+    .db-panels .db-section-branch:has(> .db-tree-list)::before{ top:calc(var(--db-row-pad) + 0.72em) }
+    .db-panels .db-tree-list::before{ content:none }
+    .db-panels .db-sublist::before{ bottom:auto; height:0.3em }
+    .db-panels :is(.db-sublist, .db-tree-list) > li::after{
+      content:"";
+      position:absolute;
+      top:0;
+      bottom:0;
+      left:-1px;
+      border-left:2px solid var(--accent);
+    }
+    .db-panels .db-sublist > li::after{ left:-19px }
+    .db-panels .db-tree-list > li:first-child::after,
+    .db-panels .db-tree-list > li:not(li:not(.db-filter-hidden) ~ li)::after{ top:calc(var(--db-row-pad) + 0.72em) }
+    .db-panels :is(.db-sublist, .db-tree-list) > li:last-child::after,
+    .db-panels :is(.db-sublist, .db-tree-list) > li:not(:has(~ li:not(.db-filter-hidden)))::after{
+      bottom:calc(100% - var(--db-row-pad) - 0.72em - 2px);
+    }
+    .db-panels .db-list a::after{
+      content:"";
+      position:absolute;
+      z-index:-1;
+      inset:0 0 0 calc(var(--db-row-inset, 0px) - 6px);
+      border-radius:var(--radius);
+    }
+    .db-panels .db-list a:focus-visible{ outline:none }
+    .db-panels .db-list a:focus-visible::after{
+      background:color-mix(in srgb, currentColor 10%, transparent);
+      outline:2px solid var(--primary);
+      outline-offset:-2px;
+    }
+    @media (hover:hover){
+      .db-panels .db-list a:hover::after{ background:color-mix(in srgb, currentColor 10%, transparent) }
+    }
+    @media (pointer:coarse){ .db-panels{ --db-row-pad:6px } }
+
     /* Submit page: form + live preview */
     .submit-type-toggle{
       display:grid;

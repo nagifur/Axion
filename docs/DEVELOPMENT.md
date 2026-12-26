@@ -82,6 +82,12 @@ the top of the file: `motionEnabled()`, `motionMs(token)`, and
   then fade restored records back in. A tab with no matches offers to clear the
   active filter. The instant filter pass (`applyDatabaseFilter`) lives in
   `databaseTabs.js` so pre-paint restoration and `script.js` share it.
+- Database record rows (styles scoped to `.db-panels`) are fully clickable. An
+  `a::after` layer behind the link widens its hit area and carries the hover
+  and focus tint. Rows ignore pointer events so clicks on badges reach the
+  link. Tree connectors are drawn per row, so the line stops at the last
+  visible stub. Row padding comes from `--db-row-pad`, which is larger on
+  coarse pointers.
 - Facility map levels trace their rule in the level tint on hover or keyboard focus.
 - A successful submission shows a "Received" button in `--ok` before the alert.
 
