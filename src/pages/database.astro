@@ -225,14 +225,16 @@ const linkClass = (href: string) => patreonUrls.has(href) ? `${linkState(href)} 
         <span class="db-scroll-cue" aria-hidden="true">›</span>
       </div>
       <div class="card compact db-legend" aria-labelledby="sec-link-legend">
-        <h2 id="sec-link-legend" class="db-title-cyan">Filters</h2>
+        <div class="db-legend-heading">
+          <h2 id="sec-link-legend" class="db-title-cyan">Filters</h2>
+          <button type="button" class="db-filter-clear" data-db-filter-clear hidden>Clear filter</button>
+        </div>
         <ul class="db-legend-list">
           <li class="db-legend-item"><button type="button" class="db-legend-swatch db-legend-cyan db-legend-filter" data-db-filter="canon" aria-pressed="false">Canon</button></li>
           <li class="db-legend-item"><button type="button" class="db-legend-swatch db-legend-red db-legend-filter" data-db-filter="restricted" aria-pressed="false">Restricted</button></li>
           <li class="db-legend-item"><button type="button" class="db-legend-swatch db-legend-orange db-legend-filter" data-db-filter="patreon" aria-pressed="false"><HoverText value={'{{Patreon Submission | May not be canon}}'} /></button></li>
           <li class="db-legend-item"><button type="button" class="db-legend-swatch db-legend-muted-blue db-legend-filter" data-db-filter="unavailable" aria-pressed="false">Unavailable</button></li>
         </ul>
-        <p class="db-legend-hint" data-db-filter-hint hidden>Filtering active. Click the highlighted color again to show everything.</p>
       </div>
     </div>
 

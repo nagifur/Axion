@@ -859,7 +859,14 @@ document.addEventListener('astro:page-load', function () {
       var tab = tablist.querySelector('[role="tab"][aria-selected="true"]');
       if (!tab || !tab.offsetWidth) return;
       var inset = 8;
-      var horizontal = getComputedStyle(tablist).flexDirection === 'row';
+      var style = getComputedStyle(tablist);
+      var horizontal = style.flexDirection === 'row';
+      // Reveal restored or partially clipped folders without moving the page.
+      var gutter = parseFloat(style.scrollPaddingInlineStart) || 0;
+      if (horizontal && (tab.offsetLeft < tablist.scrollLeft ||
+          tab.offsetLeft + tab.offsetWidth > tablist.scrollLeft + tablist.clientWidth - gutter)) {
+        tablist.scrollLeft = tab.offsetLeft - gutter;
+      }
       var x = horizontal ? tab.offsetLeft + inset : tab.offsetLeft;
       var y = horizontal ? tab.offsetTop + tab.offsetHeight - 2 : tab.offsetTop + inset;
       var length = (horizontal ? tab.offsetWidth : tab.offsetHeight) - inset * 2;
@@ -956,7 +963,7 @@ document.addEventListener('astro:page-load', function () {
     var panelList = document.querySelector('.db-panels');
     if (!buttons.length || !panelList) return;
 
-    var hint = document.querySelector('[data-db-filter-hint]');
+    var clearButton = document.querySelector('[data-db-filter-clear]');
     var emptyState = panelList.querySelector('[data-db-filter-empty]');
     var status = panelList.querySelector('[data-db-filter-status]');
     var unfilteredNote = panelList.querySelector('[data-db-unfiltered]');
@@ -984,6 +991,7 @@ document.addEventListener('astro:page-load', function () {
     }
 
     function syncButtons(){
+      clearButton.hidden = !activeFilter;
       buttons.forEach(function(button){
         button.setAttribute('aria-pressed', button.dataset.dbFilter === activeFilter ? 'true' : 'false');
       });
@@ -1005,7 +1013,6 @@ document.addEventListener('astro:page-load', function () {
       });
 
       syncButtons();
-      if (hint) hint.hidden = !activeFilter;
       if (unfilteredNote) unfilteredNote.hidden = !!activeFilter;
 
       var branch = panelList.querySelector('.db-panel-active .db-section-branch');
@@ -1067,13 +1074,16 @@ document.addEventListener('astro:page-load', function () {
       });
     });
 
-    emptyState.querySelector('button').addEventListener('click', function(){
+    function clearFilter(){
       var pressed = buttons.find(function(button){ return button.dataset.dbFilter === activeFilter; });
       if (pressed) {
         pressed.focus();
         pressed.click();
       }
-    });
+    }
+
+    clearButton.addEventListener('click', clearFilter);
+    emptyState.querySelector('button').addEventListener('click', clearFilter);
 
     return apply;
   }
