@@ -884,8 +884,9 @@ document.addEventListener('astro:page-load', function () {
         settleFrame = requestAnimationFrame(function(){ indicator.classList.add('is-ready'); });
       });
     }
+    var indicatorObserver = null;
     if (window.ResizeObserver) {
-      var indicatorObserver = new ResizeObserver(resettleIndicator);
+      indicatorObserver = new ResizeObserver(resettleIndicator);
       indicatorObserver.observe(tablist);
       tabs.forEach(function(tab){ indicatorObserver.observe(tab); });
     } else {
@@ -911,6 +912,7 @@ document.addEventListener('astro:page-load', function () {
       if (applyFilters) applyFilters();
 
       try { localStorage.setItem(tabStorageKey, tab.id); } catch (_) {}
+      syncDatabaseUrl(document);
       placeIndicator();
 
       if (shouldFocus) {
@@ -945,14 +947,14 @@ document.addEventListener('astro:page-load', function () {
       });
     });
 
-    // Selection was restored before paint; consume the deep link only after it was applied.
-    var params = new URLSearchParams(window.location.search);
-    if (params.get('tab')) {
-      params.delete('tab');
-      var query = params.toString();
-      history.replaceState(history.state, '', window.location.pathname + (query ? '?' + query : '') + window.location.hash);
-    }
+    // Window-level listeners would otherwise pile up across Astro navigations.
+    document.addEventListener('astro:before-swap', function(){
+      window.removeEventListener('resize', updateScrollCue);
+      window.removeEventListener('resize', resettleIndicator);
+      if (indicatorObserver) indicatorObserver.disconnect();
+    }, { once: true });
 
+    // Selection (tab and filter) was restored from the URL before paint; this canonicalizes the URL.
     var initial = tabs.find(function(tab){ return tab.getAttribute('aria-selected') === 'true'; }) || tabs[0];
     setActiveTab(initial, false);
   })();
@@ -964,29 +966,19 @@ document.addEventListener('astro:page-load', function () {
     if (!buttons.length || !panelList) return;
 
     var emptyState = panelList.querySelector('[data-db-filter-empty]');
-    var status = panelList.querySelector('[data-db-filter-status]');
-    var unfilteredNote = panelList.querySelector('[data-db-unfiltered]');
     var items = Array.prototype.slice.call(panelList.querySelectorAll('.db-list > li'));
     var groups = Array.prototype.slice.call(panelList.querySelectorAll('.db-group, .db-tree-list'));
-    var activeFilter = null;
+    // The URL filter was already applied before paint by restoreDatabaseSelection.
+    var restored = buttons.find(function(button){ return button.getAttribute('aria-pressed') === 'true'; });
+    var activeFilter = restored ? restored.dataset.dbFilter : null;
     var pendingTimer = null;
 
-    function categoryOf(link){
-      if (!link) return null;
-      if (link.classList.contains('patreon')) return 'patreon';
-      if (link.classList.contains('restricted')) return 'restricted';
-      if (link.classList.contains('inactive')) return 'unavailable';
-      if (link.classList.contains('active')) return 'canon';
-      return null;
-    }
-
     function itemMatches(item){
-      return !activeFilter || categoryOf(item.querySelector('a')) === activeFilter;
+      return databaseRecordMatches(item, activeFilter);
     }
 
     function groupMatches(group){
-      var groupItems = Array.prototype.slice.call(group.querySelectorAll('.db-list > li'));
-      return groupItems.some(itemMatches);
+      return databaseGroupMatches(group, activeFilter);
     }
 
     function syncButtons(){
@@ -1001,23 +993,7 @@ document.addEventListener('astro:page-load', function () {
         pendingTimer = null;
         panelList.querySelectorAll('.db-filter-dimming').forEach(function(el){ el.classList.remove('db-filter-dimming'); });
       }
-
-      items.forEach(function(item){
-        item.classList.toggle('db-filter-hidden', !itemMatches(item));
-      });
-
-      groups.forEach(function(group){
-        group.classList.toggle('db-filter-hidden', !groupMatches(group));
-      });
-
-      syncButtons();
-      if (unfilteredNote) unfilteredNote.hidden = !!activeFilter;
-
-      var branch = panelList.querySelector('.db-panel-active .db-section-branch');
-      emptyState.hidden = !activeFilter || !branch || !!branch.querySelector('.db-list > li:not(.db-filter-hidden)');
-      if (!emptyState.hidden && emptyState.parentElement !== branch) branch.appendChild(emptyState);
-      var message = emptyState.hidden ? '' : emptyState.querySelector('p').textContent;
-      if (status.textContent !== message) status.textContent = message;
+      applyDatabaseFilter(document, activeFilter);
     }
 
     function shown(el){
@@ -1066,9 +1042,10 @@ document.addEventListener('astro:page-load', function () {
         activeFilter = activeFilter === value ? null : value;
         if (pendingTimer !== null) {
           apply();
-          return;
+        } else {
+          applyAnimated();
         }
-        applyAnimated();
+        syncDatabaseUrl(document);
       });
     });
 

@@ -70,12 +70,18 @@ the top of the file: `motionEnabled()`, `motionMs(token)`, and
 - Terminal replies (`.console-reply`) fade in; echoed commands appear instantly.
 - Database tabs move a 2px `.db-tab-indicator` with transforms only.
   [`src/lib/databaseTabs.js`](../src/lib/databaseTabs.js), inlined in the head,
-  restores the selected tab before the first paint and before Astro document swaps.
-  Valid `?tab=` deep links override the saved `db-active-tab`; initialization does
-  not animate or move focus.
+  restores the selected tab and legend filter before the first paint and before
+  Astro document swaps (including Back/Forward). The URL is the source of truth:
+  `?tab=<name>&filter=<category>` is rewritten with `history.replaceState`
+  (keeping `history.state`, unrelated parameters and the hash) on every change, so
+  returning from a record restores the selection without extra history entries.
+  Valid `?tab=` values override the saved `db-active-tab`; invalid ones fall back
+  to it. Filters are never stored, and missing or unknown filters show all records.
+  Initialization does not animate or move focus.
 - Legend filters dim the records that are leaving, FLIP the ones that remain,
   then fade restored records back in. A tab with no matches offers to clear the
-  active filter.
+  active filter. The instant filter pass (`applyDatabaseFilter`) lives in
+  `databaseTabs.js` so pre-paint restoration and `script.js` share it.
 - Facility map levels trace their rule in the level tint on hover or keyboard focus.
 - A successful submission shows a "Received" button in `--ok` before the alert.
 
