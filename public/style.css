@@ -2585,7 +2585,8 @@ html[data-theme="light"] .facility-map{ --schematic-line:color-mix(in srgb, var(
 }
 .facility-sector img{ display:block; width:46px; height:46px }
 /* The cyan icon art is drawn for dark panels; deepen it on light ones without editing the SVGs */
-html[data-theme="light"] .facility-sector img{ filter:brightness(0.62) saturate(1.4) }
+html[data-theme="light"] .facility-sector img,
+html[data-theme="light"] .article-body .level-sector-icon{ filter:brightness(0.62) saturate(1.4) }
 .facility-sector:focus-visible{
   color:var(--level-ink);
   border-color:color-mix(in srgb, var(--level-tint) 45%, transparent);
