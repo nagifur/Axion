@@ -15,7 +15,7 @@ interface Props {
 
 const {
   title = 'Axion Labs',
-  description = 'Axion Labs main facility database — a fictional sci-fi universe of characters, creatures, and lore made by Nagifur.',
+  description = 'The Axion Labs Facility Database — a fictional sci-fi universe of characters, creatures, and lore made by Nagifur.',
   image = '/og-image.png',
   imageAlt = 'Axion Labs',
   imageWidth = 1200,
@@ -105,7 +105,7 @@ const ogImageURL = new URL(image, Astro.site);
       <div class="header-menu-content">
         <nav id="site-nav" class="site-nav" aria-label="Facility navigation">
           <span class="nav-kicker">Nav</span>
-          <a class="nav-link" href={rootUrl('database')}>Database</a>
+          <a class="nav-link" href={rootUrl('database')}>Facility Database</a>
           <a class="nav-link" href={rootUrl('about')}>About</a>
           <a class="nav-link" href={rootUrl('contact')}>Contact</a>
         </nav>

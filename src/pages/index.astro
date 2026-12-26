@@ -47,7 +47,7 @@ const updates = [
   ...articles.map((entry) => ({
     title: entry.data.title,
     href: `/Articles/${entry.slug}`,
-    verb: 'Log filed',
+    verb: 'Report filed',
     date: lastUpdated(path.join(contentDir, 'articles', entry.id)),
   })),
   ...personnel.map((entry) => ({
@@ -167,7 +167,7 @@ const bulletins = [
 
               <nav class="command-grid" aria-label="Quick access">
                 <a class="command-tile primary" href="/database">
-                  <span class="command-label">Access Database</span>
+                  <span class="command-label">Access Facility Database</span>
                   <span class="command-arrow" aria-hidden="true">&gt;</span>
                 </a>
                 <a class="command-tile" href="/facility">
@@ -179,7 +179,7 @@ const bulletins = [
 
             <nav class="archive-index" aria-labelledby="archive-index-title">
               <div class="panel-kicker">
-                <span id="archive-index-title">Archive Index</span>
+                <span id="archive-index-title">Database Index</span>
               </div>
               <div class="archive-grid">
                 {archiveIndex.map((item) => (
@@ -219,7 +219,7 @@ const bulletins = [
           <div class="console-log" data-terminal data-destinations={JSON.stringify(terminalDestinations)} data-watchlist={JSON.stringify(terminalWatchlist)}>
             <ol class="console-lines" aria-label="Terminal output" aria-live="polite" data-terminal-output>
               <li><span class="console-prompt">&gt;</span> A1oS boot sequence <span class="console-ok">OK</span></li>
-              <li><span class="console-prompt">&gt;</span> Archive mounted: {archiveTotal} records indexed</li>
+              <li><span class="console-prompt">&gt;</span> Facility Database mounted: {archiveTotal} records indexed</li>
               <li><span class="console-prompt">&gt;</span> Containment systems operational</li>
               {latestUpdate && (
                 <li><span class="console-prompt">&gt;</span> Last write: {latestUpdate.verb.toLowerCase()} [{latestUpdate.title}]</li>

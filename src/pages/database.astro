@@ -201,15 +201,14 @@ const linkState = (href: string): 'active' | 'inactive' => activeUrls.has(href) 
 const linkClass = (href: string) => patreonUrls.has(href) ? `${linkState(href)} patreon` : linkState(href);
 ---
 <Header
-  title="Database"
-  description="Browse the Axion Labs facility database of personnel, entities, and classifications."
+  title="Facility Database"
+  description="Personnel, entity, synthetic, containment class, level and report files from the Axion Labs Facility Database."
 />
 
 <main id="main" tabindex="-1">
   <section class="db-shell" aria-labelledby="db-title">
     <header class="card db-header">
       <h1 id="db-title">Facility Database</h1>
-      <p class="lead">Browse internal docs by category.</p>
     </header>
 
     <div class="db-pane-nav-wrap">
@@ -365,7 +364,7 @@ const linkClass = (href: string) => patreonUrls.has(href) ? `${linkState(href)} 
         <section id="db-panel-articles" class="db-panel" role="tabpanel" aria-labelledby="db-tab-articles" hidden>
           <div class="card compact" aria-labelledby="sec-articles">
             <div class="db-section-tree">
-              <h2 id="sec-articles" class="db-title-cyan db-title-node"><DatabaseFolderIcon />Reports </h2>
+              <h2 id="sec-articles" class="db-title-cyan db-title-node"><DatabaseFolderIcon />Reports</h2>
               <div class="db-section-branch">
                 {publishedArticles.length > 0 ? (
                   <div class="db-content-grid db-tree">
