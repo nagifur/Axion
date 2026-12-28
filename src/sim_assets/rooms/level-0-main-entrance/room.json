@@ -2,29 +2,89 @@
   "name": "Main Entrance",
   "roomType": "entrance",
   "level": 0,
-  "elevators": { "shaft": "main", "big": true },
+  "elevators": {
+    "shaft": "main",
+    "big": true
+  },
   "doors": {
-    "west-1": { "clearance": 0 },
-    "west-2": { "clearance": 0 }, 
-    "east-1": { "clearance": 0 },
-    "east-2": { "clearance": 0 }
+    "west-1": {
+      "clearance": 0
+    },
+    "west-2": {
+      "clearance": 0
+    },
+    "east-1": {
+      "clearance": 0
+    },
+    "east-2": {
+      "clearance": 0
+    }
   },
   "exits": {
-  
     "east-2": "level-0-lookout"
   },
   "props": [
-  { "type": "light", "x": 148, "y": 279 },
-  { "type": "light", "x": 903, "y": 279 },
-  { "type": "glass", "x": 874, "y": 194 },
-  { "type": "glass", "x": 120, "y": 194 },
-  { "type": "glass_angle", "x": 809, "y": 178 },
-  { "type": "glass_angle", "x": 186, "y": 178, "flip": true },
-  { "type": "glass_half", "x": 545, "y": 156 },
-  { "type": "glass_half", "x": 499, "y": 156 },
-  { "type": "glass_half", "x": 453, "y": 156 },
-  { "type": "glass", "x": 384, "y": 156 },
-  { "type": "glass", "x": 613, "y": 156 }
-]
- 
+    {
+      "type": "light",
+      "x": 148,
+      "y": 279
+    },
+    {
+      "type": "light",
+      "x": 903,
+      "y": 279
+    },
+    {
+      "type": "glass",
+      "x": 874,
+      "y": 194
+    },
+    {
+      "type": "glass",
+      "x": 120,
+      "y": 194
+    },
+    {
+      "type": "glass_angle",
+      "x": 809,
+      "y": 178
+    },
+    {
+      "type": "glass_angle",
+      "x": 186,
+      "y": 178,
+      "flip": true
+    },
+    {
+      "type": "glass_half",
+      "x": 545,
+      "y": 156
+    },
+    {
+      "type": "glass_half",
+      "x": 499,
+      "y": 156
+    },
+    {
+      "type": "glass_half",
+      "x": 453,
+      "y": 156
+    },
+    {
+      "type": "glass",
+      "x": 384,
+      "y": 156
+    },
+    {
+      "type": "glass",
+      "x": 613,
+      "y": 156
+    },
+    {
+      "type": "reception_pc",
+      "x": 499,
+      "y": 346
+    }
+  ],
+  "items": []
 }
