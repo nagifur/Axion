@@ -26,6 +26,7 @@ import { EventState, type EventDefinition } from './events/eventState.ts';
 import { FACILITY_EVENTS, type AchievementId } from './events/facilityEvents.ts';
 import { Crowd } from './actors/crowd.ts';
 import { updateStatuses } from './worldStatuses.ts';
+import { ReceptionSystem } from './actors/reception.ts';
 
 export type LogTone = 'default' | 'muted' | 'ok' | 'warn' | 'alert';
 export type CameraActor = Agent | Creature;
@@ -72,6 +73,7 @@ export class World {
   private readonly rides = new ElevatorRides(this);
   private readonly arrivals = new Arrivals(this);
   private readonly population = new WorldPopulation();
+  readonly reception = new ReceptionSystem(this);
 
   constructor(options: WorldOptions) {
     this.roster = options.roster;
@@ -199,7 +201,7 @@ export class World {
   }
 
   presentCount() {
-    return this.everyone().filter((agent) => !agent.security && !agent.impostor && !agent.leaving).length;
+    return this.everyone().filter((agent) => !agent.security && !agent.receptionist && !agent.impostor && !agent.leaving).length;
   }
 
   isPresent(characterId: string) {
@@ -247,6 +249,8 @@ export class World {
     if (agent.leaving) return undefined;
     const candidates = this.agents.filter((other) =>
       other !== agent && !other.security && other.room === agent.room && !other.busy && !other.removed && Math.abs(other.x - agent.x) < CHAT_RANGE &&
+      agent.receptionCheckIn !== 'pending' && !agent.receptionist &&
+      other.receptionCheckIn !== 'pending' && !other.receptionist &&
       agent.room.canReach(agent, other, agent.ghost));
     return maybePick(candidates);
   }
@@ -259,6 +263,7 @@ export class World {
   /** Puts people around the facility immediately so the cameras never start empty. */
   populate() {
     this.population.populate(this, this.elevators.keys());
+    this.reception.initialize();
   }
 
   staffSecurityPost(post: Room, initial = false) {
@@ -286,9 +291,11 @@ export class World {
   }
 
   /** Brings a new person (or a disguised impostor) into the facility through one of its ways in. */
-  arrive(character = this.pickArrival(), impostor?: SimImpostor) {
+  arrive(character = this.pickArrival(), impostor?: SimImpostor, requireReception = true) {
     if (!character) return undefined;
-    return this.population.arrive(this, character, impostor);
+    const agent = this.population.arrive(this, character, impostor);
+    if (agent && requireReception) this.reception.requireCheckIn(agent);
+    return agent;
   }
 
   /** Moves an agent through a door that leads to another room on camera. */
@@ -327,6 +334,7 @@ export class World {
     if (agent.removed) return;
     agent.releaseStaffEscort(this);
     agent.removed = true;
+    this.reception.departed(agent);
     agent.setPlan(this, []);
     this.removeFromCamera(agent);
     this.rides.cancel(agent);
@@ -443,6 +451,7 @@ export class World {
     this.rides.deliverDue();
 
     this.population.update(this, dt);
+    this.reception.update(dt);
     this.crowd.beginFrame(this);
 
     // The snapshot keeps people who left the camera mid-step (swallowed, say), so each turn rechecks eligibility.

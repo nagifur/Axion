@@ -204,7 +204,7 @@ function arrivalRoom(id, level, entrance) {
   return new Room({
     id, name: id, level, camera: id, width: 160, height: 100,
     nav: { floor: Array.from({ length: 100 }, () => [0, 160]), exits },
-    ...(entrance === 'door' ? { doors: { outside: { clearance: 2 } } } : {}),
+    ...(entrance === 'door' ? { doors: { outside: { clearance: 2, axionEntrance: true } } } : {}),
     props: [], links: {},
   });
 }
@@ -372,7 +372,7 @@ test('real facility population stays within personnel clearance', async (t) => {
   assert.ok(world.agents.filter((agent) => !agent.security).every((agent) => agent.room.level <= 3));
 });
 
-test('controlled arrivals respect clearance and use the available entrance', () => {
+test('controlled arrivals respect clearance and only use designated doors', () => {
   const limited = { ...character('limited'), accessLevel: '3' };
   const eligible = arrivalRoom('eligible-door', 2, 'door');
   const restricted = arrivalRoom('restricted-lift', 4, 'elevator');
@@ -383,9 +383,7 @@ test('controlled arrivals respect clearance and use the available entrance', () 
 
   const lift = arrivalRoom('lift-only', 2, 'elevator');
   const liftWorld = new World({ roster: [], rooms: [lift], now: noon });
-  const elevatorArrival = liftWorld.arrive(limited);
-  assert.equal(elevatorArrival.room, lift);
-  assert.equal(elevatorArrival.layer, 'inside');
+  assert.equal(liftWorld.arrive(limited), undefined, 'an ordinary elevator is not a facility entrance');
 
   const impostorRoom = arrivalRoom('restricted-impostor', 5, 'door');
   const impostorWorld = new World({ roster: [], rooms: [impostorRoom], now: noon });
@@ -395,8 +393,7 @@ test('controlled arrivals respect clearance and use the available entrance', () 
   assert.equal(impostorArrival.room, impostorRoom, 'impostors ignore their disguise clearance');
 });
 
-test('a ghost can phase in even when a normal employee can use the exterior door', (t) => {
-  t.mock.method(Math, 'random', () => 0.2); // Below the ghost wall-arrival probability.
+test('a ghost enters through the designated door and may phase normally after entry', (t) => {
   const staff = character('employee');
   const ghost = character('ghost', { ghost: true });
   const room = arrivalRoom('door-only', 2, 'door');
@@ -412,25 +409,20 @@ test('a ghost can phase in even when a normal employee can use the exterior door
   assert.equal(arriveThroughWall.mock.callCount(), 0);
 
   const arrival = world.arrive(ghost);
-  assert.equal(arriveByDoor.mock.callCount(), 1, 'only the ordinary employee uses the door');
-  assert.equal(arriveThroughWall.mock.callCount(), 1, 'the ghost chooses the wall despite the usable door');
-  assert.equal(arrival, arriveThroughWall.mock.calls[0].result);
+  assert.equal(arriveByDoor.mock.callCount(), 2, 'ghosts use the designated door to enter');
+  assert.equal(arriveThroughWall.mock.callCount(), 0);
+  assert.equal(arrival, arriveByDoor.mock.calls[1].result);
   assert.equal(arrival.room, room);
-  arrival.update(world, 0.1);
-  assert.equal(arrival.activity, 'Phasing in');
+  assert.equal(arrival.alpha, 0);
 });
 
-test('ordinary employees fall back to wall arrival only in a room within clearance', (t) => {
-  t.mock.method(Math, 'random', () => 0);
+test('ordinary employees wait when no designated entrance is available', (t) => {
   const staff = { ...character('limited'), accessLevel: '3' };
   const eligible = arrivalRoom('no-entrance', 2);
   const restricted = arrivalRoom('restricted-no-entrance', 4);
   const world = new World({ roster: [], rooms: [restricted, eligible], now: noon });
-  const arrival = world.arrive(staff);
-  assert.equal(arrival.room, eligible);
-  assert.equal(arrival.alpha, 0);
-  arrival.update(world, 0.1);
-  assert.equal(arrival.activity, 'Phasing in');
+  assert.equal(world.arrive(staff), undefined);
+  assert.equal(world.agents.length, 0);
 });
 
 test('reports when no room is within clearance instead of spawning on a restricted floor', async () => {

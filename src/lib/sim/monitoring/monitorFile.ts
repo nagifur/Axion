@@ -64,7 +64,8 @@ function fileKey(world: World, actor: CameraActor | null, { onScreen, twin, peri
   if (actor instanceof Creature) {
     return `resident|${actor.character.id}|${onScreen}|${actor.contained}|${actor.away}|${actor.escaped}|${actor.room.id}|${vore}`;
   }
-  return `${actor.uid}|${actor.revealed}|${actor.removed}|${twin}|${actor.room.id}|${onScreen}|${period}|${actor.item?.type ?? ''}|${actor.inventory.map((item) => item.type).join(',')}|${vore}`;
+  const reception = world.reception.checkInStatus(actor) ?? '';
+  return `${actor.uid}|${actor.revealed}|${actor.removed}|${twin}|${actor.room.id}|${onScreen}|${period}|${actor.item?.type ?? ''}|${actor.inventory.map((item) => item.type).join(',')}|${reception}|${actor.receptionist?.prop.type ?? ''}|${vore}`;
 }
 
 /** The shapeshifter's entity record once it has been unmasked. */
@@ -210,6 +211,10 @@ export class MonitorFile {
     if (actor instanceof Creature) rows.add('Species', actor.character.species);
     else if (!revealed) this.addBadgeRows(rows, actor, period);
     this.activityNode = rows.add('Status', this.statusText(actor));
+    if (!(actor instanceof Creature)) {
+      const checkIn = this.world.reception.checkInStatus(actor);
+      if (checkIn) rows.add('Reception', checkIn);
+    }
     addVoreRows(rows, actor);
     if (!(actor instanceof Creature)) addCarriedRows(rows, actor);
     this.addStatRows(rows, actor);
@@ -222,12 +227,13 @@ export class MonitorFile {
   }
 
   private addBadgeRows(rows: FileRows, agent: Agent, period: SchedulePeriod) {
-    const { character, security } = agent;
+    const { character, security, receptionist } = agent;
     rows.add('Clearance', /^\d+$/.test(character.accessLevel) ? `Level ${character.accessLevel}` : character.accessLevel);
     rows.add('Species', character.species);
     const shift = security && character.schedule?.[0];
     rows.add('Schedule', shift ? `Security watch ${shift.start}–${shift.end}` : SCHEDULE_LABELS[period]);
     if (security) rows.add('Assigned post', this.place(security.post));
+    if (receptionist) rows.add('Assigned duty', `Operating reception · ${this.place(receptionist.room)}`);
   }
 
   private addStatRows(rows: FileRows, actor: CameraActor) {

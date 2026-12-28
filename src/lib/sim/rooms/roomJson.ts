@@ -17,7 +17,7 @@ export interface RoomInstance {
   exits: Map<string, DeclaredExit>;
 }
 
-const DOOR_KEYS = ['clearance', 'big', 'style', 'cell', 'artSide', 'offset', 'panelOffset'];
+const DOOR_KEYS = ['clearance', 'axionEntrance', 'big', 'style', 'cell', 'artSide', 'offset', 'panelOffset'];
 const INSTANCE_KEYS = ['id', 'name', 'level', 'camera', 'exits'];
 
 export function readCamera(raw: unknown, label: string): string | undefined {
@@ -67,6 +67,10 @@ function readDoor(value: Record<string, unknown>, exit: NavExit, where: string):
   if (typeof clearance !== 'number' || !Number.isSafeInteger(clearance) || clearance < 0) {
     throw new NavMapError(`${where} needs a non-negative whole-number "clearance".`);
   }
+  const axionEntrance = 'axionEntrance' in value ? value.axionEntrance : undefined;
+  if (axionEntrance !== undefined && typeof axionEntrance !== 'boolean') {
+    throw new NavMapError(`${where} "axionEntrance" must be true or false.`);
+  }
   const big = 'big' in value ? value.big : undefined;
   if (big !== undefined && typeof big !== 'boolean') {
     throw new NavMapError(`${where} "big" must be true or false.`);
@@ -93,6 +97,7 @@ function readDoor(value: Record<string, unknown>, exit: NavExit, where: string):
   }
   return {
     clearance,
+    ...(axionEntrance !== undefined ? { axionEntrance } : {}),
     ...(big !== undefined ? { big } : {}),
     ...(style !== undefined ? { style } : {}),
     ...(cell !== undefined ? { cell } : {}),

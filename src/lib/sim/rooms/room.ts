@@ -91,6 +91,8 @@ export interface Door {
   to?: ExitLink;
   /** An unlinked containment cell is not an entrance to or exit from the facility. */
   cell?: boolean;
+  /** Room configuration allows new facility arrivals to use this door. */
+  axionEntrance?: boolean;
   /** Optional door and panel artwork for this view of the passage. */
   appearance?: DoorAppearance;
 }
@@ -214,6 +216,7 @@ export class Room {
     return {
       id: exit.id, side, inside, outside: doorwayPoint(side, inside, exit.base), to: data.links?.[exit.id],
       ...(config?.cell ? { cell: true } : {}),
+      ...(config?.axionEntrance ? { axionEntrance: true } : {}),
       ...(config ? { appearance: doorAppearance(side, exit.bounds, config) } : {}),
     };
   }

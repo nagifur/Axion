@@ -536,20 +536,21 @@ test('schedule mistakes fail explicitly, including mistakes in unmatched blocks'
   assert.throws(() => scheduleAt(DEFAULT_SCHEDULE, new Date(NaN)), /invalid date/);
 });
 
-test('each elevator has its own generated watch, even with no roster and across shift changes', async () => {
+test('each elevator has its own generated watch, even with no roster and across shift changes', async (t) => {
+  t.mock.method(Math, 'random', () => 0.5);
   let clock = at(12, 30);
   const world = new World({ rooms: (await loadFacility()).map((data) => new Room(data)), roster: [], now: () => clock });
   const posts = world.rooms.filter((room) => room.elevator);
   world.populate();
   world.populate();
-  const firstWatch = [...world.agents];
+  const firstWatch = world.agents.filter((agent) => agent.security);
   const badges = firstWatch.map((guard) => guard.character.employeeID);
   assert.equal(new Set(badges).size, posts.length);
   assert.equal(firstWatch.length, posts.length, 'populating twice does not double-post guards');
   assert.equal(world.targetPopulation(), 0);
   assert.equal(world.presentCount(), 0);
   for (const room of posts) {
-    const [guard] = world.agentsIn(room);
+    const [guard] = world.agentsIn(room).filter((agent) => agent.security);
     assert.equal(guard.security.post, room);
     assert.ok(room.canReach(room.elevator.front, guard));
     assert.ok(Math.hypot(guard.x - room.elevator.front.x, guard.y - room.elevator.front.y) <= room.elevator.w / 2 + 12);
@@ -563,12 +564,11 @@ test('each elevator has its own generated watch, even with no roster and across 
 
   for (const hour of [18, 0, 6]) {
     clock = at(hour);
-    for (let i = 0; i < 200; i++) world.update(0.2);
+    for (let i = 0; i < 1500; i++) world.update(0.2);
     for (const room of posts) {
-      const onPost = world.agentsIn(room);
+      const onPost = world.everyone().filter((agent) => !agent.removed && agent.security?.post === room && !agent.security.relieved);
       assert.equal(onPost.length, 1, 'the relieved guard left and exactly one remains');
       assert.equal(scheduleFor(onPost[0].character, clock), 'work');
-      assert.equal(onPost[0].activity, 'Guarding the elevator');
       assert.ok(!badges.includes(onPost[0].character.employeeID));
     }
   }
@@ -579,10 +579,13 @@ for (const roomId of ['level-0-main-entrance', 'level-0-lookout']) {
   for (const jump of [false, true]) {
     test(`replacement guards arrive and walk to post in ${roomId} after a ${jump ? 'debug time jump' : 'live shift boundary'}`, async () => {
       let clock = jump ? at(8) : at(17, 59);
-      const room = new Room(await loadRoom(roomId));
-      const world = new World({ rooms: [room], roster: [], now: () => clock });
-      world.populate();
-      const [outgoing] = world.agents;
+      const rooms = (await loadFacility()).map((data) => new Room(data));
+      const world = new World({ rooms, roster: [], now: () => clock });
+      const room = world.room(roomId);
+      const mainEntrance = world.room('level-0-main-entrance');
+      world.staffSecurityPost(room, true);
+      world.reception.initialize();
+      const outgoing = world.agents.find((agent) => agent.security);
       const tickUntil = (predicate) => {
         for (let i = 0; i < 600 && !predicate(); i++) world.update(0.1);
         assert.ok(predicate(), 'guard did not complete the expected transition');
@@ -590,40 +593,44 @@ for (const roomId of ['level-0-main-entrance', 'level-0-lookout']) {
       tickUntil(() => outgoing.activity === 'Guarding the elevator' && !outgoing.busy);
       clock = at(18);
       if (jump) outgoing.setPlan(world, []);
-      tickUntil(() => world.agents.some((agent) => agent !== outgoing));
-      const incoming = world.agents.find((agent) => agent !== outgoing);
-      assert.equal(incoming.layer, 'inside', 'replacement waits inside the arriving elevator, not at the post');
-      assert.notDeepEqual([incoming.x, incoming.y], [postPoint(room).x, postPoint(room).y]);
+      tickUntil(() => world.agents.some((agent) => agent !== outgoing && agent.security?.post === room));
+      const incoming = world.agents.find((agent) => agent !== outgoing && agent.security?.post === room);
+      assert.equal(incoming.receptionCheckIn, 'pending', 'security replacements enter through reception before taking post');
+      assert.equal(incoming.room, mainEntrance, 'the replacement enters through the configured facility entrance');
+      assert.equal(incoming.alpha, 0);
       assert.equal(world.staffSecurityPost(room), incoming, 'a queued arrival already owns the post');
-      tickUntil(() => incoming.activity === 'Returning to the elevator post');
-      assert.equal(incoming.layer, 'room');
-      assert.ok(incoming.walkDistance > 0, 'replacement stepped out of the car');
-      tickUntil(() => outgoing.removed && incoming.activity === 'Guarding the elevator');
+      tickUntil(() => incoming.receptionCheckIn === 'checked-in' && incoming.room === room && incoming.activity === 'Guarding the elevator');
       assert.deepEqual([incoming.x, incoming.y], [postPoint(room).x, postPoint(room).y]);
-      assert.deepEqual(world.agents, [incoming]);
+      assert.deepEqual(world.agents.filter((agent) => agent.security), [incoming]);
+      assert.ok(outgoing.removed);
     });
   }
 }
 
-test('a guard who dies away from the post is replaced by elevator while their body stays', async () => {
-  const [post, hall] = await Promise.all(['level-3-main-entrance', 'level-3-heavy-containment-room']
-    .map(async (id) => new Room(await loadRoom(id))));
-  const world = new World({ rooms: [post, hall], roster: [], now: () => at(12) });
-  world.populate();
+test('a guard who dies away from the post is replaced through reception while their body stays', async (t) => {
+  t.mock.method(Math, 'random', () => 0.5);
+  const rooms = (await loadFacility()).map((data) => new Room(data));
+  const world = new World({ rooms, roster: [], now: () => at(12) });
+  const post = world.room('level-3-main-entrance');
+  const hall = world.room('level-3-heavy-containment-room');
+  const mainEntrance = world.room('level-0-main-entrance');
+  world.staffSecurityPost(post, true);
+  world.reception.initialize();
   const [guard] = world.agentsIn(post);
   guard.room = hall;
   Object.assign(guard, hall.nearestWalkable(guard));
   guard.stats.hp.current = 0;
 
   world.update(0.1);
-  const [replacement] = world.agentsIn(post);
+  const replacement = world.agents.find((agent) => agent !== guard && agent.security?.post === post);
   assert.ok(replacement, 'the vacant post gets a replacement without waiting for a shift change');
   assert.equal(guard.security.relieved, true);
   assert.notEqual(replacement.character.employeeID, guard.character.employeeID);
   assert.equal(replacement.security.post, post);
-  assert.equal(replacement.layer, 'inside', 'the replacement arrives by elevator');
+  assert.equal(replacement.room, mainEntrance, 'security replacement enters through the designated entrance');
+  assert.equal(replacement.receptionCheckIn, 'pending');
 
-  for (let i = 0; i < 600 && replacement.activity !== 'Guarding the elevator'; i++) world.update(0.1);
+  for (let i = 0; i < 4000 && (replacement.activity !== 'Guarding the elevator' || replacement.room !== post); i++) world.update(0.1);
   assert.equal(replacement.activity, 'Guarding the elevator');
   assert.deepEqual(world.agentsIn(post), [replacement], 'only one replacement is sent');
   assert.deepEqual(world.agentsIn(hall), [guard], 'replacement does not remove the body');
@@ -740,10 +747,10 @@ test('period changes wait for the current plan; the next decision uses the new p
   assert.equal(agent.activity, 'Taking a break');
 });
 
-test('initial population and arrivals favor work floors but remain varied in free time', (t) => {
+test('initial population still favors work floors; arrivals use only designated doors', (t) => {
   const rooms = Array.from({ length: 4 }, (_, level) => makeRoom(`level-${level}`, level));
   for (const room of rooms) room.doors.push({
-    id: 'outer', side: 'west', inside: { x: 20, y: 40 }, outside: { x: 0, y: 40 },
+    id: 'outer', side: 'west', inside: { x: 20, y: 40 }, outside: { x: 0, y: 40 }, axionEntrance: room.level === 0,
   });
   const roster = Array.from({ length: 100 }, (_, i) => character('3', `staff-${i}`));
   const world = new World({ rooms, roster, now: () => at(9) });
@@ -752,10 +759,10 @@ test('initial population and arrivals favor work floors but remain varied in fre
   assert.ok(world.agents.length > 1);
   assert.ok(world.agents.every((agent) => agent.room.level === 3));
   for (const agent of world.agents) world.removeFromCamera(agent);
-  assert.equal(world.arrive(roster[0]).room.level, 3);
+  assert.equal(world.arrive(roster[0]).room.level, 0);
   for (const agent of world.agents) world.removeFromCamera(agent);
   world.now = () => at(18);
-  assert.equal(world.arrive(roster[0]).room.level, 1);
+  assert.equal(world.arrive(roster[0]).room.level, 0, 'arrival selection does not fall back to another room');
 });
 
 test('staff spend most of a simulated work period on their work floors in the real facility', async (t) => {
@@ -906,7 +913,7 @@ test('automatic population, arrivals, and fallback workplaces respect personal o
   const hall = makeRoom('hall', 1);
   const dorm = makeRoom('dorm', 1, [], 'dorm');
   for (const room of [hall, dorm]) room.doors.push({
-    id: 'outside', side: 'west', inside: { x: 20, y: 40 }, outside: { x: 0, y: 40 },
+    id: 'outside', side: 'west', inside: { x: 20, y: 40 }, outside: { x: 0, y: 40 }, axionEntrance: true,
   });
   const roster = Array.from({ length: 10 }, (_, i) => character('1', `staff-${i}`));
   const world = new World({ rooms: [hall, dorm], roster, now: () => at(1) });
@@ -952,12 +959,12 @@ test('night-shift staff follow their own work schedule rather than sleeping in d
   assert.equal(planNext(agent, world)[0].activity, 'Heading to the office');
 });
 
-test('arrivals mostly use authored entrances, while blocked entrances fall back to usable doors', (t) => {
+test('arrivals use only designated entrances and do not fall back when blocked', (t) => {
   t.mock.method(Math, 'random', seededRandom(555));
   const office = makeRoom('office', 1, [], 'work');
   const entrance = makeRoom('entrance', 1, [], 'entrance');
   for (const room of [office, entrance]) room.doors.push({
-    id: 'outside', side: 'west', inside: { x: 20, y: 40 }, outside: { x: 0, y: 40 },
+    id: 'outside', side: 'west', inside: { x: 20, y: 40 }, outside: { x: 0, y: 40 }, axionEntrance: room === entrance,
   });
   const world = new World({ rooms: [office, entrance], roster: [], now: () => at(9) });
   let entered = 0;
@@ -966,10 +973,10 @@ test('arrivals mostly use authored entrances, while blocked entrances fall back 
     if (agent.room === entrance) entered++;
     world.removeFromCamera(agent);
   }
-  assert.ok(entered > 850, `${entered}/1000 arrivals must mostly use the entrance, not the office`);
+  assert.equal(entered, 1000, 'ordinary exterior doors are never selected for arrivals');
   const original = world.canUsePassage.bind(world);
   world.canUsePassage = (staff, door) => door !== entrance.outerDoors[0] && original(staff, door);
-  assert.equal(world.arrive(character()).room, office);
+  assert.equal(world.arrive(character()), undefined);
 });
 
 test('normal departures seek entrance rooms, but emergencies take the nearest usable exit', () => {

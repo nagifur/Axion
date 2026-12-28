@@ -5,6 +5,8 @@ import { StatusEffects } from '../actors/statusEffects.ts';
 /** An optional physical door attached to a painted passage. */
 export interface DoorConfig {
   clearance: number;
+  /** A permitted point of entry into the facility for new arrivals. */
+  axionEntrance?: boolean;
   big?: boolean;
   style?: DoorStyle;
   cell?: boolean;

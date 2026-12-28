@@ -8,16 +8,17 @@ const SURNAMES = ['Aster', 'Bell', 'Chen', 'Diaz', 'Finch', 'Hart', 'Imai', 'Lan
 
 /** Session-local personnel. The caller supplies a unique badge number and the job, not a database entry. */
 export function generateNpc(badge: number, job: Pick<SimCharacter, 'position' | 'accessLevel' | 'schedule'>): SimCharacter {
+  const species = 'Feline';
   const traits = [pick(['Observant', 'Quick on their feet', 'Friendly', 'Patient']),
     pick(['Reserved', 'Shy', 'Always tired', 'Stubborn'])];
   return {
     ...job,
     id: `npc:${badge}`, employeeID: `NPC-${String(badge).padStart(4, '0')}`,
     name: `${pick(GIVEN_NAMES)} ${pick(SURNAMES)}`,
-    species: 'Human', tint: pick(['#9bc4ff', '#a7dbdb', '#c4b7ee']), scale: heightToScale(null), weight: 1,
-    traits, behavior: behaviorFromTraits(traits, 'Human'),
+    species, tint: pick(['#9bc4ff', '#a7dbdb', '#c4b7ee']), scale: heightToScale(null), weight: 1,
+    traits, behavior: behaviorFromTraits(traits, species),
     // Generated staff and guards have a prey role; team and creature rules still apply.
-    vore: createVoreProfile('prey', { species: 'Human' }),
+    vore: createVoreProfile('prey', { species }),
     stats: resolveStats({
       hp: Math.round(range(85, 120)), stamina: Math.round(range(85, 125)),
       hunger: Math.round(range(85, 115)), thirst: Math.round(range(85, 115)),

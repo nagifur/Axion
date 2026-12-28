@@ -638,9 +638,9 @@ Select a guard to see their badge, shift, assigned post, traits and live stats;
 there is no database page.
 
 [`generateNpc`](../../src/lib/sim/actors/npc.ts) takes a session-unique badge number and a
-job (position, clearance and optional schedule). It builds a normal `SimCharacter`
-with a random name, traits, trait-derived behavior and stat capacities. Only
-security uses it for population today; the generator does not assign guard AI.
+job (position, clearance and optional schedule). It builds a feline `SimCharacter`
+with a random name, traits, behavior and stat capacities. Guards and receptionists
+use the same generator, which does not assign job-specific AI.
 
 Reef, the head of security, and on-duty guards notice reachable staff on their
 camera who are above their profile clearance. They escort trespassers to the

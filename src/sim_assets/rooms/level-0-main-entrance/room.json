@@ -18,6 +18,10 @@
     },
     "east-2": {
       "clearance": 0
+    },
+    "south": {
+      "clearance": 0,
+      "axionEntrance": true
     }
   },
   "exits": {

@@ -46,6 +46,27 @@ export interface CheckInUse extends StandingUse {
   confirmSeconds: number;
 }
 
+export interface StaffedPosition {
+  /** Side of the unflipped prop used to establish the interaction point. */
+  side: PropSide;
+  /** Fraction along that side; horizontal sides use the prop width. */
+  position: number;
+  /** Clear space between the artwork bounds and the interaction point. */
+  gap?: number;
+  /** Pixel adjustment in prop-local coordinates, applied after the side gap. */
+  offset?: Point;
+  facing: Facing;
+}
+
+export interface StaffedUse {
+  /** Independently reserved positions, e.g. an operator and a customer. */
+  positions: Readonly<Record<string, StaffedPosition>>;
+  /** Number of seconds the customer interaction takes. */
+  seconds: { min: number; max: number };
+  /** Queue points relative to the customer's configured position, in arrival order. */
+  queueOffsets?: readonly Point[];
+}
+
 export interface PropType {
   /** File name in src/sim_assets/props/ without ".png". */
   asset: string;
@@ -85,6 +106,10 @@ export interface PropType {
    * for `confirmSeconds`.
    */
   checkIn?: CheckInUse;
+  /** A shared prop with independent reservations for simultaneous staff/customer roles. */
+  staffedUse?: StaffedUse;
+  /** This staffed prop provides employee facility check-in. */
+  receptionDesk?: boolean;
   /** Particles thrown when it breaks at runtime. */
   breakParticles?: BreakParticles;
 }
@@ -188,6 +213,25 @@ export const PROP_TYPES: Record<string, PropType> = {
       positions: [0.5],
       roomType: 'dorm',
       confirmSeconds: 3,
+    },
+  },
+  reception_pc: {
+    asset: 'reception_pc',
+    electric: true,
+    switchable: true,
+    breakable: true,
+    receptionDesk: true,
+    staffedUse: {
+      positions: {
+        // The background counter extends below the PC's visible 48px artwork frame.
+        operator: { side: 'top', position: 0.5, offset: { x: 0, y: 10 }, facing: 'front' },
+        customer: { side: 'bottom', position: 0.5, offset: { x: 0, y: 45 }, facing: 'back' },
+      },
+      seconds: { min: 3, max: 6 },
+      queueOffsets: [
+        { x: 112, y: 0 }, { x: -112, y: 0 }, { x: 148, y: 4 }, { x: -148, y: 4 },
+        { x: 184, y: -4 }, { x: -184, y: -4 }, { x: 220, y: 4 }, { x: -220, y: 4 },
+      ],
     },
   },
   work_desk: { asset: 'work_desk', electric: true, standingUse: workstation('Working at a desk') },

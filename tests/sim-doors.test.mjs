@@ -45,7 +45,7 @@ function roomData(id, level, side, clearance, to) {
       }],
     },
     props: [], links: to ? { [side]: to } : {},
-    doors: clearance === undefined ? {} : { [side]: { clearance } },
+    doors: clearance === undefined ? {} : { [side]: { clearance, axionEntrance: true } },
   };
 }
 
@@ -542,12 +542,15 @@ test('unlinked cells stay closed near authorized staff and are not facility entr
   for (const door of Object.keys(data.links)) {
     if (door.startsWith('north-')) delete data.links[door];
   }
-  const isolated = new World({ rooms: [new Room(data)], roster: [] });
-  const cell = isolated.rooms[0].doors.find((door) => door.id === 'north-1');
+  const entry = new Room(await loadRoom('level-0-main-entrance'));
+  const isolated = new World({ rooms: [new Room(data), entry], roster: [] });
+  const containmentRoom = isolated.room('level-3-heavy-containment-room');
+  const cell = containmentRoom.doors.find((door) => door.id === 'north-1');
   const arriveByDoor = t.mock.method(isolated, 'arriveByDoor');
   assert.ok(isolated.arrive(staff('3', 'arrival')));
-  assert.equal(arriveByDoor.mock.calls[0].arguments[2].id, 'south', 'random arrivals use the real exterior exit');
-  assert.throws(() => isolated.arriveByDoor(staff('3'), isolated.rooms[0], cell), /containment cells are not facility entrances/);
+  assert.equal(arriveByDoor.mock.calls[0].arguments[2].id, 'south', 'arrivals use the designated exterior exit');
+  assert.equal(arriveByDoor.mock.calls[0].arguments[1].id, 'level-0-main-entrance');
+  assert.throws(() => isolated.arriveByDoor(staff('3'), containmentRoom, cell), /containment cells are not facility entrances/);
 
   const world = new World({ rooms: facility.map((room) => new Room(room)), roster: [] });
   const room = world.room('level-3-heavy-containment-room');
@@ -1253,7 +1256,7 @@ test('off-camera arrivals wait for an authorized door and do not bypass locked e
   assert.throws(() => world.arriveByDoor(low, room, door), /insufficient clearance/);
   assert.equal(world.arrive(low), undefined);
   assert.equal(world.agents.length, 0);
-  assert.ok(warnings.some(({ message, tone }) => tone === 'warn' && message.includes('clearance')));
+  assert.ok(warnings.some(({ message, tone }) => tone === 'warn' && message.includes('designated facility entrance')));
 
   const agent = world.arriveByDoor(staff('2', 'high'), room, door);
   world.update(0.1);

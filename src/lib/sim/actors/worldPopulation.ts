@@ -1,7 +1,7 @@
 import { provisionLevel } from './needsPlanning.ts';
 import { generateNpc } from './npc.ts';
 import { chance, pick, range, weightedPick } from '../random.ts';
-import type { Door, Room } from '../rooms/room.ts';
+import type { Room } from '../rooms/room.ts';
 import { canVisitLevel, type SimCharacter, type SimImpostor } from './roster.ts';
 import { scheduleFor, securitySchedule } from './schedule.ts';
 import { postPoint } from '../facility/security.ts';
@@ -14,40 +14,11 @@ const ARRIVAL_INTERVAL_SECONDS = { min: 4, max: 12 };
 const DENSITY = { night: 1, evening: 2.5, day: 3.5 };
 /** Chance that someone on shift when the simulation starts begins in one of their work rooms. */
 const WORK_ROOM_START_CHANCE = 0.85;
-/** Relative weight of arriving by a free or busy elevator, against 1 for a door. */
-const ELEVATOR_ENTRANCE_WEIGHT = { free: 1.5, busy: 0.15 };
-/** How much more likely a worker on shift is to arrive in one of their work rooms. */
-const WORK_ROOM_ENTRANCE_BIAS = 8;
-/** Chance that a ghost phases in through a wall even when a regular entrance is open. */
-const GHOST_WALL_ARRIVAL_CHANCE = 0.4;
-
-type Entrance =
-  | { kind: 'elevator'; room: Room; weight: number }
-  | { kind: 'door'; room: Room; door: Door; weight: number };
-
-/** Every elevator and usable outer door into `rooms`, and whether any outer door refused this character. */
-function findEntrances(world: World, character: SimCharacter, rooms: readonly Room[], impostor?: SimImpostor) {
-  const entrances: Entrance[] = [];
-  let deniedDoor = false;
-  for (const room of rooms) {
-    // Don't stack arrivals on an elevator that is already busy.
-    const elevator = world.elevatorFor(room);
-    if (elevator) {
-      entrances.push({ kind: 'elevator', room, weight: elevator.busy ? ELEVATOR_ENTRANCE_WEIGHT.busy : ELEVATOR_ENTRANCE_WEIGHT.free });
-    }
-    for (const door of room.outerDoors) {
-      if (!world.passageDoorFor(door)?.blocked && (impostor || world.canUsePassage(character, door))) {
-        entrances.push({ kind: 'door', room, door, weight: 1 });
-      }
-      else deniedDoor = true;
-    }
-  }
-  return { entrances, deniedDoor };
-}
-
 /** Staff availability, guard assignments and arrival decisions. World performs the actual transfers. */
 export class WorldPopulation {
   private readonly returnAt = new Map<string, number>();
+  private readonly activePosts = new Set<Room>();
+  private readonly postRetryAt = new Map<Room, number>();
   private nextArrival = 3;
   private nextNpcBadge = 1;
 
@@ -77,6 +48,15 @@ export class WorldPopulation {
       this.nextArrival = range(ARRIVAL_INTERVAL_SECONDS.min, ARRIVAL_INTERVAL_SECONDS.max);
       if (world.presentCount() < world.targetPopulation()) world.arrive();
     }
+    // A failed entrance attempt is retried on the next ordinary arrival interval. Security posts
+    // use the same designated entrance and likewise retry when no door was available.
+    for (const room of this.activePosts) if (world.elevatorFor(room)) {
+      const guards = world.everyone().filter((agent) => !agent.removed && agent.security?.post === room && !agent.security.relieved);
+      if (!guards.some((agent) => !agent.dead && !agent.swallowed) && (this.postRetryAt.get(room) ?? 0) <= world.time) {
+        if (this.staffSecurityPost(world, room, false)) this.postRetryAt.delete(room);
+        else this.postRetryAt.set(room, world.time + ARRIVAL_INTERVAL_SECONDS.min);
+      }
+    }
   }
 
   populate(world: World, posts: Iterable<Room>) {
@@ -100,6 +80,7 @@ export class WorldPopulation {
   }
 
   staffSecurityPost(world: World, post: Room, initial: boolean) {
+    this.activePosts.add(post);
     const guards = world.everyone().filter((agent) =>
       !agent.removed && agent.security?.post === post && !agent.security.relieved);
     const assigned = guards.find((agent) => !agent.dead && !agent.swallowed);
@@ -111,41 +92,31 @@ export class WorldPopulation {
     const character = generateNpc(this.nextNpcBadge++, {
       position: 'Security guard', accessLevel: String(Math.max(post.level, provisionLevel(world))), schedule: securitySchedule(world.now()),
     });
-    const guard = initial ? world.spawn(character, post, postPoint(post)) : world.arriveByElevator(character, post);
+    const guard = initial ? world.spawn(character, post, postPoint(post)) : world.arrive(character);
+    if (!guard) return undefined;
+    this.postRetryAt.delete(post);
     guard.security = { post, relieved: false };
-    guard.activity = initial ? 'Guarding the elevator' : 'Arriving by elevator';
+    guard.receptionCheckIn = initial ? 'checked-in' : 'pending';
+    guard.activity = initial ? 'Guarding the elevator' : 'Arriving at reception';
     return guard;
   }
 
   arrive(world: World, character: SimCharacter, impostor?: SimImpostor) {
-    const ghost = character.behavior.ghost && !impostor;
     const rooms = world.rooms.filter((room) =>
       !room.cell && room.allowsEntry(character.id) && (impostor || canVisitLevel(character, room.level)));
     if (!rooms.length) {
       world.log(`No rooms within ${character.name}'s clearance are available.`, 'warn');
       return undefined;
     }
-    const workRooms = new Set(!impostor && scheduleFor(character, world.now()) === 'work' ? world.workRooms(character) : []);
-    const { entrances, deniedDoor } = findEntrances(world, character, rooms, impostor);
-    const typedEntrances = !impostor && entrances.some(({ room }) => (roomTypeDefinition(room).entranceWeight ?? 1) > 1);
-    for (const entrance of entrances) {
-      entrance.weight *= typedEntrances ? roomTypeDefinition(entrance.room).entranceWeight ?? 1
-        : workRooms.has(entrance.room) ? WORK_ROOM_ENTRANCE_BIAS : 1;
-    }
+    const entrances = rooms.flatMap((room) => room.outerDoors
+      .filter((door) => door.axionEntrance && !door.cell && !world.passageDoorFor(door)?.blocked &&
+        (impostor || world.canUsePassage(character, door)))
+      .map((door) => ({ room, door, weight: 1 })));
     const entrance = weightedPick(entrances);
-    if (!entrance && impostor) {
-      world.log(`No entrance available for ${impostor.name}'s disguise.`, 'muted');
+    if (!entrance) {
+      world.log(`No designated facility entrance is available for ${character.name}; arrival postponed.`, 'warn');
       return undefined;
     }
-    if (!entrance && deniedDoor && !ghost) {
-      world.log(`No entrances within ${character.name}'s clearance are available.`, 'warn');
-      return undefined;
-    }
-    if (!entrance || (ghost && chance(GHOST_WALL_ARRIVAL_CHANCE))) {
-      const preferred = [...workRooms];
-      return world.arriveThroughWall(character, entrance?.room ?? pick(preferred.length ? preferred : rooms));
-    }
-    if (entrance.kind === 'elevator') return world.arriveByElevator(character, entrance.room, impostor);
     return world.arriveByDoor(character, entrance.room, entrance.door, impostor);
   }
 }

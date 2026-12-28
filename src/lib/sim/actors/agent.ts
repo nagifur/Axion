@@ -79,6 +79,10 @@ export class Agent {
   /** Swallowing and being swallowed; see vore.ts and voreSystem.ts. */
   readonly vore = new VoreState();
   security?: SecurityDuty;
+  /** Receptionists operate one configured staffed prop and are not regular roster employees. */
+  receptionist?: { prop: Prop; room: Room; active: boolean };
+  /** Check-in is per facility stay; `pending` agents are held to the reception workflow. */
+  receptionCheckIn?: 'pending' | 'checked-in';
   /** Floor and door clearance for a maintenance trip to critical damage; kept until back on a cleared floor. */
   workOrderClearance?: number;
   staffEscort?: StaffEscort;

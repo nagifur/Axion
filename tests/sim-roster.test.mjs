@@ -29,6 +29,7 @@ test('procedural personnel get reproducible names, traits and capacities indepen
   }
   for (const npc of crew) {
     assert.equal(npc.position, 'Caretaker');
+    assert.equal(npc.species, 'Feline');
     assert.equal(npc.href, undefined);
     assert.equal(npc.scale, heightToScale(null));
     assert.deepEqual(npc.behavior, behaviorFromTraits(npc.traits, npc.species));

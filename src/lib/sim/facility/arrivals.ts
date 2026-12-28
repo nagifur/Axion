@@ -47,7 +47,7 @@ export class Arrivals {
     const agent = this.spawn(character, room, door.outside, impostor);
     agent.alpha = 0;
     agent.setPlan(world, [enterThroughDoor(door)]);
-    world.log(`${character.name} entered the ${room.name} from the ${door.id} corridor.`, 'muted');
+    world.log(`${character.name} entered the facility through the ${room.name} ${door.id} entrance.`, 'muted');
     return agent;
   }
 

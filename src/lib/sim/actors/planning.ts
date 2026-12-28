@@ -36,6 +36,14 @@ export function planInterrupt(agent: Agent, world: World, current?: Task): Task[
   if (agent.meetingNeeds) return undefined;
   const needs = planNeeds(agent, world, true);
   if (needs) return needs;
+  if (agent.receptionCheckIn === 'pending' && !agent.receptionist) {
+    if (/maintenance/i.test(agent.character.position) && world.reception.needsMaintenanceRecovery()) {
+      const repair = planRepair(agent, world);
+      if (repair) return repair;
+    }
+    return planPersonalLight(agent);
+  }
+  if (agent.receptionist) return planPersonalLight(agent);
   if (agent.disposingRemains) {
     const call = planDisposalResponse(agent, world);
     return call && [call];
@@ -63,6 +71,15 @@ export function planNext(agent: Agent, world: World): Task[] {
     agent.propTrip = undefined;
     return light;
   }
+  if (agent.receptionCheckIn === 'pending' && !agent.receptionist) {
+    agent.propTrip = undefined;
+    if (/maintenance/i.test(agent.character.position) && world.reception.needsMaintenanceRecovery()) {
+      const repair = planRepair(agent, world);
+      if (repair) return repair;
+    }
+    return world.reception.planCustomer(agent);
+  }
+  if (agent.receptionist) return world.reception.planReceptionist(agent);
   if (agent.security) {
     agent.propTrip = undefined;
     return planSecurity(agent, world, agent.security);

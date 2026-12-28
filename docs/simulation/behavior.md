@@ -74,6 +74,30 @@ the configured interaction side and walkable floor; inaccessible slots are exclu
 seconds and refreshes `wet` while washing, leaving it active briefly afterward.
 This does not use a stall's hidden occupancy or change its disposal behavior.
 
+### Reception and Facility Arrivals
+
+New arrivals use only outer doors marked `"axionEntrance": true` in their room's `room.json`.
+An unavailable or inaccessible designated entrance postpones an arrival; it never falls back
+to an elevator, another door, or a wall. Initial population and explicit `world.spawn()` setup
+remain direct placements for employees already inside. The Level 0 Main Entrance's south door
+is currently the only designated entrance.
+
+An arriving employee remains in reception planning until checked in, then resumes normal
+planning. Each `reception_pc` is an electric, switchable staffed prop with separately reserved
+`operator` and `customer` positions. Its role positions, facings, offsets, processing duration,
+and queue offsets are configured in `PROP_TYPES`; offsets allow interaction points to account
+for counters painted into the room background. Customers are served FIFO and queue points are
+snapped to reachable room floor. The receptionist is generated as facility staff, excluded from
+employee population targets, and replaced after becoming unavailable; replacements enter through
+a configured facility entrance but are authorized to take their post without checking themselves
+in. Day and night receptionist schedules use the existing 06:00–18:00 and 18:00–06:00 shifts.
+
+Reception requires the staffed operator to be physically at the station and the terminal to be
+powered, switched on, and intact. Losing service pauses the queue and restarts any interrupted
+check-in; arrivals retain their place. Maintenance personnel may service a broken reception
+terminal before check-in so their arrival cannot deadlock repairs. A terminal switched off without
+damage is automatically switched back on after the configured recovery delay.
+
 ### Workstations
 
 `work_desk` and `work_panel` provide one visible standing workstation each. During
