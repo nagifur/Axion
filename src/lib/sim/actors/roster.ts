@@ -36,6 +36,7 @@ export interface TrespassResponse {
 export interface SimCharacter {
   id: string;
   name: string;
+  readonly generatedStaff?: 'reception' | 'security';
   /** Generated personnel have a live badge but no database file. */
   href?: string;
   tint: string;

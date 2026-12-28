@@ -37,13 +37,10 @@ export function planInterrupt(agent: Agent, world: World, current?: Task): Task[
   const needs = planNeeds(agent, world, true);
   if (needs) return needs;
   if (agent.receptionCheckIn === 'pending' && !agent.receptionist) {
-    if (/maintenance/i.test(agent.character.position) && world.reception.needsMaintenanceRecovery()) {
-      const repair = planRepair(agent, world);
-      if (repair) return repair;
-    }
-    return planPersonalLight(agent);
+    return agent.repairTarget ? undefined : planRepair(agent, world);
   }
   if (agent.receptionist) return planPersonalLight(agent);
+  if (agent.character.generatedStaff === 'reception') return undefined;
   if (agent.disposingRemains) {
     const call = planDisposalResponse(agent, world);
     return call && [call];
@@ -66,20 +63,16 @@ export function planNext(agent: Agent, world: World): Task[] {
     agent.propTrip = undefined;
     return needs;
   }
+  if (agent.receptionCheckIn === 'pending' && !agent.receptionist) {
+    agent.propTrip = undefined;
+    return planRepair(agent, world) ?? world.reception.planCustomer(agent);
+  }
+  if (agent.receptionist || agent.character.generatedStaff === 'reception') return world.reception.planReceptionist(agent);
   const light = planPersonalLight(agent);
   if (light) {
     agent.propTrip = undefined;
     return light;
   }
-  if (agent.receptionCheckIn === 'pending' && !agent.receptionist) {
-    agent.propTrip = undefined;
-    if (/maintenance/i.test(agent.character.position) && world.reception.needsMaintenanceRecovery()) {
-      const repair = planRepair(agent, world);
-      if (repair) return repair;
-    }
-    return world.reception.planCustomer(agent);
-  }
-  if (agent.receptionist) return world.reception.planReceptionist(agent);
   if (agent.security) {
     agent.propTrip = undefined;
     return planSecurity(agent, world, agent.security);

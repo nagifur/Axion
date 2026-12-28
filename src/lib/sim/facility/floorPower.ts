@@ -30,7 +30,7 @@ export class FloorPower {
     this.level = level;
     this.rooms = [...rooms].sort((a, b) => a.id.localeCompare(b.id));
     this.finishBlackout = finishBlackout;
-    for (const room of rooms) room.onPropsChanged = () => this.rebuild();
+    for (const room of rooms) room.onPropsChanged(() => this.rebuild());
     this.rebuild();
   }
 
@@ -40,6 +40,15 @@ export class FloorPower {
 
   get breakersReady(): boolean {
     return this.breakers.every((prop) => prop.operating);
+  }
+
+  private branchFor(index: number): Prop | undefined {
+    return this.transformers.length ? this.transformers[index % this.transformers.length] : undefined;
+  }
+
+  suppliesRoom(prop: Prop, room: Room): boolean {
+    const index = this.rooms.indexOf(room);
+    return index !== -1 && (this.breakers.includes(prop) || this.branchFor(index) === prop);
   }
 
   private rebuild() {
@@ -130,7 +139,7 @@ export class FloorPower {
     let restored = 0;
     for (const [index, room] of this.rooms.entries()) {
       // Round-robin in room ID order: fixed branches whose sizes differ by at most one.
-      const transformer = this.transformers.length ? this.transformers[index % this.transformers.length] : undefined;
+      const transformer = this.branchFor(index);
       const branchAt = transformer && this.branchBackupAt.get(transformer);
       const power: LevelPower = this.gridMode !== 'normal' ? this.gridMode
         : branchAt === undefined ? 'normal' : this.world.time < branchAt ? 'off' : 'backup';

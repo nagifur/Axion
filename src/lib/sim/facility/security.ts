@@ -4,7 +4,6 @@ import { approachCreature } from '../actors/creatureReactions.ts';
 import { distance } from '../rooms/navMap.ts';
 import type { Door, Room } from '../rooms/room.ts';
 import { stepTowardRoom } from './routing.ts';
-import { scheduleFor } from '../actors/schedule.ts';
 import { wait, walkTo } from '../actors/tasks.ts';
 import { recordSatisfaction } from '../actors/satisfaction.ts';
 import { exitThroughDoor, leaveFacility, rideElevatorOut } from './transport.ts';
@@ -16,6 +15,8 @@ export interface SecurityDuty {
   readonly post: Room;
   target?: Creature;
   relieved: boolean;
+  /** A replacement travelling to the post while the incumbent still owns the watch. */
+  relief?: true;
   /** Access needed for a captured creature's delivery, retained until the guard returns to post. */
   containmentClearance?: number;
 }
@@ -88,7 +89,7 @@ function handleTarget(agent: Agent, world: World, duty: SecurityDuty): Task[] | 
   return undefined;
 }
 
-/** Nothing else to do: return to the elevator post, guard it, or hand over at the end of the shift. */
+/** Nothing else to do: return to the elevator post and hold it. */
 function holdPost(agent: Agent, world: World, duty: SecurityDuty): Task[] {
   const { post } = duty;
   const at = postPoint(post);
@@ -98,19 +99,13 @@ function holdPost(agent: Agent, world: World, duty: SecurityDuty): Task[] {
   }
   if (distance(agent, at) > 1) return [walkTo(at, 'Returning to the elevator post')];
   duty.containmentClearance = undefined;
-  if (scheduleFor(agent.character, world.now()) !== 'work') {
-    duty.relieved = true;
-    agent.leaving = true;
-    world.staffSecurityPost(post);
-    world.log(`${agent.character.name} was relieved at the ${post.name} elevator.`, 'muted');
-    return [rideElevatorOut()];
-  }
-  return [{ ...wait(1, 'Guarding the elevator', 'front'), exertion: 'working' }];
+  return [{ ...wait(1, duty.relief ? 'Waiting to relieve the guard' : 'Guarding the elevator', 'front'), exertion: 'working' }];
 }
 
 /** Prioritize local calls, keep claims through door transitions, and finish escorts before changing shift. */
 export function planSecurity(agent: Agent, world: World, duty: SecurityDuty): Task[] {
   if (duty.relieved) return leaveShift(agent, world, duty.post);
+  if (duty.relief) return holdPost(agent, world, duty);
 
   const handled = handleTarget(agent, world, duty);
   if (handled) return handled;
@@ -131,7 +126,7 @@ export function planSecurity(agent: Agent, world: World, duty: SecurityDuty): Ta
 /** An unassigned guard can be dispatched while voluntarily disposing of remains. */
 export function planDisposalResponse(agent: Agent, world: World): Task | undefined {
   const duty = agent.security;
-  if (!duty || duty.target || duty.relieved) return undefined;
+  if (!duty || duty.target || duty.relieved || duty.relief) return undefined;
   return dispatch(agent, world, duty);
 }
 

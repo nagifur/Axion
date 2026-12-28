@@ -7,12 +7,13 @@ const GIVEN_NAMES = ['Alex', 'Cleo', 'Ellis', 'Iris', 'Jules', 'Kai', 'Mika', 'M
 const SURNAMES = ['Aster', 'Bell', 'Chen', 'Diaz', 'Finch', 'Hart', 'Imai', 'Lane', 'Moss', 'Reed', 'Shaw', 'Voss'];
 
 /** Session-local personnel. The caller supplies a unique badge number and the job, not a database entry. */
-export function generateNpc(badge: number, job: Pick<SimCharacter, 'position' | 'accessLevel' | 'schedule'>): SimCharacter {
+export function generateNpc(badge: number, job: Pick<SimCharacter, 'position' | 'accessLevel' | 'schedule'>,
+  generatedStaff: NonNullable<SimCharacter['generatedStaff']>): SimCharacter {
   const species = 'Feline';
   const traits = [pick(['Observant', 'Quick on their feet', 'Friendly', 'Patient']),
     pick(['Reserved', 'Shy', 'Always tired', 'Stubborn'])];
   return {
-    ...job,
+    ...job, generatedStaff,
     id: `npc:${badge}`, employeeID: `NPC-${String(badge).padStart(4, '0')}`,
     name: `${pick(GIVEN_NAMES)} ${pick(SURNAMES)}`,
     species, tint: pick(['#9bc4ff', '#a7dbdb', '#c4b7ee']), scale: heightToScale(null), weight: 1,

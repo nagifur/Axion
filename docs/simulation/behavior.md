@@ -80,23 +80,42 @@ New arrivals use only outer doors marked `"axionEntrance": true` in their room's
 An unavailable or inaccessible designated entrance postpones an arrival; it never falls back
 to an elevator, another door, or a wall. Initial population and explicit `world.spawn()` setup
 remain direct placements for employees already inside. The Level 0 Main Entrance's south door
-is currently the only designated entrance.
+is currently the only designated entrance. The activity log reports when all designated
+entrances become unavailable and when one reopens, not every delayed arrival. Local maintenance
+gets a grace period before external crews repair one damaged entrance if all remain blocked.
+Set `WorldOptions.externalEntranceRepairSeconds` to change the default 90 simulation seconds,
+or to `false` to disable external assistance. This does not bypass a door's clearance or
+repair undamaged entrances during ordinary power outages.
 
 An arriving employee remains in reception planning until checked in, then resumes normal
 planning. Each `reception_pc` is an electric, switchable staffed prop with separately reserved
 `operator` and `customer` positions. Its role positions, facings, offsets, processing duration,
 and queue offsets are configured in `PROP_TYPES`; offsets allow interaction points to account
-for counters painted into the room background. Customers are served FIFO and queue points are
-snapped to reachable room floor. The receptionist is generated as facility staff, excluded from
-employee population targets, and replaced after becoming unavailable; replacements enter through
-a configured facility entrance but are authorized to take their post without checking themselves
-in. Day and night receptionist schedules use the existing 06:00–18:00 and 18:00–06:00 shifts.
+for counters painted into the room background. Customers pick reachable desks, favoring those in
+service, and queue in arrival order among those able to reach the counter and act. A held, asleep,
+interrupted, or unreachable customer is skipped without losing their original priority once they
+can rejoin. A stalled queue head also yields temporarily. A customer already being checked in is
+not displaced by someone returning to the line. Pending customers can be repositioned on the same
+room's floor but cannot be dragged between rooms or put to work on props. Ordinary needs wait;
+depleted hunger or thirst can still trigger survival actions.
 
-Reception requires the staffed operator to be physically at the station and the terminal to be
-powered, switched on, and intact. Losing service pauses the queue and restarts any interrupted
-check-in; arrivals retain their place. Maintenance personnel may service a broken reception
-terminal before check-in so their arrival cannot deadlock repairs. A terminal switched off without
-damage is automatically switched back on after the configured recovery delay.
+Both people must be awake, able to act, and at their respective positions throughout processing.
+The terminal must be powered, switched on, and intact; interruptions restart the check-in.
+A terminal switched off without damage is automatically switched back on after the recovery delay.
+Broken terminals are critical cross-floor maintenance jobs. An unchecked maintenance employee can
+take only terminal repairs or jobs restoring the desk's power supply.
+
+Receptionists are generated facility NPCs regardless of their current duty. They never count
+towards ordinary employee targets or provide impostor disguises. Resetting a desk reuses an
+eligible operator when possible; released operators without a desk leave rather than taking
+ordinary activities. Operating reception incurs working exertion. New operators enter through a
+designated entrance but do not need to check themselves in. Day and night shifts remain
+06:00–18:00 and 18:00–06:00.
+
+At a security shift change, only one replacement is sent per post. The incumbent continues
+covering the post and responding to breaches while the replacement checks in and travels
+to the post. Handover waits for the replacement to be present and able to act, and normally
+waits for the incumbent to finish an active response before they leave.
 
 ### Workstations
 

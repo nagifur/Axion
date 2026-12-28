@@ -71,6 +71,10 @@ export function dropTarget(
   if (agent.incapacitated) return invalid(`That ${nounOf(agent)} is incapacitated`);
   if (point.x < 0 || point.y < 0 || point.x >= room.width || point.y >= room.height) return invalid(DROP_OUTSIDE_FEED);
   if (!agent.held && !agent.draggable) return invalid(`That ${nounOf(agent)} is unavailable`);
+  if (!(agent instanceof Creature) && agent.receptionCheckIn === 'pending' &&
+    (room !== agent.room || prop || door || (partner && partner !== agent))) {
+    return invalid('Complete reception check-in first');
+  }
   if ((!partner || partner === agent) && !prop && !door) return floorDrop(agent, room, point);
   if (agent instanceof Creature) return invalid('Drop the creature on open floor or in the air');
   if (partner instanceof Creature) return invalid('Cannot drop an agent onto a creature');
@@ -94,6 +98,7 @@ function floorDrop(agent: CameraActor, room: Room, point: Point): DropTarget {
 }
 
 function partnerDrop(partner: Agent, room: Room, point: Point): DropTarget {
+  if (partner.receptionCheckIn === 'pending') return invalid('That agent is awaiting reception check-in');
   if (!partner.draggable || partner.room !== room) return invalid('That agent is unavailable');
   const meet = conversationPoint(point, partner);
   return meet
@@ -181,6 +186,12 @@ export function placeActor(world: World, agent: CameraActor, target: DropTarget)
   }
   if (target.kind === 'invalid') {
     world.log(`Cannot place ${agent.character.name}: ${target.label}.`, 'warn');
+    return false;
+  }
+  if (!(agent instanceof Creature) && ((agent.receptionCheckIn === 'pending' &&
+    (target.room !== agent.room || (target.kind !== 'floor' && target.kind !== 'fall'))) ||
+    (target.kind === 'agent' && target.partner.receptionCheckIn === 'pending'))) {
+    world.log(`Cannot place ${agent.character.name}: complete reception check-in first.`, 'warn');
     return false;
   }
   const source = agent.room;

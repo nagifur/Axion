@@ -146,8 +146,9 @@ const provisioning = new WeakSet<Agent>();
 export function planNeeds(agent: Agent, world: World, interrupt = false): Task[] | undefined {
   if (agent.dead || agent.held || agent.swallowed || agent.removed || agent.leaving || agent.staffEscort ||
     agent.security?.target || agent.statuses.incapacitated || agent.meetingNeeds || agent.transporting || agent.urgent) return undefined;
-  const urgent = urgentNeeds(agent);
-  const needs = urgent.length ? urgent : provisioning.has(agent) ? topUpNeeds(agent) : [];
+  const pending = agent.receptionCheckIn === 'pending';
+  const urgent = pending ? NEED_IDS.filter((need) => depleted(agent, need)) : urgentNeeds(agent);
+  const needs = urgent.length ? urgent : !pending && provisioning.has(agent) ? topUpNeeds(agent) : [];
   if (!needs.length) {
     provisioning.delete(agent);
     return undefined;

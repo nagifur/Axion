@@ -58,6 +58,7 @@ export interface Task {
   start?(agent: Agent, world: World): void;
   /** Checked even when actions are blocked or the task is waiting to resume. */
   reservationValid?(agent: Agent, world: World): boolean;
+  reception?: 'customer' | 'operator';
   /** Returns true when the task is finished. */
   update(agent: Agent, world: World, dt: number): boolean;
   end?(agent: Agent, world: World): void;
@@ -80,7 +81,7 @@ export class Agent {
   readonly vore = new VoreState();
   security?: SecurityDuty;
   /** Receptionists operate one configured staffed prop and are not regular roster employees. */
-  receptionist?: { prop: Prop; room: Room; active: boolean };
+  receptionist?: { prop: Prop; room: Room };
   /** Check-in is per facility stay; `pending` agents are held to the reception workflow. */
   receptionCheckIn?: 'pending' | 'checked-in';
   /** Floor and door clearance for a maintenance trip to critical damage; kept until back on a cleared floor. */
@@ -244,6 +245,19 @@ export class Agent {
 
   get meetingNeeds() {
     return !!this.currentOrNextTask?.needs;
+  }
+
+  get canJoinReceptionQueue() {
+    const task = this.currentOrNextTask;
+    return !task || task.reception === 'customer';
+  }
+
+  get queuingAtReception() {
+    return this.task?.reception === 'customer';
+  }
+
+  get workingReception() {
+    return this.task?.reception === 'operator';
   }
 
   get needsExertion(): Exertion {

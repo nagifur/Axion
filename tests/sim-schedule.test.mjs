@@ -577,7 +577,8 @@ test('each elevator has its own generated watch, even with no roster and across 
 
 for (const roomId of ['level-0-main-entrance', 'level-0-lookout']) {
   for (const jump of [false, true]) {
-    test(`replacement guards arrive and walk to post in ${roomId} after a ${jump ? 'debug time jump' : 'live shift boundary'}`, async () => {
+    test(`replacement guards arrive and walk to post in ${roomId} after a ${jump ? 'debug time jump' : 'live shift boundary'}`, async (t) => {
+      t.mock.method(Math, 'random', () => 0.5);
       let clock = jump ? at(8) : at(17, 59);
       const rooms = (await loadFacility()).map((data) => new Room(data));
       const world = new World({ rooms, roster: [], now: () => clock });
@@ -598,9 +599,12 @@ for (const roomId of ['level-0-main-entrance', 'level-0-lookout']) {
       assert.equal(incoming.receptionCheckIn, 'pending', 'security replacements enter through reception before taking post');
       assert.equal(incoming.room, mainEntrance, 'the replacement enters through the configured facility entrance');
       assert.equal(incoming.alpha, 0);
-      assert.equal(world.staffSecurityPost(room), incoming, 'a queued arrival already owns the post');
+      assert.ok(world.staffSecurityPost(room) === incoming, 'a queued arrival prevents duplicate dispatch');
+      assert.equal(outgoing.security.relieved, false, 'the incumbent covers the post during check-in');
       tickUntil(() => incoming.receptionCheckIn === 'checked-in' && incoming.room === room && incoming.activity === 'Guarding the elevator');
-      assert.deepEqual([incoming.x, incoming.y], [postPoint(room).x, postPoint(room).y]);
+      const point = postPoint(room);
+      assert.ok(Math.hypot(incoming.x - point.x, incoming.y - point.y) <= 1);
+      tickUntil(() => outgoing.removed);
       assert.deepEqual(world.agents.filter((agent) => agent.security), [incoming]);
       assert.ok(outgoing.removed);
     });

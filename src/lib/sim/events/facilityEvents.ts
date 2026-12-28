@@ -94,7 +94,7 @@ export class FacilityEventDirector {
   triggerImpostor(world: World): boolean {
     if (!this.impostors.length || world.everyone().some((agent) => agent.impostor && !agent.removed)) return false;
     const victims = world.agents.filter((agent) =>
-      !agent.security && !agent.receptionist && !agent.impostor && !agent.leaving && !agent.ghost);
+      !agent.character.generatedStaff && !agent.security && !agent.receptionist && !agent.impostor && !agent.leaving && !agent.ghost);
     if (!victims.length) return false;
 
     const victim = pick(victims).character;

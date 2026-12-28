@@ -39,6 +39,8 @@ export interface WorldOptions {
   creatureRoster?: SimCreature[];
   rooms: readonly Room[];
   now?: () => Date;
+  /** Simulation seconds before external crews recover a blocked designated entrance; false disables it. */
+  externalEntranceRepairSeconds?: number | false;
   levels?: LevelDefinitions;
   events?: Readonly<Record<string, EventDefinition<World>>>;
 }
@@ -72,10 +74,11 @@ export class World {
   private readonly access: PassageAccess;
   private readonly rides = new ElevatorRides(this);
   private readonly arrivals = new Arrivals(this);
-  private readonly population = new WorldPopulation();
+  private readonly population: WorldPopulation;
   readonly reception = new ReceptionSystem(this);
 
   constructor(options: WorldOptions) {
+    this.population = new WorldPopulation(options.externalEntranceRepairSeconds);
     this.roster = options.roster;
     this.rooms = Object.freeze([...options.rooms]);
     this.creatures = assignCellOccupants(options.creatureRoster ?? [], this.rooms);
@@ -201,7 +204,8 @@ export class World {
   }
 
   presentCount() {
-    return this.everyone().filter((agent) => !agent.security && !agent.receptionist && !agent.impostor && !agent.leaving).length;
+    return this.everyone().filter((agent) =>
+      !agent.character.generatedStaff && !agent.security && !agent.receptionist && !agent.impostor && !agent.leaving).length;
   }
 
   isPresent(characterId: string) {
@@ -354,7 +358,7 @@ export class World {
       } else if (agent.revealed) this.log(`${agent.impostor.name} escaped ${room.label}. Containment team dispatched.`, 'alert');
       else this.log(`Duplicate badge signal for ${name} lost. Subject left ${room.label} unidentified.`, 'warn');
     } else {
-      this.population.departed(agent.character, this.time);
+      if (!agent.character.generatedStaff) this.population.departed(agent.character, this.time);
       if (via === 'elevator') this.log(`${name} took the elevator.`, 'muted');
       else if (via === 'wall') {
         this.log(`${name} phased through the wall of the ${room.name}.`, 'muted');
@@ -451,7 +455,7 @@ export class World {
     this.rides.deliverDue();
 
     this.population.update(this, dt);
-    this.reception.update(dt);
+    this.reception.update();
     this.crowd.beginFrame(this);
 
     // The snapshot keeps people who left the camera mid-step (swallowed, say), so each turn rechecks eligibility.
@@ -459,6 +463,7 @@ export class World {
       if (!this.skipsUpdate(agent)) this.updateAgent(agent, dt, blockedSeconds.get(agent) ?? 0);
     }
 
+    this.reception.process(dt, blockedSeconds);
     syncStaffEscorts(this);
     for (const creature of this.creatures) creature.update(this, dt, blockedSeconds.get(creature) ?? 0);
     this.crowd.finishFrame(this);

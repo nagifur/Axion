@@ -154,9 +154,17 @@ function powerPriority(target: RepairTarget): number {
   return role === 'breaker' ? 2 : role === 'transformer' ? 1 : 0;
 }
 
-/** Jobs that may restore a route or a source of food and drink. */
+const receptionTerminal = (target: RepairTarget) => target.kind === 'prop' && !!target.prop.kind.receptionDesk;
+
+/** Jobs that may restore a route, reception, or a source of food and drink. */
 function critical(target: RepairTarget): boolean {
-  return target.kind !== 'passage' ? itemTypeRestores(target.prop.kind.dispenses) : target.state.blocked;
+  return receptionTerminal(target) ||
+    (target.kind !== 'passage' ? itemTypeRestores(target.prop.kind.dispenses) : target.state.blocked);
+}
+
+function restoresReception(world: World, target: RepairTarget): boolean {
+  return receptionTerminal(target) || (target.kind !== 'passage' && powerPriority(target) > 0 &&
+    world.reception.needsPowerFrom(target.room, target.prop));
 }
 
 type CutOff = { agent: Agent; need: Need };
@@ -188,21 +196,24 @@ function orderClearance(target: RepairTarget): number {
  * Power comes first, then jobs that reconnect someone to food or drink, then other critical jobs.
  * Only fruitless searches are throttled, so multi-room trips continue without pauses.
  */
-function dispatchRepair(agent: Agent, world: World, maintenance: boolean, claimed: (target: RepairTarget) => boolean): Task[] | undefined {
+function dispatchRepair(agent: Agent, world: World, maintenance: boolean,
+  accepts: (target: RepairTarget) => boolean, terminalOnly = false): Task[] | undefined {
   if (world.time < (nextDispatch.get(agent) ?? -Infinity)) return undefined;
   const reachable = world.rooms.filter((room) => room !== agent.room && !room.cell)
     .sort((a, b) => Math.abs(a.level - agent.room.level) - Math.abs(b.level - agent.room.level))
     .flatMap((room) => jobsIn(room, world, maintenance).map((target) => {
-      const stand = (powerPriority(target) > 0 || target.kind === 'refill' || critical(target)) && !claimed(target) && standPoint(target);
+      const eligible = terminalOnly ? receptionTerminal(target) : powerPriority(target) > 0 || target.kind === 'refill' || critical(target);
+      const stand = eligible && accepts(target) && standPoint(target);
       const step = stand ? stepTowardRoom(world, agent, room, stand, { clearance: orderClearance(target) }) : undefined;
       return step && { target, step };
     }))
     .filter((found) => found !== undefined);
   const power = reachable.find(({ target }) => powerPriority(target) === 2) ??
     reachable.find(({ target }) => powerPriority(target) === 1);
-  const criticalJobs = power ? [] : reachable.filter(({ target }) => critical(target));
+  const terminal = reachable.find(({ target }) => receptionTerminal(target));
+  const criticalJobs = power || terminal ? [] : reachable.filter(({ target }) => critical(target));
   const cutOff = criticalJobs.length ? cutOffFromProvisions(world) : [];
-  const found = power || (cutOff.length && criticalJobs.find(({ target }) => reconnects(target, cutOff, world))) ||
+  const found = power || terminal || (cutOff.length && criticalJobs.find(({ target }) => reconnects(target, cutOff, world))) ||
     criticalJobs[0] || reachable[0];
   if (!found) {
     nextDispatch.set(agent, world.time + REPAIR_DISPATCH_SECONDS);
@@ -234,25 +245,34 @@ export function planRepair(agent: Agent, world: World): Task[] | undefined {
     || agent.layer !== 'room' || agent.alpha < 1) return undefined;
   const { room } = agent;
   const maintenance = isMaintenance(agent);
+  const pending = agent.receptionCheckIn === 'pending';
+  if (pending && (!maintenance || !world.reception.needsMaintenanceRecovery() || agent.transporting)) return undefined;
   const claims = world.agents.filter((other) => other !== agent && !other.removed && !other.dead)
     .map((other) => other.repairTarget).filter((target) => target !== undefined);
-  const claimed = (target: RepairTarget) => claims.some((claim) => sameTarget(target, claim));
-  const candidates = jobsIn(room, world, maintenance).filter((target) => !claimed(target))
+  const accepts = (target: RepairTarget) => (!pending || restoresReception(world, target)) &&
+    !claims.some((claim) => sameTarget(target, claim));
+  const candidates = jobsIn(room, world, maintenance).filter(accepts)
     .map((target) => ({ target, stand: standPoint(target) }))
     .filter((found): found is { target: RepairTarget; stand: Point } =>
       !!found.stand && room.canReach(agent, found.stand, agent.ghost))
     .sort((a, b) => powerPriority(b.target) - powerPriority(a.target) ||
+      Number(receptionTerminal(b.target)) - Number(receptionTerminal(a.target)) ||
       Math.hypot(a.stand.x - agent.x, a.stand.y - agent.y)
       - Math.hypot(b.stand.x - agent.x, b.stand.y - agent.y));
   const found = candidates[0];
   if (!found) {
-    const dispatch = dispatchRepair(agent, world, maintenance, claimed);
+    const dispatch = dispatchRepair(agent, world, maintenance, accepts);
     if (dispatch) return dispatch;
     if (agent.security) {
       if (canVisitLevel(agent.character, room.level)) agent.workOrderClearance = undefined;
       return undefined; // Posted guards return via their security plan.
     }
-    return returnFromWorkOrder(agent, world);
+    if (!pending) return returnFromWorkOrder(agent, world);
+    return undefined;
+  }
+  if (!powerPriority(found.target) && !receptionTerminal(found.target) && maintenance && world.reception.needsTerminalRepair()) {
+    const dispatch = dispatchRepair(agent, world, maintenance, accepts, true);
+    if (dispatch) return dispatch;
   }
   return planLocalService(found.target, found.stand);
 }

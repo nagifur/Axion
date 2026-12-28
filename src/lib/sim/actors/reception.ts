@@ -6,15 +6,17 @@ import type { Point, Room } from '../rooms/room.ts';
 import { distance } from '../rooms/navMap.ts';
 import { stepTowardRoom } from '../facility/routing.ts';
 import { exitThroughDoor, leaveFacility, rideElevatorOut } from '../facility/transport.ts';
-import { staffedFacing, staffedPosition, reserveStaffedPosition, releaseStaffedPosition } from '../props/staffedInteractions.ts';
+import { staffedFacing, staffedPosition, staffedReservation, reserveStaffedPosition, releaseStaffedPosition } from '../props/staffedInteractions.ts';
 import type { Prop } from '../props/prop.ts';
 import { wait, walkTo } from './tasks.ts';
-import type { World } from '../world.ts';
+import type { CameraActor, World } from '../world.ts';
 
 export const RECEPTION_TUNING = {
   replacementDelay: 8,
   unavailableRetry: 4,
   autoPowerRestoreSeconds: 120,
+  headWaitSeconds: 25,
+  headRetrySeconds: 12,
   queueSpacing: 36,
   dayShift: { start: '06:00', end: '18:00' },
   nightShift: { start: '18:00', end: '06:00' },
@@ -36,20 +38,28 @@ interface Desk {
   active?: Agent;
   remaining: number;
   offlineSince?: number;
+  queue: Agent[];
+  head?: Agent;
+  headSince: number;
+  points: Point[];
+  operatorPoint?: Point;
+  customerPoint?: Point;
 }
 
 interface Customer {
   desk?: Desk;
-  joinedAt: number;
-  logged: boolean;
-  remaining?: number;
+  index?: number;
+  retryAt?: number;
 }
 
 const isLive = (agent: Agent) => !agent.removed && !agent.dead && !agent.swallowed && !agent.leaving;
 
 function onFoot(agent: Agent) {
-  return isLive(agent) && !agent.held && !agent.incapacitated;
+  return isLive(agent) && agent.exposed && !agent.transporting && !agent.statuses.blocksActions &&
+    !agent.staffEscort && !agent.conversation && !agent.sitting;
 }
+
+const queueWait = (activity: string): Task => ({ ...wait(1, activity), reception: 'customer' });
 
 function routeTask(step: Exclude<ReturnType<typeof stepTowardRoom>, undefined>, activity: string): Task {
   return 'inside' in step ? exitThroughDoor(step, 1, activity) : { ...rideElevatorOut(step), activity };
@@ -59,6 +69,7 @@ function routeTask(step: Exclude<ReturnType<typeof stepTowardRoom>, undefined>, 
 export class ReceptionSystem {
   private readonly world: World;
   private readonly desks = new Map<Prop, Desk>();
+  private readonly desksByRoom = new Map<Room, Set<Prop>>();
   private readonly customers = new Map<Agent, Customer>();
   private nextBadge = 10000;
   private initialized = false;
@@ -68,8 +79,12 @@ export class ReceptionSystem {
   }
 
   initialize() {
+    if (this.initialized) return;
     this.initialized = true;
-    this.syncDesks();
+    for (const room of this.world.rooms) {
+      this.syncRoomDesks(room);
+      room.onPropsChanged(() => this.syncRoomDesks(room));
+    }
     for (const desk of this.desks.values()) this.ensureStaff(desk, true);
   }
 
@@ -77,90 +92,154 @@ export class ReceptionSystem {
   requireCheckIn(agent: Agent) {
     if (!this.initialized) this.initialize();
     agent.receptionCheckIn = 'pending';
-    const member = this.customers.get(agent) ?? { joinedAt: this.world.time, logged: false };
-    this.customers.set(agent, member);
-    this.assignDesk(agent, member);
-    if (!member.logged) {
-      member.logged = true;
-      this.world.log(`${agent.character.name} joined the reception queue.`, 'muted');
-    }
+    if (this.customers.has(agent)) return;
+    this.customers.set(agent, {});
+    this.world.log(`${agent.character.name} joined the reception queue.`, 'muted');
   }
 
   departed(agent: Agent) {
     const member = this.customers.get(agent);
     if (member) this.releaseCustomer(agent, member);
+    const desk = agent.receptionist && this.desks.get(agent.receptionist.prop);
+    if (desk?.staff === agent) this.releaseStaff(desk, agent);
     agent.receptionCheckIn = undefined;
   }
 
   /** Per-frame lifecycle update. Runs before agents so staffing and queues stay coherent. */
-  update(dt: number) {
-    this.syncDesks();
-    if (!this.initialized) return;
+  update() {
+    for (const desk of this.desks.values()) {
+      this.ensureStaff(desk, false);
+      this.updateDesk(desk);
+      if (desk.active && (desk.serviceState !== 'available' || !this.customerAtCounter(desk, desk.active))) {
+        this.resetProcessing(desk);
+      }
+      desk.queue.length = 0;
+    }
+    // Map insertion order is arrival order, including customers temporarily out of line.
     for (const [agent, member] of this.customers) {
       if (!isLive(agent)) {
         this.releaseCustomer(agent, member);
         continue;
       }
-      if (!member.desk || !this.desks.has(member.desk.prop)) this.assignDesk(agent, member);
+      member.index = undefined;
+      if (!onFoot(agent) || !agent.canJoinReceptionQueue) continue;
+      if (!this.reachableHere(agent, member.desk) || member.desk?.serviceState !== 'available') {
+        member.desk = this.findDesk(agent, true) ?? member.desk;
+      }
+      if (this.reachableHere(agent, member.desk) && (member.retryAt ?? 0) <= this.world.time) {
+        member.index = member.desk.queue.length;
+        member.desk.queue.push(agent);
+      }
     }
     for (const desk of this.desks.values()) {
-      this.ensureStaff(desk, false);
-      this.updateDesk(desk, dt);
+      const active = desk.active && this.customers.get(desk.active);
+      if (active?.desk === desk && active.index !== undefined && active.index > 0) {
+        const [customer] = desk.queue.splice(active.index, 1);
+        desk.queue.unshift(customer);
+        desk.queue.forEach((agent, index) => { this.customers.get(agent)!.index = index; });
+      }
+      this.updateHead(desk);
     }
+  }
+
+  process(dt: number, blockedSeconds: ReadonlyMap<CameraActor, number>) {
+    for (const desk of this.desks.values()) this.processDesk(desk, dt, blockedSeconds);
+  }
+
+  needsPowerFrom(room: Room, prop: Prop) {
+    return [...this.desks.values()].some((desk) => desk.room.power !== 'normal' &&
+      this.world.level(room.level)?.power.suppliesRoom(prop, desk.room));
   }
 
   needsMaintenanceRecovery() {
-    return [...this.desks.values()].some(({ prop }) => prop.broken || !prop.powered);
+    for (const { prop, room } of this.desks.values()) if (prop.broken || room.power !== 'normal') return true;
+    return false;
   }
 
-  private syncDesks() {
-    const found = new Map<Prop, Desk>();
-    for (const room of this.world.rooms) for (const prop of room.props) {
-      if (!prop.kind.receptionDesk || !prop.kind.staffedUse) continue;
-      const existing = this.desks.get(prop);
-      found.set(prop, existing?.room === room ? existing : { prop, room, remaining: 0 });
-    }
-    for (const [prop, desk] of this.desks) if (!found.has(prop)) {
-      this.resetProcessing(desk);
-      if (desk.staff) this.releaseStaff(desk, desk.staff, false);
+  needsTerminalRepair() {
+    for (const { prop } of this.desks.values()) if (prop.broken) return true;
+    return false;
+  }
+
+  private syncRoomDesks(room: Room) {
+    const found = new Set(room.props.filter((prop) => prop.kind.receptionDesk && prop.kind.staffedUse));
+    const previous = this.desksByRoom.get(room) ?? [];
+    for (const prop of previous) if (!found.has(prop)) {
+      const desk = this.desks.get(prop)!;
+      if (desk.staff) this.releaseStaff(desk, desk.staff);
       for (const [agent, member] of this.customers) if (member.desk === desk) {
         releaseStaffedPosition(prop, 'customer', agent);
-        prop.setUser(agent, false);
         member.desk = undefined;
       }
-      this.world.log(`Reception desk in the ${desk.room.name} is no longer available.`, 'warn');
+      this.desks.delete(prop);
     }
-    this.desks.clear();
-    for (const [prop, desk] of found) this.desks.set(prop, desk);
+    for (const prop of found) {
+      const desk: Desk = this.desks.get(prop) ?? { prop, room, remaining: 0, queue: [], points: [], headSince: this.world.time };
+      desk.points.length = 0;
+      desk.operatorPoint = staffedPosition(prop, room, 'operator');
+      desk.customerPoint = staffedPosition(prop, room, 'customer');
+      this.desks.set(prop, desk);
+    }
+    if (found.size) this.desksByRoom.set(room, found);
+    else this.desksByRoom.delete(room);
+    // Reuse eligible operators immediately for replacement props, before an idle operator plans an exit.
+    for (const prop of found) {
+      const desk = this.desks.get(prop)!;
+      if (!desk.staff) this.reuseStaff(desk);
+    }
   }
 
-  private assignDesk(agent: Agent, member: Customer) {
-    const candidates = [...this.desks.values()].filter((desk) => desk.room.props.includes(desk.prop));
-    candidates.sort((a, b) =>
-      Number(this.staffAvailable(b) && b.prop.operating) - Number(this.staffAvailable(a) && a.prop.operating) ||
-      this.queueFor(a).length - this.queueFor(b).length);
-    member.desk = candidates[0];
-    if (member.desk) this.queueFor(member.desk).push(agent);
+  private reachableHere(agent: Agent, desk?: Desk): desk is Desk {
+    if (!desk || agent.room !== desk.room) return false;
+    const point = desk.customerPoint;
+    return !!point && desk.room.canReach(agent, point, agent.ghost);
   }
 
-  private queueFor(desk: Desk): Agent[] {
-    return [...this.customers.entries()]
-      .filter(([, member]) => member.desk === desk)
-      .map(([agent, member]) => ({ agent, joinedAt: member.joinedAt }))
-      .sort((a, b) => a.joinedAt - b.joinedAt)
-      .map(({ agent }) => agent);
+  private findDesk(agent: Agent, localOnly: boolean): Desk | undefined {
+    let best: Desk | undefined;
+    for (const desk of this.desks.values()) {
+      if (best) {
+        const service = Number(desk.serviceState === 'available') - Number(best.serviceState === 'available');
+        if (service < 0 || (service === 0 && best.queue.length <= desk.queue.length)) continue;
+      }
+      if (!this.reachableHere(agent, desk) && (localOnly || !this.stepToDesk(agent, desk, 'customer'))) continue;
+      best = desk;
+    }
+    return best;
+  }
+
+  private stepToDesk(agent: Agent, desk: Desk, role: 'operator' | 'customer') {
+    const point = role === 'operator' ? desk.operatorPoint : desk.customerPoint;
+    return point && stepTowardRoom(this.world, agent, desk.room, point);
+  }
+
+  private updateHead(desk: Desk) {
+    const previous = desk.head;
+    desk.head = desk.queue[0];
+    if (desk.head !== previous || desk.serviceState !== 'available' || desk.active) {
+      desk.headSince = this.world.time;
+    } else if (desk.head && this.world.time - desk.headSince >= RECEPTION_TUNING.headWaitSeconds) {
+      const member = this.customers.get(desk.head)!;
+      member.retryAt = this.world.time + RECEPTION_TUNING.headRetrySeconds;
+      member.index = undefined;
+      desk.queue.shift();
+      desk.queue.forEach((agent, index) => { this.customers.get(agent)!.index = index; });
+      desk.head = desk.queue[0];
+      desk.headSince = this.world.time;
+    }
+    if (previous && previous !== desk.head) releaseStaffedPosition(desk.prop, 'customer', previous);
   }
 
   private ensureStaff(desk: Desk, initial: boolean) {
     const existing = desk.staff;
-    if (existing && (!isLive(existing) || scheduleFor(existing.character, this.world.now()) !== 'work')) {
-      const shiftEnded = isLive(existing) && scheduleFor(existing.character, this.world.now()) !== 'work';
-      this.releaseStaff(desk, existing, shiftEnded);
+    if (existing && (existing.receptionist?.prop !== desk.prop || !isLive(existing) ||
+      scheduleFor(existing.character, this.world.now()) !== 'work')) {
+      this.releaseStaff(desk, existing);
     }
-    if (desk.staff) return;
+    if (desk.staff || this.reuseStaff(desk)) return;
     if (desk.replaceAt === undefined) desk.replaceAt = this.world.time + (initial ? 0 : RECEPTION_TUNING.replacementDelay);
     if (this.world.time < desk.replaceAt) return;
-    const point = staffedPosition(desk.prop, desk.room, 'operator');
+    const point = desk.operatorPoint;
     if (!point) {
       desk.replaceAt = this.world.time + RECEPTION_TUNING.unavailableRetry;
       return;
@@ -169,7 +248,7 @@ export class ReceptionSystem {
       position: 'Receptionist',
       accessLevel: String(Math.max(desk.room.level, 1)),
       schedule: receptionistSchedule(this.world.now()),
-    });
+    }, 'reception');
     const receptionist = initial ? this.world.spawn(character, desk.room, point) : this.world.arrive(character, undefined, false);
     if (!receptionist) {
       desk.replaceAt = this.world.time + RECEPTION_TUNING.unavailableRetry;
@@ -179,37 +258,49 @@ export class ReceptionSystem {
       receptionist.receptionCheckIn = 'checked-in';
       receptionist.activity = 'Arriving at reception';
     } else receptionist.activity = 'Working at reception';
-    receptionist.receptionist = { prop: desk.prop, room: desk.room, active: false };
-    reserveStaffedPosition(desk.prop, desk.room, 'operator', receptionist);
-    desk.staff = receptionist;
-    desk.replaceAt = undefined;
+    this.assignStaff(desk, receptionist);
     this.world.log(initial ? `${character.name} took up the reception post in ${desk.room.name}.`
       : `${character.name} was assigned to replace the receptionist in ${desk.room.name}.`, 'muted');
   }
 
-  private releaseStaff(desk: Desk, agent: Agent, leave: boolean) {
+  private assignStaff(desk: Desk, agent: Agent) {
+    agent.receptionist = { prop: desk.prop, room: desk.room };
+    reserveStaffedPosition(desk.prop, desk.room, 'operator', agent);
+    desk.staff = agent;
+    desk.replaceAt = undefined;
+  }
+
+  private reuseStaff(desk: Desk) {
+    const point = desk.operatorPoint;
+    const agent = point && this.world.agents.find((agent) =>
+      agent.character.generatedStaff === 'reception' && !agent.receptionist && onFoot(agent) &&
+      agent.room === desk.room && desk.room.canReach(agent, point) &&
+      scheduleFor(agent.character, this.world.now()) === 'work');
+    if (!agent) return false;
+    agent.setPlan(this.world, []);
+    this.assignStaff(desk, agent);
+    return true;
+  }
+
+  private releaseStaff(desk: Desk, agent: Agent) {
     this.resetProcessing(desk);
-    if (desk.staff === agent) desk.staff = undefined;
+    desk.staff = undefined;
     releaseStaffedPosition(desk.prop, 'operator', agent);
     if (agent.receptionist?.prop === desk.prop) agent.receptionist = undefined;
-    if (leave && isLive(agent)) agent.setPlan(this.world, leaveFacility(agent, this.world));
     desk.replaceAt = this.world.time + RECEPTION_TUNING.replacementDelay;
-    desk.remaining = 0;
-    if (desk.active) desk.active = undefined;
-    desk.prop.setUser(agent, false);
   }
 
   private staffAvailable(desk: Desk): boolean {
     const agent = desk.staff;
     const duty = agent?.receptionist;
-    const point = staffedPosition(desk.prop, desk.room, 'operator');
-    return !!agent && !!duty?.active && onFoot(agent) && !agent.statuses.blocksActions &&
+    const point = desk.operatorPoint;
+    return !!agent && duty?.prop === desk.prop && onFoot(agent) && agent.workingReception &&
       agent.room === desk.room && !!point && distance(agent, point) <= 2 &&
-      desk.room.props.includes(desk.prop) && desk.prop.operating &&
+      desk.prop.operating &&
       scheduleFor(agent.character, this.world.now()) === 'work';
   }
 
-  private updateDesk(desk: Desk, dt: number) {
+  private updateDesk(desk: Desk) {
     if (desk.prop.powered && desk.prop.switchable && !desk.prop.on && !desk.prop.broken) {
       desk.offlineSince ??= this.world.time;
       if (this.world.time - desk.offlineSince >= RECEPTION_TUNING.autoPowerRestoreSeconds) {
@@ -218,7 +309,7 @@ export class ReceptionSystem {
         this.world.log('Reception terminal power was restored automatically.', 'warn');
       }
     } else desk.offlineSince = undefined;
-    const powered = desk.prop.operating && desk.room.props.includes(desk.prop);
+    const powered = desk.prop.operating;
     const available = powered && this.staffAvailable(desk);
     const state = !powered ? 'offline' : available ? 'available' : 'unstaffed';
     if (desk.serviceState !== state) {
@@ -228,54 +319,53 @@ export class ReceptionSystem {
       desk.serviceState = state;
     }
     if (available) desk.hasBeenAvailable = true;
-    const queue = this.queueFor(desk);
-    const customer = queue[0];
-    if (!available || !customer || !onFoot(customer)) {
+  }
+
+  private processDesk(desk: Desk, dt: number, blockedSeconds: ReadonlyMap<CameraActor, number>) {
+    const { head: customer, staff } = desk;
+    if (!staff || !this.staffAvailable(desk) || !customer || !this.customerAtCounter(desk, customer)) {
       this.resetProcessing(desk);
-      if (desk.staff?.receptionist?.active) {
-        desk.staff.activity = powered ? 'Working at reception' : 'Waiting for terminal repairs';
-      }
-      return;
-    }
-    const customerPoint = staffedPosition(desk.prop, desk.room, 'customer');
-    if (!customerPoint || customer.room !== desk.room || distance(customer, customerPoint) > 3) {
-      this.resetProcessing(desk);
-      if (desk.staff) desk.staff.activity = 'Working at reception';
       return;
     }
     const member = this.customers.get(customer)!;
-    if (desk.active !== customer) {
+    if (desk.active !== customer || (blockedSeconds.get(customer) ?? 0) > 0 || (blockedSeconds.get(staff) ?? 0) > 0) {
       this.resetProcessing(desk);
       desk.active = customer;
       desk.remaining = range(desk.prop.kind.staffedUse!.seconds.min, desk.prop.kind.staffedUse!.seconds.max);
-    }
+    } else desk.remaining -= dt;
     customer.activity = `Checking in at reception`;
-    if (desk.staff) desk.staff.activity = `Checking in ${customer.character.name}`;
+    staff.activity = `Checking in ${customer.character.name}`;
     customer.facing = staffedFacing(desk.prop, 'customer') ?? 'back';
-    desk.staff && (desk.staff.facing = staffedFacing(desk.prop, 'operator') ?? 'front');
+    staff.facing = staffedFacing(desk.prop, 'operator') ?? 'front';
     desk.prop.setUser(customer, true);
-    if (desk.staff) desk.prop.setUser(desk.staff, true);
-    desk.remaining -= dt;
-    member.remaining = desk.remaining;
+    desk.prop.setUser(staff, true);
     if (desk.remaining <= 0) {
       customer.receptionCheckIn = 'checked-in';
-      this.world.log(`${desk.staff?.character.name ?? 'Receptionist'} checked in ${customer.character.name}.`, 'ok');
+      this.world.log(`${staff.character.name} checked in ${customer.character.name}.`, 'ok');
       customer.say('♥', 1.5);
       this.releaseCustomer(customer, member);
-      this.resetProcessing(desk);
     }
   }
 
+  private customerAtCounter(desk: Desk, customer: Agent) {
+    return onFoot(customer) && customer.queuingAtReception && customer.room === desk.room &&
+      !!desk.customerPoint && distance(customer, desk.customerPoint) <= 2 &&
+      staffedReservation(desk.prop, 'customer') === customer;
+  }
+
   private resetProcessing(desk: Desk) {
-    if (desk.active) desk.prop.setUser(desk.active, false);
+    if (!desk.active) return;
+    desk.prop.setUser(desk.active, false);
     if (desk.staff) desk.prop.setUser(desk.staff, false);
     desk.active = undefined;
     desk.remaining = 0;
   }
 
   private releaseCustomer(agent: Agent, member: Customer) {
-    if (member.desk) releaseStaffedPosition(member.desk.prop, 'customer', agent);
-    member.desk && member.desk.prop.setUser(agent, false);
+    if (member.desk) {
+      releaseStaffedPosition(member.desk.prop, 'customer', agent);
+      if (member.desk.active === agent) this.resetProcessing(member.desk);
+    }
     this.customers.delete(agent);
   }
 
@@ -283,22 +373,25 @@ export class ReceptionSystem {
   planReceptionist(agent: Agent): Task[] {
     const duty = agent.receptionist;
     const desk = duty && this.desks.get(duty.prop);
-    if (!duty || !desk || desk.staff !== agent) return [wait(1, 'Waiting for a reception assignment')];
+    if (!duty || !desk || desk.staff !== agent) return leaveFacility(agent, this.world);
     if (agent.room !== desk.room) {
-      const step = stepTowardRoom(this.world, agent, desk.room, staffedPosition(desk.prop, desk.room, 'operator') ?? desk.prop);
+      const step = this.stepToDesk(agent, desk, 'operator');
       return step ? [routeTask(step, 'Returning to reception')] : [wait(2, 'Waiting for a route to reception')];
     }
-    const point = staffedPosition(desk.prop, desk.room, 'operator');
+    const point = desk.operatorPoint;
     if (!point) return [wait(2, 'Waiting for a reception station')];
-    return [this.stationTask(agent, desk, point)];
+    if (!desk.room.canReach(agent, point)) return [wait(2, 'Waiting for a route to reception')];
+    return [this.stationTask(desk, point)];
   }
 
-  private stationTask(agent: Agent, desk: Desk, point: Point): Task {
+  private stationTask(desk: Desk, point: Point): Task {
     let walking: Task | undefined;
     const worldRef = this.world;
     return {
       activity: 'Working at reception',
       interruptible: true,
+      exertion: 'working',
+      reception: 'operator',
       start(actor) {
         if (distance(actor, point) > 2) {
           walking = walkTo(point, 'Returning to reception');
@@ -306,36 +399,31 @@ export class ReceptionSystem {
         }
       },
       update(actor, world, dt) {
-        const current = staffedPosition(desk.prop, desk.room, 'operator');
-        if (!current || !desk.room.props.includes(desk.prop) || desk.staff !== actor) {
-          actor.receptionist && (actor.receptionist.active = false);
-          return true;
-        }
-        if (walking && !walking.update(actor, world, dt)) {
-          actor.receptionist && (actor.receptionist.active = false);
-          return false;
+        const current = desk.operatorPoint;
+        if (!current || actor.room !== desk.room || desk.staff !== actor) return true;
+        if (walking) {
+          if (!walking.update(actor, world, dt)) return false;
+          walking.end?.(actor, world);
+          walking = undefined;
         }
         if (distance(actor, current) > 2) {
+          if (!desk.room.canReach(actor, current)) return true;
           walking = walkTo(current, 'Returning to reception');
           walking.start?.(actor, world);
           return false;
         }
         actor.moving = false;
         actor.facing = staffedFacing(desk.prop, 'operator') ?? 'front';
-        if (actor.receptionist) actor.receptionist.active = scheduleFor(actor.character, world.now()) === 'work';
         actor.activity = desk.prop.operating ? (desk.active ? `Checking in ${desk.active.character.name}` : 'Working at reception')
           : 'Waiting for terminal repairs';
         return false;
       },
-      end(actor) {
-        if (actor.receptionist) actor.receptionist.active = false;
+      end: (actor) => {
+        if (desk.staff === actor) this.resetProcessing(desk);
         walking?.end?.(actor, worldRef);
       },
-      cancel(actor) {
-        if (actor.receptionist) actor.receptionist.active = false;
-      },
       reservationValid(actor) {
-        return actor.receptionist?.prop === desk.prop && desk.room.props.includes(desk.prop);
+        return actor.receptionist?.prop === desk.prop && desk.staff === actor;
       },
     };
   }
@@ -347,84 +435,65 @@ export class ReceptionSystem {
       this.requireCheckIn(agent);
       member = this.customers.get(agent)!;
     }
-    if (!member.desk || !this.desks.has(member.desk.prop)) {
-      return [wait(2, 'Waiting for reception')];
+    const reachableHere = this.reachableHere(agent, member.desk);
+    if (!reachableHere || member.desk?.serviceState !== 'available') {
+      const next = this.findDesk(agent, false);
+      if (next !== member.desk && (!reachableHere || next?.serviceState === 'available')) {
+        member.desk = next;
+        member.index = undefined;
+      }
     }
     const desk = member.desk;
-    if (agent.room !== desk.room) {
-      const point = staffedPosition(desk.prop, desk.room, 'customer');
-      const step = point && stepTowardRoom(this.world, agent, desk.room, point);
-      return step ? [routeTask(step, 'Heading to reception')] : [wait(2, 'Waiting for a route to reception')];
+    if (!desk) return [queueWait('Waiting for a route to reception')];
+    if (!this.reachableHere(agent, desk)) {
+      const step = this.stepToDesk(agent, desk, 'customer');
+      return [step ? routeTask(step, 'Heading to reception') : queueWait('Waiting for a route to reception')];
     }
-    const queue = this.queueFor(desk);
-    const index = queue.indexOf(agent);
-    if (index < 0) return [wait(1, 'Waiting for reception')];
-    let point: Point | undefined;
-    let role: 'customer' | undefined;
-    if (index === 0) {
-      point = reserveStaffedPosition(desk.prop, desk.room, 'customer', agent);
-      role = 'customer';
-    } else point = this.queuePoint(desk, index);
-    if (!point) return [wait(1, 'Waiting in the reception queue')];
+    const index = member.index;
+    if (index === undefined) return [queueWait('Waiting for reception')];
+    const point = index === 0 ? reserveStaffedPosition(desk.prop, desk.room, 'customer', agent) : this.queuePoint(desk, index);
+    if (!point) return [queueWait('Waiting in the reception queue')];
     const activity = index === 0 ? 'Heading to reception' : 'Waiting in the reception queue';
-    let walking: Task | undefined;
-    let arrived = distance(agent, point) <= 2;
-    let customerReserved = role === 'customer';
-    const system = this;
-    const release = () => {
-      if (customerReserved) releaseStaffedPosition(desk.prop, 'customer', agent);
-      walking?.end?.(agent, this.world);
-    };
+    const reconsiderAt = this.world.time + RECEPTION_TUNING.unavailableRetry;
+    const walking = distance(agent, point) > 2 ? walkTo(point, activity) : undefined;
+    let arrived = !walking;
+    const valid = () => agent.receptionCheckIn === 'pending' && member.desk === desk &&
+      agent.room === desk.room && member.index === index;
     return [{
       activity,
       interruptible: true,
+      reception: 'customer',
       start(actor, world) {
-        if (!arrived) {
-          walking = walkTo(point!, activity);
-          walking.start?.(actor, world);
-        }
+        walking?.start?.(actor, world);
       },
-      update(actor, world, dt) {
-        if (actor.receptionCheckIn !== 'pending' || !isLive(actor) || system.customers.get(agent)?.desk !== desk) return true;
-        const currentQueue = system.queueFor(desk);
-        const currentIndex = currentQueue.indexOf(agent);
-        const target = currentIndex === 0
-          ? system.reserveCustomer(desk, agent)
-          : system.queuePoint(desk, currentIndex);
-        customerReserved = currentIndex === 0;
-        if (!target) return false;
-        if (distance(point!, target) > 2) return true;
+      update: (actor, world, dt) => {
+        if (desk.serviceState !== 'available' && world.time >= reconsiderAt) return true;
+        const target = index === 0 ? desk.customerPoint : this.queuePoint(desk, index);
+        if (!target || distance(point, target) > 2) return true;
         if (!arrived && walking) {
           if (!walking.update(actor, world, dt)) return false;
           arrived = true;
         }
         if (distance(actor, target) > 2) return true;
-        actor.facing = currentIndex === 0 ? staffedFacing(desk.prop, 'customer') ?? 'back' : actor.facing;
+        if (index === 0) actor.facing = staffedFacing(desk.prop, 'customer') ?? 'back';
         actor.activity = desk.active === actor ? 'Checking in at reception' : 'Waiting in the reception queue';
         return false;
       },
-      end: release,
-      cancel: release,
-      reservationValid(actor) {
-        return actor.receptionCheckIn === 'pending' && isLive(actor) && system.customers.get(actor)?.desk === desk;
+      end: (actor, world) => {
+        if (index === 0) releaseStaffedPosition(desk.prop, 'customer', actor);
+        if (desk.active === actor) this.resetProcessing(desk);
+        walking?.end?.(actor, world);
       },
+      reservationValid: valid,
     }];
   }
 
-  private reserveCustomer(desk: Desk, agent: Agent) {
-    return reserveStaffedPosition(desk.prop, desk.room, 'customer', agent);
-  }
-
   private queuePoint(desk: Desk, index: number): Point | undefined {
-    const customer = staffedPosition(desk.prop, desk.room, 'customer');
+    const customer = desk.customerPoint;
     if (!customer) return undefined;
     const offsets = desk.prop.kind.staffedUse?.queueOffsets ?? [];
-    const queue = this.queueFor(desk);
-    const used = new Set<string>();
-    for (const agent of queue.slice(0, index)) {
-      if (agent.room === desk.room) used.add(`${Math.round(agent.x)},${Math.round(agent.y)}`);
-    }
-    const candidates: Point[] = [];
+    if (desk.points[index - 1]) return desk.points[index - 1];
+    const candidates = desk.points;
     const farthestConfigured = Math.max(0, ...offsets.map(({ x }) => Math.abs(x)));
     for (let attempt = 0; attempt < Math.max(offsets.length, index * 3, 8) && candidates.length < index; attempt++) {
       const configured = offsets[attempt];
@@ -437,7 +506,7 @@ export class ReceptionSystem {
           y: customer.y,
         };
       const point = desk.room.nearbyWalkable(desired, 12, (candidate) =>
-        !used.has(`${Math.round(candidate.x)},${Math.round(candidate.y)}`) &&
+        distance(customer, candidate) >= 18 &&
         candidates.every((other) => distance(other, candidate) >= 18));
       if (point && desk.room.canReach(customer, point)) candidates.push(point);
     }
@@ -449,7 +518,7 @@ export class ReceptionSystem {
     if (agent.receptionist) return `Receptionist · ${agent.receptionist.prop.displayName}`;
     if (agent.receptionCheckIn === 'pending') {
       const member = this.customers.get(agent);
-      return member?.desk ? 'Awaiting reception check-in' : 'Waiting for reception availability';
+      return member?.desk || this.desksByRoom.has(agent.room) ? 'Awaiting reception check-in' : 'Waiting for reception availability';
     }
     if (agent.receptionCheckIn === 'checked-in') return 'Checked in';
     return undefined;
