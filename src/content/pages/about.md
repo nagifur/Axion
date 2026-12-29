@@ -8,7 +8,7 @@ Axion labs is my personal project, a fictional sci-fi universe that I have been 
 
 The main inspiration for it comes from Half-Life, ever since I played it as a kid, I have been amazed by the idea of an underground research facility, and exploring Black Mesa. Especially the chapter "Questionable Ethics" where you get to see the facility experimenting on alien creatures, that may not always be friendly. I wanted to create my own version of that, with my own characters and stories.
 
-You could say its also inspired by the SCP Foundation, that came more of as a coincidence, as I stared to classify my creatures xD. Although I have to say, a big difference is that Axion is not a secret organization, and the public knows about it.
+You could say its also inspired by the SCP Foundation, that came more of as a coincidence, as I started to classify my creatures xD. Although I have to say, a big difference is that Axion is not a secret organization, and the public knows about it.
 
 ## What is this website?
 
