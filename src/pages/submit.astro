@@ -102,7 +102,7 @@ const articleCategories = Array.from(new Set(
                 <option value="5">Level 5</option>
               </select>
             </div>
-            <div class="form-field profile-inline-source field-personnel field-synthetic">
+            <div class="form-field profile-inline-source field-profile">
               <label for="f-height">Height</label>
               <input id="f-height" name="height" type="text" placeholder={"e.g. 5'7\" or {{5'7\"|1.70 m}}"} />
             </div>
@@ -1033,6 +1033,7 @@ const articleCategories = Array.from(new Set(
         statCell('Type', '', 'type'),
         statCell('Species', '', 'species'),
         statCell('Gender', '', 'gender'),
+        statCell('Height', '', 'height'),
         statCell('Age', '', 'age'),
         statCell('Found On', '', 'foundOn'),
         statCell('Trophic Role', '', 'vorePreference', '', 'select'),
@@ -1267,6 +1268,7 @@ const articleCategories = Array.from(new Set(
         `type: ${yamlString(field('type') || 'None')}`,
         `species: ${yamlString(field('species') || 'None')}`,
         `gender: ${yamlString(field('gender') || 'None')}`,
+        `height: ${yamlString(field('height') || 'None')}`,
         `age: ${yamlScalar(field('age') || 'None')}`,
         `foundOn: ${yamlString(field('foundOn') || 'None')}`,
         `profileImage: profile.${profileImageExt}`,

@@ -5,6 +5,7 @@ containmentClass: Ally / Safe / Containment / Maximum Containment
 type: Creature / Object / Phenomenon
 species: Species
 gender: Male / Female / Other / Unknown
+height: 5'8"
 age: -Unknown-
 foundOn: Planet or location found
 profileImage: profile.png
