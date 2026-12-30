@@ -248,7 +248,8 @@ test('camera group connections are deduplicated, floor-local and based on links,
 test('loads the rooms in floor-plan order, level by level', async () => {
   const rooms = await facility();
   assert.deepEqual(rooms.map((room) => room.id), [
-    'level-0-power-room', 'level-0-main-entrance', 'level-0-lookout', 'public-restroom',
+    'level-0-power-room', 'level-0-main-entrance', 'level-0-lookout',
+    'level-1-server-room-a1', 'public-restroom', 'level-1-corridor',
     'level-1-main-entrance', 'level-1-east-corridor', 'level-1-dorms',
     'level-1-pipe-room', 'level-1-power-room', 'level-1-offices', 'level-1-rec-room', 'level-1-cafeteria',
     ...Array.from({ length: 10 }, (_, i) => `level-1-personal-room-${String(i + 1).padStart(2, '0')}`),

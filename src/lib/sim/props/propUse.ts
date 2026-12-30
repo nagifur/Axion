@@ -11,6 +11,7 @@ import type { VoreActor } from '../vore/vore.ts';
 import type { World } from '../world.ts';
 import { roomTypeDefinition, type RoomType } from '../rooms/roomTypes.ts';
 import { scheduleFor } from '../actors/schedule.ts';
+import { canVisitLevel } from '../actors/roster.ts';
 import { changeSatisfaction, onMoraleBreak, recordSatisfaction } from '../actors/satisfaction.ts';
 
 const standingUsers = new WeakMap<Prop, Map<Agent, number>>();
@@ -243,7 +244,7 @@ export function planPropTrip(
 function logWork(agent: Agent, prop: Prop, use: StandingUse, dt: number) {
   let stint = agent.workStint;
   if (stint?.prop !== prop) {
-    const limit = use.stint ? range(use.stint.min, use.stint.max) : Infinity;
+    const limit = use.stint === 'rounds' ? 0 : use.stint ? range(use.stint.min, use.stint.max) : Infinity;
     stint = { prop, worked: 0, limit, previous: stint?.prop ?? stint?.previous };
     agent.workStint = stint;
   }
@@ -269,10 +270,22 @@ function stationPreferences(agent: Agent): StationPreference[] {
   const { prop: current, previous } = stint;
   if (!current) return [(prop) => prop !== previous, any];
   if (stint.worked < stint.limit) return [(prop) => prop === current, any];
+  // The usual first-match search would keep visiting just the first three racks.
+  if (current.kind.standingUse?.stint === 'rounds') {
+    const { props } = agent.room;
+    const start = props.indexOf(current);
+    for (let offset = 1; start >= 0 && offset < props.length; offset++) {
+      const next = props[(start + offset) % props.length];
+      if (next.type === current.type && freeStandingSlots(next, agent.room).some(({ point }) =>
+        agent.room.canReach(agent, point, agent.ghost))) {
+        return [(prop) => prop === next, (prop) => prop !== current];
+      }
+    }
+  }
   return [(prop) => prop !== current && prop !== previous, (prop) => prop !== current];
 }
 
-/** Workstations share ordinary prop routing and reservations, but only on the agent's work floors. */
+/** A visiting role extends work eligibility for that station alone. */
 export function planWork(agent: Agent, world: World, target?: PropTarget): Task[] | undefined {
   agent.updateDarkness();
   if (!onWorkDuty(agent, world) || agent.statuses.avoidsRoom || onMoraleBreak(agent, world.time)) {
@@ -281,10 +294,14 @@ export function planWork(agent: Agent, world: World, target?: PropTarget): Task[
     return undefined;
   }
   const rooms = new Set(workstationRooms(world, agent.character));
+  const role = agent.character.position?.trim().toLowerCase();
+  const eligible = (prop: Prop, room: Room) => rooms.has(room) ||
+    (!!role && prop.kind.standingUse?.visitingRole?.toLowerCase() === role &&
+      !room.cell && room.allowsEntry(agent.character.id) && canVisitLevel(agent.character, room.level));
   const preferences = stationPreferences(agent);
   for (const preferred of preferences) {
     const plan = planTrip(agent, world, (_use, prop, room) =>
-      isWorkstation(prop) && rooms.has(room) && preferred(prop), target);
+      isWorkstation(prop) && eligible(prop, room) && preferred(prop), target);
     if (plan) return plan;
   }
   const stint = agent.workStint;

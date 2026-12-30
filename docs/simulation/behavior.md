@@ -119,7 +119,7 @@ waits for the incumbent to finish an active response before they leave.
 
 ### Workstations
 
-`work_desk` and `work_panel` provide one visible standing workstation each. During
+`work_desk`, `work_panel` and `server_rack` provide one visible standing workstation each. During
 their own scheduled work hours, genuine staff prioritize a free, reachable workstation
 on their work floor over ordinary activities (including standing still).
 A workstation makes its room a workplace, so stations in corridors or entrances count
@@ -140,7 +140,7 @@ eligible station is busy, inaccessible or unavailable, ordinary planning remains
 
 Work uses reserve their slot throughout the approach, face the interaction side on
 arrival, and last 30–60 simulation seconds before the next decision. Only actual use
-counts as working exertion; the approach uses normal walking exertion. Both types
+counts as working exertion; the approach uses normal walking exertion. All three types
 are electric and require power, an intact prop and, if switchable, an on switch.
 They release their slot when a break/lunch/free period begins or equipment stops
 operating, even if the worker is stunned or the work task is interrupted.
@@ -154,8 +154,15 @@ artwork behavior.
 
 #### Rotating between stations
 
+Server racks use `stint: 'rounds'`. After one 30–60 second check, workers move
+to the next available rack in the room's prop placement order, wrapping around
+at the end. They skip offline, broken, reserved and unreachable racks. The
+`visitingRole: 'Technician'` setting lets technicians include racks on other
+floors in their work search. It grants no additional clearance and leaves
+ordinary desks and panels on their usual work floors.
+
 Workers keep returning to the same station session after session until they have
-worked there for its `stint` (1–3 simulation minutes for both current types), then
+worked there for its timed `stint` (1–3 simulation minutes for desks and panels), then
 look for a different free station. They first skip both their current and previous
 station, so three or more stations are visited in turn instead of alternating
 between two, then accept the previous one. Stations are usually scarcer than

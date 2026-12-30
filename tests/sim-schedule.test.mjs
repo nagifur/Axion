@@ -439,6 +439,55 @@ test('staff reach and use authored work desks in the real lab layout', async (t)
   assert.equal(agent.room.props.find((prop) => prop.type === 'work_desk').look, 'occupied');
 });
 
+test('a visiting technician reaches Level 1 and checks all eight racks before repeating', async (t) => {
+  t.mock.method(Math, 'random', () => 0.5);
+  const rooms = (await loadFacility()).map((data) => new Room(data));
+  const world = new World({ rooms, roster: [], now: () => at(9) });
+  const start = world.room('level-4-gallery');
+  const room = world.room('level-1-server-room-a1');
+  const racks = room.props.filter((prop) => prop.type === 'server_rack');
+  assert.equal(racks.length, 8);
+  const tech = world.spawn({ ...character('4'), position: 'Technician ' }, start, start.elevator.front);
+  const order = [];
+  for (let i = 0; i < 1600 && order.length < 9; i++) {
+    world.update(0.5);
+    if (tech.needsExertion !== 'working') continue;
+    assert.equal(tech.room.id, room.id);
+    assert.equal(tech.activity, 'Checking a server rack');
+    const index = racks.findIndex((prop) => prop.look === 'occupied');
+    assert.ok(index >= 0);
+    if (order.at(-1) !== index) order.push(index);
+  }
+  assert.deepEqual(order, [0, 1, 2, 3, 4, 5, 6, 7, 0]);
+  assert.equal(freeStandingSlots(racks[0], room).length, 0);
+  world.level(1).startEvent('blackout');
+  world.update(0.1);
+  assert.equal(racks[0].look, 'off');
+  assert.notEqual(tech.needsExertion, 'working');
+});
+
+test('visiting technicians skip unavailable racks and cannot claim unrelated desks or bypass clearance', (t) => {
+  t.mock.method(Math, 'random', () => 0.5);
+  const room = makeRoom('servers', 1, [workstation('work_desk'), workstation('server_rack', 15),
+    workstation('server_rack', 45), workstation('server_rack', 75)], 'work');
+  const world = new World({ rooms: [room, makeRoom('upstairs', 2, [], 'work')], roster: [], now: () => at(9) });
+  const tech = world.spawn({ ...character('2'), position: 'Technician' }, room, { x: 65, y: 65 });
+  const [, , first, broken, last] = room.props;
+  broken.break();
+  assert.deepEqual(stationsWorked(world, tech, 70), [first, last]);
+  tech.setPlan(world, []);
+  first.setOn(false);
+  last.setOn(false);
+  assert.equal(planWork(tech, world)[0].activity, 'Stepping away');
+  assert.equal(planWork(tech, world), undefined);
+  first.setOn(true);
+  tech.character.accessLevel = '0';
+  assert.equal(planWork(tech, world), undefined);
+  tech.character.accessLevel = '2';
+  tech.character.position = 'Researcher';
+  assert.equal(planWork(tech, world), undefined);
+});
+
 test('a world keeps its initial room membership when the caller changes its room list', () => {
   const office = makeRoom('office', 1);
   const rooms = [office];

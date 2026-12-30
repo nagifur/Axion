@@ -480,16 +480,21 @@ test('a creature that sees its cell door stuck open breaks out, roams, and can b
   assert.deepEqual(world.actorsIn(home), []);
   assert.equal(creature.home.cell.creatureId, creature.character.id, 'the cell stays reserved');
 
-  // Stick the way through the main entrance open as well, so it can run.
-  for (const id of [hall.id, 'level-3-main-entrance']) {
-    const room = world.room(id);
-    room.power = 'off';
-    for (const door of room.doors) if (!door.cell && world.passageDoorFor(door)) world.passageDoorFor(door).open = 1;
-  }
+  // Keep the route to the exterior open and close the passage behind the escapee.
+  // Random rolls for lighting on other floors must not decide whether it backtracks.
+  const entrance = world.room('level-3-main-entrance');
+  const power = world.room('level-3-power-room');
+  entrance.power = 'off';
+  const passage = (to) => world.passageDoorFor(entrance.doors.find((door) => door.to?.room === to.id));
+  passage(hall).open = 1;
+  passage(power).open = 1;
+  setRandomSource(() => 0.25);
   const visited = new Set();
   for (let i = 0; i < 3000 && !creature.escaped; i++) {
     world.update(0.1);
     visited.add(creature.room.id);
+    if (creature.alpha === 1 && creature.room === entrance) passage(hall).open = 0;
+    if (creature.alpha === 1 && creature.room === power) passage(power).open = 0;
     assert.ok(!creature.room.cell, 'never slips into a cell, including its own');
     if (creature.alpha === 1 && !creature.escaping) assert.ok(creature.room.isWalkable(creature));
     if (creature.onCamera) assert.ok(world.actorsIn(creature.room).includes(creature));

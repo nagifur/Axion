@@ -32,11 +32,14 @@ export interface StandingUse extends PropActivity {
   positions: readonly number[];
   /** Work uses are scheduled duties, not leisure interactions. */
   purpose?: 'work';
+  /** This job may also use the station outside its usual work floor, within clearance. */
+  visitingRole?: string;
   /**
    * Work only: seconds spent at one station before the worker looks for a different one.
+   * 'rounds' moves to the next matching station in placement order after each session.
    * Without it, workers stay at the station for as long as it remains available.
    */
-  stint?: { min: number; max: number };
+  stint?: { min: number; max: number } | 'rounds';
 }
 
 /** A standing use that assigns a vacant personal room of `roomType` (see `PropType.checkIn`). */
@@ -236,6 +239,12 @@ export const PROP_TYPES: Record<string, PropType> = {
   },
   work_desk: { asset: 'work_desk', electric: true, standingUse: workstation('Working at a desk') },
   work_panel: { asset: 'work_panel', electric: true, standingUse: workstation('Working at a panel') },
+  server_rack: {
+    asset: 'server_rack',
+    electric: true,
+    interactionSide: 'bottom',
+    standingUse: { ...workstation('Checking a server rack'), visitingRole: 'Technician', stint: 'rounds' },
+  },
   // Breakable through the broken row of their sheets.
   glass: { asset: 'glass', ...glassPane({ x: 3, y: 30, w: 91, h: 37 }) },
   glass_half: { asset: 'glass_half', ...glassPane({ x: 25, y: 30, w: 46, h: 37 }) },
