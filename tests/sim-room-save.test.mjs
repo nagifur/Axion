@@ -10,11 +10,11 @@ import { ROOM_LAYOUT_SAVE_PATH } from '../src/lib/sim/editor/propEditor.ts';
 import { loadFacility } from '../src/lib/sim/rooms/roomLoader.ts';
 import { Room } from '../src/lib/sim/rooms/room.ts';
 
-async function setup(t) {
+async function setup(t, name = 'test-room') {
   const root = await realpath(await mkdtemp(path.join(tmpdir(), 'axion-room-save-')));
   t.after(() => rm(root, { recursive: true, force: true }));
   const assets = path.join(root, 'src/sim_assets');
-  const folder = path.join(assets, 'rooms', 'test-room');
+  const folder = path.join(assets, 'rooms', name);
   for (const dir of [folder, path.join(assets, 'props'), path.join(assets, 'items')]) {
     await mkdir(dir, { recursive: true });
   }
@@ -76,6 +76,13 @@ test('room saves replace only props/items, reload correctly, and suppress only t
   assert.equal(await plugin.handleHotUpdate({ file, read: async () => `${text}\n` }), undefined);
   assert.deepEqual(await request({ room: 'test-room', layout: { props: [], items: [] } }), { status: 204, text: '' });
   assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), { ...original, props: [], items: [] });
+});
+
+test('room saves accept underscored template folders such as t_junction', async (t) => {
+  const { file, request } = await setup(t, 'test_room');
+  const layout = { props: [], items: [{ type: 'can', x: 5, y: 5 }] };
+  assert.deepEqual(await request({ room: 'test_room', layout }), { status: 204, text: '' });
+  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')).items, layout.items);
 });
 
 test('room saves validate layouts and require same-origin JSON PUT without changing the file on failure', async (t) => {

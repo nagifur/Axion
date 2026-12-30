@@ -1,0 +1,35 @@
+{
+  "name": "Corridor",
+  "roomType": "corridor",
+  "level": 1,
+  "props": [
+    {
+      "type": "light",
+      "x": 488,
+      "y": 32
+    },
+    {
+      "type": "light",
+      "x": 238,
+      "y": 32
+    }
+  ],
+  "items": [],
+  "doors": {
+    "north": {
+      "clearance": 1
+    }
+  },
+  "instances": [
+    {
+      "id": "level-1-corridor",
+      "level": 1,
+      "exits": {
+        "east": {
+          "room": "level-1-main-entrance",
+          "door": "west"
+        }
+      }
+    }
+  ]
+}

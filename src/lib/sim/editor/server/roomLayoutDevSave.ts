@@ -9,7 +9,7 @@ export function roomLayoutDevSave(root = process.cwd()) {
   const assets = path.resolve(root, 'src/sim_assets');
   return devJsonSave('axion:room-layout-dev-save', ROOM_LAYOUT_SAVE_PATH, async (data) => {
     if (!data || typeof data !== 'object' || !('room' in data) || typeof data.room !== 'string' ||
-      !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(data.room) || !('layout' in data) ||
+      !/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/.test(data.room) || !('layout' in data) ||
       !data.layout || typeof data.layout !== 'object' || !('props' in data.layout) || !('items' in data.layout) ||
       !Array.isArray(data.layout.props) || !Array.isArray(data.layout.items)) {
       throw new SaveRequestError(400, 'Send a room folder name and a layout with props and items arrays.');
