@@ -55,7 +55,7 @@ to the nearest of the six profile stats (half of eight racks hides exactly three
 Each character record has a stable field order, independent of camera, render time,
 and simulation randomness. Losing more capacity hides more of that order; restoring it
 reveals the same fields in reverse. The profile replaces unavailable values with `???`,
-and any matching HUD meter becomes an unknown readout instead of showing stale numbers.
+and the matching [HUD bar](#selected-actor-vitals-hud) is hatched instead of showing a stale level.
 Camera navigation, identity, live activity, and status effects remain available. The
 file panel reports the online rack count during an outage, even without a selection.
 
@@ -415,6 +415,9 @@ and slides it away.
   mana only shows for actors with magic capacity. Stamina appears as soon as it
   drops below full and hides once it has fully recharged.
   [Satisfaction](behavior.md#satisfaction) has no bar; the file panel lists its value and mood.
+  During a [data outage](#character-data-outages) a masked bar keeps its size and place but
+  shows a neutral hatch (`.is-unavailable`) with no fill, trail or text. Outages never add
+  bars: `shownFor` still decides which ones appear.
   Lost HP leaves a pale trail that
   holds for `TRAIL_HOLD_MS`, then catches up (`trailFraction`).
 - **Status rows** list `statusBadges(actor.statuses.active)`: the effect's popup icon

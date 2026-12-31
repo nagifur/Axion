@@ -107,8 +107,15 @@ test('the file and HUD share outage masking and restore current readings without
   assert.equal(rows.children.filter((row) => row.children[1].textContent === '???').length, 3);
   render(0, 32);
   assert.equal(stats(), rows, 'outages do not rebuild the selected file');
-  assert.deepEqual(meters().map((meter) => meter.textContent), ['Health: ???', 'Stamina: ???', 'Mana: ???']);
-  assert.ok(meters().every((meter) => meter.getAttribute('role') === null && meter.children.length === 0));
+  const masked = () => meters().map((meter) => meter.getAttribute('aria-label'));
+  assert.deepEqual(masked(), ['Health: ???'], 'an outage does not bring up bars that are normally hidden');
+  const [hidden] = meters();
+  assert.match(hidden.className, /\bis-major is-unavailable\b/, 'a masked bar keeps its size');
+  assert.deepEqual([hidden.textContent, hidden.children.length, hidden.getAttribute('aria-valuenow')], ['', 0, null]);
+  spendStamina(agent, 1);
+  render(0, 40);
+  assert.deepEqual(masked(), ['Health: ???', 'Stamina: ???'], 'a spent pool still shows up, masked');
+  recoverStamina(agent.stats, 10);
 
   agent.stats.hp.current = 38;
   agent.statuses.apply('scared');

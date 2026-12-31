@@ -66,6 +66,7 @@ export interface VitalReading {
   tier: VitalTier;
 }
 
+/** A bar whose stat the data servers can't supply; it keeps its place but carries no value. */
 interface UnavailableVital {
   definition: VitalBarDefinition;
   unavailable: true;
@@ -75,9 +76,9 @@ function vitalTier(tiers: readonly VitalTier[], fraction: number): VitalTier {
   return tiers.find((tier) => fraction >= tier.from) ?? tiers[tiers.length - 1];
 }
 
-/** The bars an actor shows right now, with their fill and colour. */
+/** The bars an actor shows right now, with their fill and colour. An outage masks bars but never adds any. */
 export function readVitals(actor: CameraActor, unavailable?: ReadonlySet<keyof LiveStats>): (VitalReading | UnavailableVital)[] {
-  return VITAL_BARS.filter((bar) => unavailable?.has(bar.stat) || (bar.shownFor?.(actor) ?? true)).map((definition) => {
+  return VITAL_BARS.filter((bar) => bar.shownFor?.(actor) ?? true).map((definition) => {
     if (unavailable?.has(definition.stat)) return { definition, unavailable: true };
     const { current, max } = actor.stats[definition.stat];
     const fraction = max > 0 ? Math.min(1, Math.max(0, current / max)) : 0;
@@ -245,11 +246,7 @@ export class VitalsHud {
       // Showing or hiding stamina must not reset the health damage trail.
       this.barList.replaceChildren(...readings.map((reading) => {
         const stat = reading.definition.stat;
-        if ('unavailable' in reading) {
-          const node = el('div', 'monitor-vitals-unavailable', `${reading.definition.label}: ${UNAVAILABLE_STAT}`);
-          node.setAttribute('data-stat', stat);
-          return node;
-        }
+        if ('unavailable' in reading) return this.createUnavailableBar(reading.definition);
         const existing = previous.get(stat);
         const bar = existing?.max === reading.max ? existing : this.createBar(reading, now);
         this.bars.set(stat, bar);
@@ -261,6 +258,14 @@ export class VitalsHud {
       const bar = this.bars.get(reading.definition.stat);
       if (bar) this.updateBar(bar, reading, now, elapsed);
     }
+  }
+
+  private createUnavailableBar({ stat, label, size }: VitalBarDefinition) {
+    const node = el('div', `monitor-vitals-bar is-${size} is-unavailable`);
+    node.setAttribute('role', 'img');
+    node.setAttribute('aria-label', `${label}: ${UNAVAILABLE_STAT}`);
+    node.setAttribute('data-stat', stat);
+    return node;
   }
 
   private createBar({ definition, max, fraction }: VitalReading, now: number): BarView {

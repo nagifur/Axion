@@ -413,10 +413,6 @@ main:has(> .monitor-page){ max-width:1640px }
 .monitor-vitals-where:empty{ display:none }
 
 .monitor-vitals-bars{ display:flex; flex-direction:column; gap:4px; padding:2px }
-.monitor-vitals-unavailable{
-  padding:1px var(--space-2); border:1px dashed currentColor; border-radius:var(--radius);
-  color:var(--feed-text); text-shadow:var(--vitals-outline);
-}
 .monitor-vitals-bar{
   --vital-color:var(--feed-ok);
   position:relative; overflow:hidden; border-radius:var(--radius);
@@ -434,6 +430,10 @@ main:has(> .monitor-page){ max-width:1640px }
 .monitor-vitals-trail{ background:color-mix(in srgb, var(--vital-color) 40%, var(--feed-text)); opacity:0.7 }
 /* Pulses only while the stat is critical. */
 .monitor-vitals-bar.is-critical .monitor-vitals-fill{ animation:monitor-vitals-pulse .9s ease-in-out infinite }
+/* No data from the servers: the empty track is hatched in a neutral tone, so it can't read as a level or a health colour. */
+.monitor-vitals-bar.is-unavailable{
+  background-image:repeating-linear-gradient(135deg, color-mix(in srgb, var(--feed-text) 42%, transparent) 0 2px, transparent 2px 6px);
+}
 
 .monitor-vitals-statuses{ display:flex; flex-direction:column; margin:0; padding:0; overflow:hidden; list-style:none }
 .monitor-vitals-statuses:empty{ display:none }
