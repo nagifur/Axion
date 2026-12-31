@@ -501,6 +501,9 @@ when a level's floor shade was hand-picked:
 "level-6": { "base": "#7a5cff", "dark": "#2b1d66", "glow": "#ffe14d" }
 ```
 
+Level 1 pins `glow` to the navy wall trim used in its existing room art, so
+rooms painted with the magenta key get the same blue strips.
+
 To add a level, add a `level-<n>` palette. Rooms on a level with key colours but
 no palette fail to load with an error naming the missing palette.
 
