@@ -1,10 +1,10 @@
 import type { Agent, Task } from '../actors/agent.ts';
 import type { Prop } from './prop.ts';
 import type { CheckInUse, PropActivity, StandingUse } from './propTypes.ts';
-import { random, range } from '../random.ts';
+import { pick, random, range } from '../random.ts';
 import type { Door, Point, Room } from '../rooms/room.ts';
 import { assignRoom, ownedRoom, vacantRoom } from '../rooms/roomAssignments.ts';
-import { stepTowardRoom, workstationRooms } from '../facility/routing.ts';
+import { routesTowardPoints, stepTowardRoom, workstationRooms } from '../facility/routing.ts';
 import { wait, walkTo } from '../actors/tasks.ts';
 import { exitThroughDoor, rideElevatorOut } from '../facility/transport.ts';
 import type { VoreActor } from '../vore/vore.ts';
@@ -178,10 +178,11 @@ export function useStandingProp(prop: Prop): Task {
         agent.moving = false;
         agent.facing = prop.interactionFacing;
         prop.setUser(agent, true);
+        if (work) beginWork(agent, prop, use);
         refreshStatuses(agent, use);
         return false;
       }
-      if (work) logWork(agent, prop, use, dt);
+      if (work && agent.workStint?.prop === prop) agent.workStint.worked += dt;
       refreshStatuses(agent, use);
       remaining -= dt;
       if (remaining > 0) return false;
@@ -240,73 +241,112 @@ export function planPropTrip(
   return planTrip(agent, world, accepts, target);
 }
 
-/** Moving to a different station starts a fresh stint; the station left behind is remembered. */
-function logWork(agent: Agent, prop: Prop, use: StandingUse, dt: number) {
-  let stint = agent.workStint;
-  if (stint?.prop !== prop) {
-    const limit = use.stint === 'rounds' ? 0 : use.stint ? range(use.stint.min, use.stint.max) : Infinity;
-    stint = { prop, worked: 0, limit, previous: stint?.prop ?? stint?.previous };
-    agent.workStint = stint;
-  }
-  stint.worked += dt;
-}
-
-type StationPreference = (prop: Prop) => boolean;
+const WORKSTATION_ROTATION = {
+  // Most recent first. The number of penalties is also the per-worker history limit.
+  recentUse: [9, 7, 5, 4, 3, 2, 1, 0.5],
+  otherRoom: 4,
+  extraHop: 2,
+  otherFloor: 8,
+};
 
 /** A short in-place break that frees a station for a colleague when every other one is taken. */
 const STEP_AWAY = { activity: 'Stretching', seconds: { min: 10, max: 25 } };
 
-/**
- * Station choices, most to least preferred. Mid-stint a worker sticks to their
- * station. Once the stint is over they look for one that is neither their current nor previous
- * station (so three stations rotate instead of ping-ponging), then any other one. With every
- * other station taken they step away for a short stretch (`STEP_AWAY`), freeing theirs for a
- * colleague, and afterwards take whichever is free, preferring anything but the one they just left.
- */
-function stationPreferences(agent: Agent): StationPreference[] {
-  const stint = agent.workStint;
-  const any = () => true;
-  if (!stint) return [any];
-  const { prop: current, previous } = stint;
-  if (!current) return [(prop) => prop !== previous, any];
-  if (stint.worked < stint.limit) return [(prop) => prop === current, any];
-  // The usual first-match search would keep visiting just the first three racks.
-  if (current.kind.standingUse?.stint === 'rounds') {
-    const { props } = agent.room;
-    const start = props.indexOf(current);
-    for (let offset = 1; start >= 0 && offset < props.length; offset++) {
-      const next = props[(start + offset) % props.length];
-      if (next.type === current.type && freeStandingSlots(next, agent.room).some(({ point }) =>
-        agent.room.canReach(agent, point, agent.ghost))) {
-        return [(prop) => prop === next, (prop) => prop !== current];
+function beginWork(agent: Agent, prop: Prop, use: StandingUse) {
+  if (agent.workTrip?.prop === prop) agent.propTrip = undefined;
+  if (agent.workStint?.prop === prop) return;
+  const limit = use.stint ? range(use.stint.min, use.stint.max) : Infinity;
+  agent.workStint = { room: agent.room, prop, worked: 0, limit };
+  const history = agent.workHistory;
+  const prior = history.indexOf(prop);
+  if (prior !== -1) history.splice(prior, 1);
+  history.unshift(prop);
+  if (history.length > WORKSTATION_ROTATION.recentUse.length) history.pop();
+}
+
+/** Score reachable stations once per new choice, not once per travel hop. */
+function chooseWorkstation(
+  agent: Agent, world: World, eligible: (prop: Prop, room: Room) => boolean, exclude?: Prop,
+): PropDestination<Door | Room> | undefined {
+  const { recentUse, otherRoom, extraHop, otherFloor } = WORKSTATION_ROTATION;
+  const best: PropDestination<Door | Room>[] = [];
+  let bestCost = Infinity;
+  const consider = (cost: number, destination: PropDestination<Door | Room>) => {
+    if (cost > bestCost) return;
+    if (cost < bestCost) {
+      bestCost = cost;
+      best.length = 0;
+    }
+    best.push(destination);
+  };
+  const pending: (PropTarget & { occupancy: StandingUse; points: Point[]; cost: number })[] = [];
+  const pointsByRoom = new Map<Room, Point[]>();
+  for (const room of [agent.room, ...world.rooms.filter((room) => room !== agent.room)]) {
+    const local = room === agent.room;
+    const travelCost = local ? 0 : otherRoom + (room.level === agent.room.level ? 0 : otherFloor);
+    if (travelCost > bestCost) continue;
+    for (const prop of room.props) {
+      const occupancy = prop.kind.standingUse;
+      if (occupancy?.purpose !== 'work' || prop === exclude || prop.occupant || !eligible(prop, room)) continue;
+      const cost = travelCost + (recentUse[agent.workHistory.indexOf(prop)] ?? 0);
+      if (cost > bestCost) continue;
+      const points = freeStandingSlots(prop, room).map(({ point }) => point);
+      if (local) {
+        const point = points.find((point) => room.canReach(agent, point, agent.ghost));
+        if (point) consider(cost, { kind: 'use', room, prop, point, occupancy });
+      } else if (points.length) {
+        pending.push({ room, prop, occupancy, points, cost });
       }
     }
   }
-  return [(prop) => prop !== current && prop !== previous, (prop) => prop !== current];
+  for (const { room, points, cost } of pending) {
+    if (cost > bestCost) continue;
+    const targets = pointsByRoom.get(room) ?? [];
+    targets.push(...points);
+    pointsByRoom.set(room, targets);
+  }
+  const routes = routesTowardPoints(world, agent, pointsByRoom);
+  for (const { room, prop, occupancy, points, cost } of pending) {
+    let nearest: ReturnType<typeof routes.get>;
+    for (const point of points) {
+      const route = routes.get(point);
+      if (route && (!nearest || route.hops < nearest.hops)) nearest = route;
+    }
+    if (nearest) consider(cost + (nearest.hops - 1) * extraHop,
+      { kind: 'travel', room, prop, occupancy, step: nearest.step });
+  }
+  return best.length > 1 ? pick(best) : best[0];
 }
 
 /** A visiting role extends work eligibility for that station alone. */
 export function planWork(agent: Agent, world: World, target?: PropTarget): Task[] | undefined {
   agent.updateDarkness();
-  if (!onWorkDuty(agent, world) || agent.statuses.avoidsRoom || onMoraleBreak(agent, world.time)) {
+  if (!onWorkDuty(agent, world)) {
     if (target) agent.propTrip = undefined;
     agent.workStint = undefined;
     return undefined;
   }
+  if (agent.statuses.avoidsRoom || onMoraleBreak(agent, world.time)) return undefined;
   const rooms = new Set(workstationRooms(world, agent.character));
   const role = agent.character.position?.trim().toLowerCase();
   const eligible = (prop: Prop, room: Room) => rooms.has(room) ||
     (!!role && prop.kind.standingUse?.visitingRole?.toLowerCase() === role &&
       !room.cell && room.allowsEntry(agent.character.id) && canVisitLevel(agent.character, room.level));
-  const preferences = stationPreferences(agent);
-  for (const preferred of preferences) {
-    const plan = planTrip(agent, world, (_use, prop, room) =>
-      isWorkstation(prop) && eligible(prop, room) && preferred(prop), target);
-    if (plan) return plan;
-  }
+  const toStation = (station: PropTarget) => findPropDestination(agent, world,
+    (_use, prop, room) => isWorkstation(prop) && eligible(prop, room),
+    (room, point) => stepTowardRoom(world, agent, room, point), station);
+  const continuing = target && toStation(target);
+  if (continuing) return followDestination(agent, continuing);
+  if (target) agent.propTrip = undefined;
+
+  if (agent.workStint && !agent.workStint.room.props.includes(agent.workStint.prop)) agent.workStint = undefined;
   const stint = agent.workStint;
-  if (!stint?.prop || stint.worked < stint.limit) return undefined;
-  agent.workStint = { ...stint, prop: undefined, previous: stint.prop };
+  const finished = stint && stint.worked >= stint.limit;
+  const destination = (stint && !finished ? toStation(stint) : undefined) ??
+    chooseWorkstation(agent, world, eligible, stint?.prop);
+  if (destination) return followDestination(agent, destination);
+  if (!finished) return undefined;
+  agent.workStint = undefined;
   return [
     walkTo(agent.room.randomFloorPoint(random, agent), 'Stepping away'),
     wait(range(STEP_AWAY.seconds.min, STEP_AWAY.seconds.max), STEP_AWAY.activity, 'front'),
@@ -324,6 +364,10 @@ function planTrip(
     if (target) agent.propTrip = undefined;
     return undefined;
   }
+  return followDestination(agent, destination);
+}
+
+function followDestination(agent: Agent, destination: PropDestination<Door | Room>): Task[] {
   const { prop, room, occupancy } = destination;
   if (destination.kind === 'travel') {
     agent.propTrip = { room, prop };
@@ -332,7 +376,7 @@ function planTrip(
       : rideElevatorOut(destination.step);
     return [task];
   }
-  agent.propTrip = undefined;
+  agent.propTrip = isWorkstation(prop) ? { room, prop } : undefined;
   if (standingUseOf(prop) && !prop.kind.occupancy) return [useStandingProp(prop)];
   const walk = walkTo(destination.point, headingTo(prop));
   return [{

@@ -21,7 +21,7 @@ function* firstSteps<S>(
   steps: (location: Location) => { next: Location; step: S }[],
 ) {
   const key = ({ room, point }: Location) => `${room.id}:${point ? room.floorArea(point) : 'all'}`;
-  const queue: { location: Location; first?: S }[] = [{ location: start }];
+  const queue: { location: Location; hops: number; first?: S }[] = [{ location: start, hops: 0 }];
   const seen = new Set([key(start)]);
   for (let i = 0; i < queue.length; i++) {
     const current = queue[i];
@@ -30,8 +30,9 @@ function* firstSteps<S>(
       if (seen.has(nextKey)) continue;
       seen.add(nextKey);
       const first = current.first ?? step;
-      yield { next, first };
-      queue.push({ location: next, first });
+      const hops = current.hops + 1;
+      yield { next, first, hops };
+      queue.push({ location: next, first, hops });
     }
   }
 }
@@ -120,6 +121,27 @@ export function stepsTowardRooms(world: World, agent: Agent, destinations: reado
   for (const { next, first } of firstSteps(start, travelEdges(world, agent.character, agent.room, agent))) {
     if (!pending.delete(next.room)) continue;
     routes.set(next.room, first);
+    if (!pending.size) break;
+  }
+  return routes;
+}
+
+/** Shortest hop count and first step to each reachable remote point, in one traversal. */
+export function routesTowardPoints(world: World, agent: Agent, destinations: ReadonlyMap<Room, readonly Point[]>) {
+  const pending = new Map(destinations);
+  const routes = new Map<Point, { step: Door | Room; hops: number }>();
+  if (!pending.size) return routes;
+  const start = { room: agent.room, point: agent.ghost ? undefined : agent };
+  for (const { next, first, hops } of firstSteps(start, travelEdges(world, agent.character, agent.room, agent))) {
+    const points = pending.get(next.room);
+    if (!points) continue;
+    const unreachable = points.filter((point) => {
+      if (!reachable(next, point, agent)) return true;
+      routes.set(point, { step: first, hops });
+      return false;
+    });
+    if (unreachable.length) pending.set(next.room, unreachable);
+    else pending.delete(next.room);
     if (!pending.size) break;
   }
   return routes;

@@ -154,24 +154,27 @@ artwork behavior.
 
 #### Rotating between stations
 
-Server racks use `stint: 'rounds'`. After one 30–60 second check, workers move
-to the next available rack in the room's prop placement order, wrapping around
-at the end. They skip offline, broken, reserved and unreachable racks. The
-`visitingRole: 'Technician'` setting lets technicians include racks on other
-floors in their work search. It grants no additional clearance and leaves
-ordinary desks and panels on their usual work floors.
-
 Workers keep returning to the same station session after session until they have
-worked there for its timed `stint` (1–3 simulation minutes for desks and panels), then
-look for a different free station. They first skip both their current and previous
-station, so three or more stations are visited in turn instead of alternating
-between two, then accept the previous one. Stations are usually scarcer than
-workers, so if every other station is taken the worker steps away for a short stretch
+worked there for its timed `stint` (1–3 simulation minutes for desks, panels and
+server racks), then look for a different free station. Each worker remembers the
+last eight distinct prop instances they actually used, not the stations they only
+approached or reserved. Recent use makes a station less desirable; the penalty
+decreases as the worker uses other stations. A nearby workroom with unused
+stations can beat a room full of recently used stations, but more travel hops
+and changing floors cost more. `WORKSTATION_ROTATION` in `propUse.ts` defines
+these costs. Ties use the simulation random source, with no placement-order cycle.
+The `visitingRole: 'Technician'` setting lets technicians consider server racks
+on other floors without granting extra clearance or opening unrelated desks and panels.
+
+If no alternative is available, the worker steps away for a short stretch
 (`STEP_AWAY` in `propUse.ts`, 10–25 s), freeing their station for a waiting colleague,
-and then takes whichever station is free, preferring any but the one they left.
-The current stint lives on `Agent.workStint` (its `prop` is empty while stepped away)
-and restarts after a break, lunch or the end of the work day; trips for food or drink
-do not reset it. Omit `stint` to keep workers at one station indefinitely.
+and may return if it is still the best available station. Breaks, lunch and the
+end of the work day reset `Agent.workStint` but keep `Agent.workHistory`. Needs
+and other short interruptions do not reset either, and a planned trip resumes
+if the station is still usable and reachable. The history is cleared when the
+employee leaves the facility. A replacement prop is a different station;
+moving an existing prop in the editor does not change its identity. Omit `stint`
+to keep workers at one station while it remains available.
 
 To add another workstation, use the shared `workstation(activity)` helper in
 `PROP_TYPES` (30–60 s sessions, 1–3 min stints, one slot), or spell out the capabilities,

@@ -338,6 +338,8 @@ export class World {
     if (agent.removed) return;
     agent.releaseStaffEscort(this);
     agent.removed = true;
+    agent.workStint = undefined;
+    agent.workHistory.length = 0;
     this.reception.departed(agent);
     agent.setPlan(this, []);
     this.removeFromCamera(agent);

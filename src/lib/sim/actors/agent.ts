@@ -17,6 +17,7 @@ import { VoreState, insideActivity } from '../vore/voreState.ts';
 import type { Exertion } from './needs.ts';
 import type { Crowd } from './crowd.ts';
 import type { Creature } from './creature.ts';
+import { isWorkstation, onWorkDuty, type PropTarget } from '../props/propUse.ts';
 
 // Agent state and the task runner. The tasks themselves live in tasks.ts, conversation.ts,
 // items/itemTasks.ts and facility/transport.ts; choosing what to do next lives in planning.ts
@@ -112,12 +113,14 @@ export class Agent {
   held = false;
   /** Currently hidden inside a prop, or travelling voluntarily to one. */
   insideProp?: Prop;
-  propTrip?: { room: Room; prop: Prop };
-  /**
-   * Time worked at the current workstation, its stint limit, and the station worked before it.
-   * `prop` is undefined while the worker has stepped away to free their station for someone else.
-   */
-  workStint?: { prop?: Prop; worked: number; limit: number; previous?: Prop };
+  propTrip?: PropTarget;
+  workStint?: PropTarget & { worked: number; limit: number };
+  /** Actual workstation use, most recent instance first; survives a stint reset. */
+  readonly workHistory: Prop[] = [];
+
+  get workTrip(): PropTarget | undefined {
+    return this.propTrip && isWorkstation(this.propTrip.prop) ? this.propTrip : undefined;
+  }
   spot?: Spot;
   /** Loose item this agent is on their way to pick up, so others leave it to them. */
   curiousAbout?: Item;
@@ -436,6 +439,10 @@ export class Agent {
     if (!this.motion.ranThisFrame && !this.dead) recoverStamina(this.stats, dt);
     this.motion.ranThisFrame = false;
     this.fadeEffects(dt);
+    if ((this.workStint || this.workTrip) && !onWorkDuty(this, world)) {
+      this.workStint = undefined;
+      if (this.workTrip) this.propTrip = undefined;
+    }
     this.dropLostReservations(world);
 
     if (this.statuses.blocksActions || (dt > 0 && blockedSeconds >= dt)) {
@@ -445,7 +452,7 @@ export class Agent {
     dt = Math.max(0, dt - blockedSeconds);
 
     const interrupt = planInterrupt(this, world, this.task);
-    if (interrupt) this.setPlan(world, interrupt);
+    if (interrupt) this.setPlan(world, interrupt, !!this.workTrip);
     if (!this.task) this.startNextTask(world);
     if (this.statuses.blocksActions) return;
     const task = this.task;

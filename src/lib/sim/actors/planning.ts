@@ -8,7 +8,7 @@ import { planRepair } from '../facility/repairs.ts';
 import { planDisposalResponse, planSecurity } from '../facility/security.ts';
 import { planEscortedStaff, planStaffEscort } from '../facility/trespass.ts';
 import { planRemainsDisposal } from '../vore/remainsDisposal.ts';
-import { isWorkstation, planPropTrip, planWork } from '../props/propUse.ts';
+import { planPropTrip, planWork } from '../props/propUse.ts';
 import { roomTypeDefinition } from '../rooms/roomTypes.ts';
 import { planNeeds } from './needsPlanning.ts';
 import { planCreatureCare } from './creatureCare.ts';
@@ -60,7 +60,7 @@ export function planNext(agent: Agent, world: World): Task[] {
   }
   const needs = planNeeds(agent, world);
   if (needs) {
-    agent.propTrip = undefined;
+    if (!agent.workTrip) agent.propTrip = undefined;
     return needs;
   }
   if (agent.receptionCheckIn === 'pending' && !agent.receptionist) {
@@ -70,7 +70,7 @@ export function planNext(agent: Agent, world: World): Task[] {
   if (agent.receptionist || agent.character.generatedStaff === 'reception') return world.reception.planReceptionist(agent);
   const light = planPersonalLight(agent);
   if (light) {
-    agent.propTrip = undefined;
+    if (!agent.workTrip) agent.propTrip = undefined;
     return light;
   }
   if (agent.security) {
@@ -80,14 +80,13 @@ export function planNext(agent: Agent, world: World): Task[] {
   // Bodily upkeep, creature care and maintenance can also preempt ordinary tasks via planInterrupt.
   const voluntary = planCreatureCare(agent, world) ?? planVoluntaryTask(agent, world);
   if (voluntary) {
-    agent.propTrip = undefined;
+    if (!agent.workTrip) agent.propTrip = undefined;
     return voluntary;
   }
   // During work hours, workstations outrank every leisure choice, including a half-finished leisure prop trip.
-  const trip = agent.propTrip;
-  const work = planWork(agent, world, trip && isWorkstation(trip.prop) ? trip : undefined);
+  const work = planWork(agent, world, agent.workTrip);
   if (work) return work;
-  if (agent.propTrip) {
+  if (agent.propTrip && !agent.workTrip) {
     const leisure = planPropTrip(agent, world, agent.propTrip);
     if (leisure) return leisure;
   }
