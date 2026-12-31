@@ -1,11 +1,11 @@
 import type { Agent, Task } from './agent.ts';
 import { generateNpc } from './npc.ts';
-import { scheduleAt, scheduleFor, type ScheduleBlock } from './schedule.ts';
+import { scheduleFor, shiftSchedule } from './schedule.ts';
 import { range } from '../random.ts';
 import type { Point, Room } from '../rooms/room.ts';
 import { distance } from '../rooms/navMap.ts';
 import { stepTowardRoom } from '../facility/routing.ts';
-import { exitThroughDoor, leaveFacility, rideElevatorOut } from '../facility/transport.ts';
+import { leaveFacility, travelStep } from '../facility/transport.ts';
 import { staffedFacing, staffedPosition, staffedReservation, reserveStaffedPosition, releaseStaffedPosition } from '../props/staffedInteractions.ts';
 import type { Prop } from '../props/prop.ts';
 import { wait, walkTo } from './tasks.ts';
@@ -18,15 +18,7 @@ export const RECEPTION_TUNING = {
   headWaitSeconds: 25,
   headRetrySeconds: 12,
   queueSpacing: 36,
-  dayShift: { start: '06:00', end: '18:00' },
-  nightShift: { start: '18:00', end: '06:00' },
 };
-
-function receptionistSchedule(date: Date): readonly ScheduleBlock[] {
-  const dayShift: readonly ScheduleBlock[] = [{ ...RECEPTION_TUNING.dayShift, period: 'work' }];
-  const nightShift: readonly ScheduleBlock[] = [{ ...RECEPTION_TUNING.nightShift, period: 'work' }];
-  return scheduleAt(dayShift, date) === 'work' ? dayShift : nightShift;
-}
 
 interface Desk {
   prop: Prop;
@@ -52,18 +44,12 @@ interface Customer {
   retryAt?: number;
 }
 
-const isLive = (agent: Agent) => !agent.removed && !agent.dead && !agent.swallowed && !agent.leaving;
-
 function onFoot(agent: Agent) {
-  return isLive(agent) && agent.exposed && !agent.transporting && !agent.statuses.blocksActions &&
+  return agent.active && agent.exposed && !agent.transporting && !agent.statuses.blocksActions &&
     !agent.staffEscort && !agent.conversation && !agent.sitting;
 }
 
 const queueWait = (activity: string): Task => ({ ...wait(1, activity), reception: 'customer' });
-
-function routeTask(step: Exclude<ReturnType<typeof stepTowardRoom>, undefined>, activity: string): Task {
-  return 'inside' in step ? exitThroughDoor(step, 1, activity) : { ...rideElevatorOut(step), activity };
-}
 
 /** Owns reception staffing, FIFO queues and the check-in lifecycle for each staffed prop. */
 export class ReceptionSystem {
@@ -117,7 +103,7 @@ export class ReceptionSystem {
     }
     // Map insertion order is arrival order, including customers temporarily out of line.
     for (const [agent, member] of this.customers) {
-      if (!isLive(agent)) {
+      if (!agent.active) {
         this.releaseCustomer(agent, member);
         continue;
       }
@@ -232,7 +218,7 @@ export class ReceptionSystem {
 
   private ensureStaff(desk: Desk, initial: boolean) {
     const existing = desk.staff;
-    if (existing && (existing.receptionist?.prop !== desk.prop || !isLive(existing) ||
+    if (existing && (existing.receptionist?.prop !== desk.prop || !existing.active ||
       scheduleFor(existing.character, this.world.now()) !== 'work')) {
       this.releaseStaff(desk, existing);
     }
@@ -247,7 +233,7 @@ export class ReceptionSystem {
     const character = generateNpc(this.nextBadge++, {
       position: 'Receptionist',
       accessLevel: String(Math.max(desk.room.level, 1)),
-      schedule: receptionistSchedule(this.world.now()),
+      schedule: shiftSchedule(this.world.now()),
     }, 'reception');
     const receptionist = initial ? this.world.spawn(character, desk.room, point) : this.world.arrive(character, undefined, false);
     if (!receptionist) {
@@ -376,7 +362,7 @@ export class ReceptionSystem {
     if (!duty || !desk || desk.staff !== agent) return leaveFacility(agent, this.world);
     if (agent.room !== desk.room) {
       const step = this.stepToDesk(agent, desk, 'operator');
-      return step ? [routeTask(step, 'Returning to reception')] : [wait(2, 'Waiting for a route to reception')];
+      return step ? [travelStep(this.world, step, 'Returning to reception')] : [wait(2, 'Waiting for a route to reception')];
     }
     const point = desk.operatorPoint;
     if (!point) return [wait(2, 'Waiting for a reception station')];
@@ -447,7 +433,7 @@ export class ReceptionSystem {
     if (!desk) return [queueWait('Waiting for a route to reception')];
     if (!this.reachableHere(agent, desk)) {
       const step = this.stepToDesk(agent, desk, 'customer');
-      return [step ? routeTask(step, 'Heading to reception') : queueWait('Waiting for a route to reception')];
+      return [step ? travelStep(this.world, step, 'Heading to reception') : queueWait('Waiting for a route to reception')];
     }
     const index = member.index;
     if (index === undefined) return [queueWait('Waiting for reception')];

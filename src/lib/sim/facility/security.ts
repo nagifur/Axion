@@ -2,11 +2,11 @@ import type { Agent, Task } from '../actors/agent.ts';
 import type { Creature } from '../actors/creature.ts';
 import { approachCreature } from '../actors/creatureReactions.ts';
 import { distance } from '../rooms/navMap.ts';
-import type { Door, Room } from '../rooms/room.ts';
+import type { Room } from '../rooms/room.ts';
 import { stepTowardRoom } from './routing.ts';
 import { wait, walkTo } from '../actors/tasks.ts';
 import { recordSatisfaction } from '../actors/satisfaction.ts';
-import { exitThroughDoor, leaveFacility, rideElevatorOut } from './transport.ts';
+import { leaveFacility, rideElevatorOut, travelStep } from './transport.ts';
 import type { World } from '../world.ts';
 import { planRemainsDisposal } from '../vore/remainsDisposal.ts';
 import { planRepair } from './repairs.ts';
@@ -31,22 +31,18 @@ export function postPoint(room: Room) {
   return room.canReach(lift.front, beside) ? beside : lift.front;
 }
 
-function travel(step: Door | Room, activity: string, speed = 1): Task {
-  return 'inside' in step ? exitThroughDoor(step, speed, activity) : { ...rideElevatorOut(step), activity };
-}
-
 function pursue(agent: Agent, world: World, creature: Creature): Task | undefined {
   const activity = `Pursuing ${creature.character.name}`;
   if (agent.room === creature.room && agent.room.canReach(agent, creature)) {
     return approachCreature(creature, CAPTURE_REACH, activity, PURSUIT_SPEED);
   }
   const step = stepTowardRoom(world, agent, creature.room, creature, { sameLevelOnly: true });
-  return step && travel(step, activity, PURSUIT_SPEED);
+  return step && travelStep(world, step, activity, PURSUIT_SPEED);
 }
 
 function escortHome(agent: Agent, world: World, creature: Creature): Task {
   const step = stepTowardRoom(world, agent, creature.home);
-  return step ? travel(step, `Escorting ${creature.character.name} to ${creature.home.name}`)
+  return step ? travelStep(world, step, `Escorting ${creature.character.name} to ${creature.home.name}`)
     : wait(2, `Waiting for a passage to ${creature.home.name}`);
 }
 
@@ -95,7 +91,7 @@ function holdPost(agent: Agent, world: World, duty: SecurityDuty): Task[] {
   const at = postPoint(post);
   if (agent.room !== post || !post.canReach(agent, at)) {
     const step = stepTowardRoom(world, agent, post, at);
-    return [step ? travel(step, 'Returning to the elevator post') : wait(2, 'Waiting for a route to the elevator post')];
+    return [step ? travelStep(world, step, 'Returning to the elevator post') : wait(2, 'Waiting for a route to the elevator post')];
   }
   if (distance(agent, at) > 1) return [walkTo(at, 'Returning to the elevator post')];
   duty.containmentClearance = undefined;

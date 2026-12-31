@@ -15,11 +15,12 @@ export const DEFAULT_SCHEDULE: readonly ScheduleBlock[] = [
   { start: '08:00', end: '17:00', period: 'work' },
 ];
 
-const DAY_WATCH: readonly ScheduleBlock[] = [{ start: '06:00', end: '18:00', period: 'work' }];
-const NIGHT_WATCH: readonly ScheduleBlock[] = [{ start: '18:00', end: '06:00', period: 'work' }];
+const DAY_SHIFT: readonly ScheduleBlock[] = [{ start: '06:00', end: '18:00', period: 'work' }];
+const NIGHT_SHIFT: readonly ScheduleBlock[] = [{ start: '18:00', end: '06:00', period: 'work' }];
 
-export function securitySchedule(date: Date): readonly ScheduleBlock[] {
-  return scheduleAt(DAY_WATCH, date) === 'work' ? DAY_WATCH : NIGHT_WATCH;
+/** The twelve-hour shift covering `date`, for posts staffed around the clock (security, reception). */
+export function shiftSchedule(date: Date): readonly ScheduleBlock[] {
+  return scheduleAt(DAY_SHIFT, date) === 'work' ? DAY_SHIFT : NIGHT_SHIFT;
 }
 
 /** Keys are personnel filename slugs. An override replaces the shared schedule. */

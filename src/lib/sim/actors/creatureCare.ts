@@ -4,7 +4,7 @@ import { CREATURE_CARE, isCaretaker } from './creatureCareTuning.ts';
 import { approachCreature } from './creatureReactions.ts';
 import { planLocalService, type RepairTarget } from '../facility/repairs.ts';
 import { stepTowardRoom } from '../facility/routing.ts';
-import { headToNextRoom, rideElevatorOut } from '../facility/transport.ts';
+import { travelStep } from '../facility/transport.ts';
 import { distance } from '../rooms/navMap.ts';
 import type { Point, Room } from '../rooms/room.ts';
 import type { World } from '../world.ts';
@@ -69,8 +69,7 @@ export function planCreatureCare(agent: Agent, world: World): Task[] | undefined
     if (room === agent.room) return undefined;
     const step = stepTowardRoom(world, agent, room, point);
     if (!step) return undefined;
-    return [Object.assign('inside' in step ? headToNextRoom(world, step) : rideElevatorOut(step),
-      assignment, { creatureCare: true as const })];
+    return [Object.assign(travelStep(world, step), assignment, { creatureCare: true as const })];
   };
   const refillJobs = world.rooms.flatMap((room) => room.props.flatMap((prop) => {
     if (!prop.kind.creatureProvision || !prop.needsRefill ||

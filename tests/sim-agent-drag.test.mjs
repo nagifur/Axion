@@ -3,7 +3,7 @@ import test, { beforeEach } from 'node:test';
 import { cellDoorAt, dropTarget, placeAgent } from '../src/lib/sim/monitoring/agentDrag.ts';
 import { wait } from '../src/lib/sim/actors/tasks.ts';
 import { startConversation } from '../src/lib/sim/actors/conversation.ts';
-import { enterThroughDoor, exitThroughDoor, rideElevatorOut } from '../src/lib/sim/facility/transport.ts';
+import { enterThroughDoor, exitThroughDoor, rideElevatorOut, travelStep } from '../src/lib/sim/facility/transport.ts';
 import { loadRoom } from '../src/lib/sim/rooms/roomLoader.ts';
 import { propImage } from '../src/lib/sim/rooms/roomAssets.ts';
 import { LIGHTS_OFF_SECONDS, Room } from '../src/lib/sim/rooms/room.ts';
@@ -569,7 +569,7 @@ test('waiting at a closed door permits pickup, but crossing an open door does no
   assert.equal(dropTarget(world, agent, { x: 150, y: 150 }).kind, 'invalid');
 });
 
-async function elevatorDragSetup(t) {
+async function elevatorDragSetup(t, ride = () => rideElevatorOut()) {
   t.mock.method(Math, 'random', () => 0.5);
   const room = new Room(await loadRoom('level-0-main-entrance'));
   const world = new World({ roster: [], rooms: [room] });
@@ -584,7 +584,7 @@ async function elevatorDragSetup(t) {
   const originalRequest = elevator.request.bind(elevator);
   elevator.request = (...args) => (request = originalRequest(...args));
   agent.leaving = true;
-  agent.setPlan(world, [rideElevatorOut()]);
+  agent.setPlan(world, [ride(world)]);
   world.update(0.1);
   assert.equal(request, undefined, 'still walking across the room');
   assert.equal(agent.draggable, true);
@@ -640,6 +640,16 @@ for (const release of ['cancel', 'invalid']) {
     assert.equal(agent.draggable, false);
   });
 }
+
+test('an elevator hop with its own activity text still locks pickup at boarding', async (t) => {
+  const upstairs = new Room(await loadRoom('level-3-main-entrance'));
+  const { world, agent, request } = await elevatorDragSetup(t, (world) => travelStep(world, upstairs, 'Returning to post'));
+  assert.equal(agent.task.activity, 'Returning to post');
+  for (let i = 0; i < 100 && agent.activity !== 'Taking the elevator'; i++) world.update(0.1);
+  assert.equal(request.board, true);
+  assert.equal(agent.layer, 'room');
+  assert.equal(agent.draggable, false);
+});
 
 test('previewing other floors leaves the agent in the source room until a valid drop', async () => {
   const { world, room, destination, agent } = await setup('level-3-checkpoint');

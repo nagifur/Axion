@@ -266,6 +266,13 @@ export function headToNextRoom(world: World, door: Door, speedMul = 1): Task {
   return exitThroughDoor(door, speedMul, `Heading to the ${world.room(door.to!.room)?.name ?? 'next room'}`);
 }
 
+/** One hop of a longer trip, as returned by the routing helpers: through a door, or by elevator to another floor. */
+export function travelStep(world: World, step: Door | Room, activity?: string, speedMul = 1): Task {
+  const task = 'inside' in step ? headToNextRoom(world, step, speedMul) : rideElevatorOut(step);
+  // Assigned, not spread: a spread would freeze the live `draggable` getter.
+  return activity === undefined ? task : Object.assign(task, { activity });
+}
+
 export function enterThroughDoor(door: Door): Task {
   return {
     activity: 'Arriving',
@@ -348,7 +355,7 @@ function preferredExitTrip(agent: Agent, world: World, hasExit: boolean): Task |
   });
   const trip = weightedPick(preferred);
   if (!trip) return undefined;
-  return 'inside' in trip.step ? headToNextRoom(world, trip.step) : rideElevatorOut(trip.step);
+  return travelStep(world, trip.step);
 }
 
 /** Tasks that take the agent out of the facility: through this room's way out, or towards the nearest room with one. */

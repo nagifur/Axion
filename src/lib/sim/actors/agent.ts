@@ -212,6 +212,11 @@ export class Agent {
       this.leaving || !!this.staffEscort || this.meetingNeeds;
   }
 
+  /** Still part of the facility's staff on camera: alive, not swallowed, and neither gone nor on the way out. */
+  get active() {
+    return !this.removed && !this.dead && !this.swallowed && !this.leaving;
+  }
+
   /** The task being run, or the next one queued while between tasks. */
   private get currentOrNextTask(): Task | undefined {
     return this.task ?? this.plan[0];

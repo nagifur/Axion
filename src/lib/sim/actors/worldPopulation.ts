@@ -5,7 +5,7 @@ import type { Door, Room } from '../rooms/room.ts';
 import type { Agent } from './agent.ts';
 import { distance } from '../rooms/navMap.ts';
 import { canVisitLevel, type SimCharacter, type SimImpostor } from './roster.ts';
-import { scheduleFor, securitySchedule } from './schedule.ts';
+import { scheduleFor, shiftSchedule } from './schedule.ts';
 import { postPoint } from '../facility/security.ts';
 import type { World } from '../world.ts';
 import { roomPreference, roomTypeDefinition } from '../rooms/roomTypes.ts';
@@ -20,7 +20,6 @@ const WORK_ROOM_START_CHANCE = 0.85;
 const EXTERNAL_ENTRANCE_REPAIR_SECONDS = 90;
 type Entrance = { room: Room; door: Door; weight: number };
 
-const presentGuard = (agent: Agent) => !agent.removed && !agent.dead && !agent.swallowed && !agent.leaving;
 const canAct = (agent: Agent) => agent.exposed && !agent.transporting && !agent.statuses.blocksActions && !agent.staffEscort;
 
 /** Staff availability, guard assignments and arrival decisions. World performs the actual transfers. */
@@ -113,13 +112,13 @@ export class WorldPopulation {
 
   private updatePost(world: World, post: Room, guards: Agent[], initial: boolean) {
     for (const guard of guards) {
-      if (!presentGuard(guard) && guard.security) {
+      if (!guard.active && guard.security) {
         guard.releaseTarget();
         guard.security.relieved = true;
       }
     }
-    const assigned = guards.find((agent) => presentGuard(agent) && !agent.security?.relief);
-    const incoming = guards.find((agent) => presentGuard(agent) && agent.security?.relief);
+    const assigned = guards.find((agent) => agent.active && !agent.security?.relief);
+    const incoming = guards.find((agent) => agent.active && agent.security?.relief);
     const onShift = (agent: Agent) => scheduleFor(agent.character, world.now()) === 'work';
     if (incoming?.security) {
       if (!assigned) {
@@ -142,7 +141,7 @@ export class WorldPopulation {
     if ((this.postRetryAt.get(post) ?? 0) > world.time) return assigned;
     // Guards are cleared for their post and for the floor where they can eat and drink.
     const character = generateNpc(this.nextNpcBadge++, {
-      position: 'Security guard', accessLevel: String(Math.max(post.level, provisionLevel(world))), schedule: securitySchedule(world.now()),
+      position: 'Security guard', accessLevel: String(Math.max(post.level, provisionLevel(world))), schedule: shiftSchedule(world.now()),
     }, 'security');
     const guard = initial ? world.spawn(character, post, postPoint(post)) : world.arrive(character);
     if (!guard) {

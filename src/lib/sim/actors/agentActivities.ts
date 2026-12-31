@@ -6,7 +6,7 @@ import { pick, random, range, weightedPick } from '../random.ts';
 import { rest, wait, walkTo } from './tasks.ts';
 import { getFromDispenser, pickUp, retrieveItem, setDownItem, storeItem, useItem } from '../items/itemTasks.ts';
 import { startConversation } from './conversation.ts';
-import { headToNextRoom, leaveFacility, rideElevatorOut } from '../facility/transport.ts';
+import { headToNextRoom, leaveFacility, rideElevatorOut, travelStep } from '../facility/transport.ts';
 import { DEFAULT_BEHAVIOR } from './roster.ts';
 import { planPropTrip } from '../props/propUse.ts';
 import { roomTypeDefinition } from '../rooms/roomTypes.ts';
@@ -37,8 +37,7 @@ export const AGENT_ACTIVITIES: AgentActivity[] = [
   {
     id: 'go-to-work',
     weight: ({ workStep, darkness }) => workStep && !darkness ? 12 : 0,
-    build: ({ workStep, world }) => !workStep ? null
-      : 'inside' in workStep ? [headToNextRoom(world, workStep)] : [rideElevatorOut(workStep)],
+    build: ({ workStep, world }) => workStep ? [travelStep(world, workStep)] : null,
   },
   {
     id: 'follow-room-routine',
@@ -47,7 +46,7 @@ export const AGENT_ACTIVITIES: AgentActivity[] = [
       const trip = weightedPick(roomTrips);
       if (!trip) return null;
       if ('checkIn' in trip) return planPropTrip(agent, world, undefined, trip.checkIn) ?? null;
-      return ['inside' in trip.step ? headToNextRoom(world, trip.step) : rideElevatorOut(trip.step)];
+      return [travelStep(world, trip.step)];
     },
   },
   {

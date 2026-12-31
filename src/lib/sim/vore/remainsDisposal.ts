@@ -86,7 +86,7 @@ export function planRemainsDisposal(agent: Agent, world: World): Task[] | undefi
     const task = 'inside' in destination.step
       ? exitThroughDoor(destination.step, 1, DISPOSAL_TRAVEL_ACTIVITY)
       : rideElevatorOut(destination.step);
-    return [{ ...task, remainsDisposal: 'travel' }];
+    return [Object.assign(task, { remainsDisposal: 'travel' as const })];
   }
 
   const { point, remains, prop } = destination;

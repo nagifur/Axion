@@ -8,7 +8,7 @@ import type { Door, Point, Room } from '../rooms/room.ts';
 import { canVisitLevel } from '../actors/roster.ts';
 import { stepTowardRoom, stepTowardWork } from './routing.ts';
 import { walkTo } from '../actors/tasks.ts';
-import { headToNextRoom, rideElevatorOut } from './transport.ts';
+import { travelStep } from './transport.ts';
 import type { World } from '../world.ts';
 import { tryElectricalShock } from '../props/electrical.ts';
 import { recordSatisfaction } from '../actors/satisfaction.ts';
@@ -223,9 +223,8 @@ function dispatchRepair(agent: Agent, world: World, maintenance: boolean,
   }
   const { target, step } = found;
   agent.workOrderClearance = Math.max(agent.workOrderClearance ?? -1, orderClearance(target));
-  // Object.assign keeps transport getters (e.g. draggable) live.
-  return [Object.assign('inside' in step ? headToNextRoom(world, step) : rideElevatorOut(step),
-    { repairTarget: target, activity: `Heading to ${SERVICES[target.kind].verb} the ${targetName(target)} in the ${target.room.name}` })];
+  const activity = `Heading to ${SERVICES[target.kind].verb} the ${targetName(target)} in the ${target.room.name}`;
+  return [Object.assign(travelStep(world, step, activity), { repairTarget: target })];
 }
 
 /** With the work order done, head back to a cleared floor; the order's clearance lapses on arrival. */
@@ -236,8 +235,7 @@ function returnFromWorkOrder(agent: Agent, world: World): Task[] | undefined {
     return undefined;
   }
   const step = stepTowardWork(world, agent.character, agent.room, agent);
-  return step && [Object.assign('inside' in step ? headToNextRoom(world, step) : rideElevatorOut(step),
-    { activity: 'Returning from a work order' })];
+  return step && [travelStep(world, step, 'Returning from a work order')];
 }
 
 /** Maintenance repairs and refills equipment; security can take breaker reset orders only. */

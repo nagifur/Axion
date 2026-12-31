@@ -81,6 +81,15 @@ test('configured operator and customer points are reachable on opposite sides of
   assert.ok(staffedPosition(mirrored, lobby, 'customer'));
 });
 
+test('mirroring a staffed prop swaps its left and right positions without turning them upside down', () => {
+  const position = { side: 'left', position: 0.25, gap: 6, offset: { x: 3, y: 2 }, facing: 'right' };
+  const prop = { type: 'desk', bounds: { x: 100, y: 200, w: 40, h: 80 }, kind: { staffedUse: { positions: { operator: position } } } };
+  const openFloor = { props: [prop], nearbyWalkable: (point) => point };
+  assert.deepEqual(staffedPosition(prop, openFloor, 'operator'), { x: 97, y: 222 });
+  prop.flip = true;
+  assert.deepEqual(staffedPosition(prop, openFloor, 'operator'), { x: 143, y: 222 });
+});
+
 test('arrivals queue FIFO, visibly check in, and resume after an interruption', () => {
   const lobby = room();
   const world = new World({ rooms: [lobby], roster: [], now: day });
