@@ -158,20 +158,27 @@ Workers keep returning to the same station session after session until they have
 worked there for its timed `stint` (1–3 simulation minutes for desks, panels and
 server racks), then look for a different free station. Each worker remembers the
 last eight distinct prop instances they actually used, not the stations they only
-approached or reserved. Recent use makes a station less desirable; the penalty
-decreases as the worker uses other stations. A nearby workroom with unused
-stations can beat a room full of recently used stations, but more travel hops
-and changing floors cost more. `WORKSTATION_ROTATION` in `propUse.ts` defines
-these costs. Ties use the simulation random source, with no placement-order cycle.
+approached or reserved. The station just completed is excluded until the worker
+finds an alternative or steps away. All eligible, reachable alternatives enter a
+weighted draw using the simulation random source, not just tied first choices.
+In `WORKSTATION_ROTATION` (`propUse.ts`), `recentUse` sets the weight by history
+position (most recent first, with unused stations at 1). `otherRoom` multiplies
+the weight for a remote station, `extraHop` applies once for each hop beyond the
+first, and `otherFloor` further reduces the weight for a station on another floor.
+This favors local work without ruling out another workroom, especially when its
+stations are less recently used.
 The `visitingRole: 'Technician'` setting lets technicians consider server racks
 on other floors without granting extra clearance or opening unrelated desks and panels.
 
 If no alternative is available, the worker steps away for a short stretch
 (`STEP_AWAY` in `propUse.ts`, 10–25 s), freeing their station for a waiting colleague,
-and may return if it is still the best available station. Breaks, lunch and the
-end of the work day reset `Agent.workStint` but keep `Agent.workHistory`. Needs
-and other short interruptions do not reset either, and a planned trip resumes
-if the station is still usable and reachable. The history is cleared when the
+and can return if no other station opens up. Breaks, lunch and the end of the
+work day reset `Agent.workStint`, discard planned workstation trips, and release
+workstation reservations even while the worker is held by the player. They keep
+`Agent.workHistory`. Conversations release the current reservation but retain
+the planned workstation destination, which is rechecked for availability,
+eligibility and reachability before resuming. Needs and other short interruptions
+do not reset the stint or history. The history is cleared when the
 employee leaves the facility. A replacement prop is a different station;
 moving an existing prop in the editor does not change its identity. Omit `stint`
 to keep workers at one station while it remains available.

@@ -430,6 +430,16 @@ export class Agent {
     if (this.task) this.activity = this.task.activity;
   }
 
+  /** Validate workstation duty and task reservations without advancing or replacing the plan. */
+  checkReservations(world: World) {
+    const trip = this.workTrip;
+    if ((this.workStint || trip) && !onWorkDuty(this, world)) {
+      this.workStint = undefined;
+      if (trip) this.propTrip = undefined;
+    }
+    this.dropLostReservations(world);
+  }
+
   update(world: World, dt: number, blockedSeconds = 0) {
     this.updateDarkness();
     this.finishDeath(world);
@@ -439,11 +449,7 @@ export class Agent {
     if (!this.motion.ranThisFrame && !this.dead) recoverStamina(this.stats, dt);
     this.motion.ranThisFrame = false;
     this.fadeEffects(dt);
-    if ((this.workStint || this.workTrip) && !onWorkDuty(this, world)) {
-      this.workStint = undefined;
-      if (this.workTrip) this.propTrip = undefined;
-    }
-    this.dropLostReservations(world);
+    this.checkReservations(world);
 
     if (this.statuses.blocksActions || (dt > 0 && blockedSeconds >= dt)) {
       if (!this.incapacitated) this.idleElapsed = (this.idleElapsed + Math.max(0, dt)) % (IDLE_FRAME_SECONDS * 2);

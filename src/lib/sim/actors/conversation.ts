@@ -47,7 +47,7 @@ export function breakOffConversation(agent: Agent, world: World) {
   const other = conversation.initiator === agent ? conversation.partner : conversation.initiator;
   if (other.conversation === conversation) {
     leaveConversation(conversation, other);
-    other.setPlan(world, []);
+    other.setPlan(world, [], !!other.workTrip);
   }
 }
 
@@ -105,7 +105,7 @@ export function startConversation(agent: Agent, partner: Agent, world: World, im
   if (!meet) return null;
 
   const conversation: Conversation = { initiator: agent, partner, started: false, ended: false, elapsed: 0 };
-  partner.setPlan(world, [listen(conversation)]);
+  partner.setPlan(world, [listen(conversation)], !!partner.workTrip);
   const tasks = immediate
     ? [talk(conversation, range(6, 12))]
     : [walkTo(meet, `Going to talk to ${partner.character.name}`), talk(conversation, range(6, 12))];

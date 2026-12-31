@@ -460,9 +460,13 @@ export class World {
     this.reception.update();
     this.crowd.beginFrame(this);
 
+    for (const agent of [...this.rides.riders(), ...this.vore.swallowedAgents()]) {
+      if (!agent.removed && (agent.workStint || agent.workTrip)) agent.checkReservations(this);
+    }
     // The snapshot keeps people who left the camera mid-step (swallowed, say), so each turn rechecks eligibility.
     for (const agent of [...this.agents]) {
       if (!this.skipsUpdate(agent)) this.updateAgent(agent, dt, blockedSeconds.get(agent) ?? 0);
+      else if (!agent.removed && (agent.workStint || agent.workTrip)) agent.checkReservations(this);
     }
 
     this.reception.process(dt, blockedSeconds);

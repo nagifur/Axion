@@ -56,7 +56,7 @@ export function reactToCreatures(agent: Agent, world: World): boolean {
   if (reaction === 'look' || reaction === 'pet') {
     agent.say('?', 1.5);
     world.log(`${agent.character.name} spotted the loose ${creatureName(creature)} and got curious.`, 'muted');
-    agent.setPlan(world, reaction === 'look' ? lookAt(creature) : tryToPet(creature));
+    agent.setPlan(world, reaction === 'look' ? lookAt(creature) : tryToPet(creature), !!agent.workTrip);
   } else {
     scare(agent, world, creature, `${agent.character.name} panicked at the sight of the loose ${creatureName(creature)} in the ${agent.room.name}.`);
   }

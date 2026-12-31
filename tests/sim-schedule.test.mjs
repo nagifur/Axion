@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Agent } from '../src/lib/sim/actors/agent.ts';
-import { replenishNeed } from '../src/lib/sim/actors/needs.ts';
+import { NEED_IDS, replenishNeed } from '../src/lib/sim/actors/needs.ts';
 import { leaveFacility } from '../src/lib/sim/facility/transport.ts';
 import { AGENT_ACTIVITIES } from '../src/lib/sim/actors/agentActivities.ts';
 import { planNext } from '../src/lib/sim/actors/planning.ts';
@@ -16,6 +16,7 @@ import { stepsTowardRooms, stepTowardRoom, wanderFloors, workstationRooms } from
 import { freeStandingSlots, planPropTrip, planWork, useStandingProp } from '../src/lib/sim/props/propUse.ts';
 import { dropTarget, placeActor } from '../src/lib/sim/monitoring/agentDrag.ts';
 import { PROP_TYPES } from '../src/lib/sim/props/propTypes.ts';
+import { startConversation } from '../src/lib/sim/actors/conversation.ts';
 
 const at = (hour, minute = 0) => new Date(2026, 0, 1, hour, minute);
 const character = (accessLevel = '3', id = 'staff') => ({
@@ -28,6 +29,14 @@ const makeRoom = (id, level, props = [], roomType) => new Room({
   nav: { floor: Array.from({ length: 80 }, () => [0, 120]), exits: [] },
   props: [{ type: 'light', asset: 'light', x: 0, y: 0, w: 40, h: 17, flip: false }, ...props],
   links: {},
+});
+const floor = (id, level, roomType, props = []) => new Room({
+  id, name: id, camera: id, level, roomType, width: 240, height: 160,
+  nav: { floor: Array.from({ length: 160 }, () => [0, 240]), exits: [
+    { id: 'elevator', kind: 'elevator', bounds: { x: 100, y: 15, w: 40, h: 40 },
+      threshold: { x: 120, y: 67 }, base: { x: 120, y: 55 } },
+  ] }, elevator: { shaft: 'staff', big: false },
+  props: [{ type: 'light', asset: 'light', x: 0, y: 0, w: 40, h: 17, flip: false }, ...props], links: {},
 });
 const connect = (from, to) => {
   const door = {
@@ -169,17 +178,27 @@ function stationsWorked(world, agent, seconds) {
   return visited;
 }
 
-test('after a stint, workers prefer unused desks and panels, then return to the least recently used', (t) => {
+test('after a stint, workers gradually use all available desks and panels', (t) => {
   const { world, room, agent } = workplace(t,
     [workstation('work_desk', 20), workstation('work_panel', 50), workstation('work_panel', 80)]);
   const [a, b, c] = room.props.slice(1);
   const order = withRandomSource(seededRandom(107), () => stationsWorked(world, agent, 1000));
   assert.ok(order.length >= 4, `moved between stations: ${order.map((prop) => prop.x)}`);
-  const cycle = order.slice(0, 3);
-  assert.equal(new Set(cycle).size, 3, 'each of three stations is used before returning to one');
-  assert.deepEqual(new Set(cycle), new Set([a, b, c]));
-  assert.equal(order[3], order[0], 'the oldest visit is less costly than the immediately previous station');
+  assert.deepEqual(new Set(order), new Set([a, b, c]));
+  assert.ok(order.some((prop, i) => i >= 2 && prop !== order[i - 2]), 'the worker does not stay in a two-station loop');
 });
+
+function sampleWork(world, agent, seed, draws = 600) {
+  const counts = new Map();
+  withRandomSource(seededRandom(seed), () => {
+    for (let i = 0; i < draws; i++) {
+      assert.ok(planWork(agent, world));
+      const { prop } = agent.workTrip;
+      counts.set(prop, (counts.get(prop) ?? 0) + 1);
+    }
+  });
+  return counts;
+}
 
 function startWork(world, agent, prop) {
   Object.assign(agent, prop.standPoint(agent.room));
@@ -204,6 +223,20 @@ test('workstation histories are independent and break ties using simulation rand
   const newcomer = world.spawn(character('3', 'newcomer'), room, agent);
   assert.equal(withRandomSource(() => 0, () => planWork(newcomer, world))[0].activity, 'Working at a desk');
   assert.equal(withRandomSource(() => 0.99, () => planWork(newcomer, world))[0].activity, 'Working at a panel');
+});
+
+test('weighted choices strongly favor unused and older stations without locking in the oldest', (t) => {
+  const { world, room, agent } = workplace(t,
+    [workstation('work_desk', 20), workstation('work_panel', 50), workstation('work_panel', 80)]);
+  const [older, recent, unused] = room.props.slice(1);
+  startWork(world, agent, older);
+  startWork(world, agent, recent);
+  agent.setPlan(world, []);
+  agent.workStint = undefined;
+  const counts = sampleWork(world, agent, 1321, 1500);
+  assert.ok(counts.get(recent) > 0);
+  assert.ok(counts.get(older) > 1.5 * counts.get(recent));
+  assert.ok(counts.get(unused) > 0.85 * 1500);
 });
 
 test('an unfinished stint resumes after repeated sessions and an interruption without duplicating history', (t) => {
@@ -241,7 +274,114 @@ test('a worker whose stint is over steps away when every other station is taken,
   assert.equal(planWork(agent, world)?.[0].activity, 'Working at a desk',
     'after stepping away the worker may return when their old station is the only free one');
   colleague.setPlan(world, []);
-  assert.equal(planWork(agent, world)?.[0].activity, 'Working at a panel', 'but prefers any other free station');
+  const counts = sampleWork(world, agent, 42);
+  assert.ok(counts.get(other) > 0.95 * 600, 'but strongly prefers another free station');
+});
+
+function startPlannedChat(world, agent) {
+  const speaker = world.spawn({ ...character('3', 'speaker'), schedule: [] }, agent.room, { x: 24, y: 65 });
+  const original = [...AGENT_ACTIVITIES];
+  AGENT_ACTIVITIES.splice(0, AGENT_ACTIVITIES.length, {
+    id: 'test-chat', weight: () => 1, build: () => startConversation(speaker, agent, world),
+  });
+  try {
+    speaker.update(world, 0.1);
+  } finally {
+    AGENT_ACTIVITIES.splice(0, AGENT_ACTIVITIES.length, ...original);
+  }
+  assert.ok(agent.conversation);
+  return speaker;
+}
+
+test('normal conversations release reservations and resume the same approach or reselect if claimed', (t) => {
+  for (const ending of ['finished', 'cancelled by speaker', 'claimed']) {
+    const { world, room, agent, prop } = workplace(t, [workstation(), workstation('work_panel', 85)]);
+    agent.setPlan(world, planWork(agent, world, { room, prop }), true);
+    agent.update(world, 0.1);
+    assert.equal(freeStandingSlots(prop, room).length, 0);
+    const target = agent.workTrip;
+    const speaker = startPlannedChat(world, agent);
+    assert.equal(agent.workTrip, target);
+    assert.equal(freeStandingSlots(prop, room).length, 1);
+    assert.deepEqual(agent.workHistory, []);
+    if (ending === 'claimed') {
+      const colleague = world.spawn(character('3', 'claimant'), room, agent);
+      startWork(world, colleague, prop);
+      assert.equal(freeStandingSlots(prop, room).length, 0);
+    } else if (ending === 'cancelled by speaker') {
+      speaker.setPlan(world, []);
+      assert.equal(agent.workTrip, target);
+    }
+    for (let i = 0; i < 250 && agent.needsExertion !== 'working'; i++) {
+      if (speaker.conversation) speaker.update(world, 0.1);
+      agent.update(world, 0.1);
+    }
+    assert.deepEqual(agent.workHistory, [ending === 'claimed' ? room.props[2] : prop]);
+  }
+});
+
+test('a conversation during work preserves accumulated stint time and history', (t) => {
+  const { world, room, agent, prop } = workplace(t, [workstation(), workstation('work_panel', 85)]);
+  startWork(world, agent, prop);
+  agent.update(world, 12);
+  const stint = agent.workStint;
+  const speaker = startPlannedChat(world, agent);
+  assert.equal(freeStandingSlots(prop, room).length, 1);
+  assert.equal(stint.worked, 12);
+  for (let i = 0; i < 250 && agent.needsExertion !== 'working'; i++) {
+    if (speaker.conversation) speaker.update(world, 0.1);
+    agent.update(world, 0.1);
+  }
+  assert.equal(agent.needsExertion, 'working');
+  assert.equal(agent.workStint, stint);
+  assert.equal(stint.worked, 12, 'conversation time does not count as work');
+  assert.deepEqual(agent.workHistory, [prop]);
+});
+
+test('players can hold staff across a schedule boundary without keeping workstation reservations', (t) => {
+  for (const [period, working] of [[at(10), true], [at(12), false], [at(17), true]]) {
+    const { world, room, agent, prop, setTime } = workplace(t);
+    if (working) startWork(world, agent, prop);
+    else {
+      agent.setPlan(world, planNext(agent, world), true);
+      agent.update(world, 0.1);
+      assert.equal(agent.workTrip?.prop, prop);
+    }
+    agent.held = true;
+    const position = [agent.x, agent.y];
+    world.update(0.1);
+    assert.equal(freeStandingSlots(prop, room).length, 0, 'pick-up alone preserves a valid reservation');
+    setTime(period);
+    world.update(0.1);
+    assert.equal(freeStandingSlots(prop, room).length, 1);
+    assert.notEqual(prop.look, 'occupied');
+    assert.equal(agent.workStint, undefined);
+    assert.equal(agent.workTrip, undefined);
+    assert.deepEqual(agent.workHistory, working ? [prop] : []);
+    setTime(at(9));
+    world.update(0.1);
+    assert.equal(freeStandingSlots(prop, room).length, 1, 'held agents do not replan');
+    assert.deepEqual([agent.x, agent.y], position);
+    agent.held = false;
+    assert.deepEqual(stationsWorked(world, agent, 5), [prop]);
+  }
+});
+
+test('a lone workstation can be used again after the worker stretches', (t) => {
+  const { world, room, agent, prop } = workplace(t);
+  startWork(world, agent, prop);
+  agent.workStint.worked = agent.workStint.limit;
+  agent.setPlan(world, []);
+  const activities = new Set();
+  for (let i = 0; i < 250; i++) {
+    agent.update(world, 0.5);
+    activities.add(agent.activity);
+    if (agent.activity === 'Stretching') assert.equal(freeStandingSlots(prop, room).length, 1);
+    if (agent.needsExertion === 'working') break;
+  }
+  assert.ok(activities.has('Stepping away') && activities.has('Stretching'));
+  assert.equal(agent.needsExertion, 'working');
+  assert.deepEqual(agent.workHistory, [prop]);
 });
 
 test('schedule boundaries reset the stint even during other tasks, but keep history for the return', (t) => {
@@ -440,29 +580,38 @@ test('workstation routing persists through doors and reselects an unavailable ta
 
 test('workers favor unused local stations, then prefer a nearby workroom over a distant one', (t) => {
   t.mock.method(Math, 'random', () => 0.5);
-  const room = makeRoom('office', 1, [workstation('work_desk', 20), workstation('work_panel', 55)], 'work');
+  const room = floor('office', 1, 'work', [workstation('work_desk', 20), workstation('work_panel', 55)]);
   const prop = room.props[1];
   const near = makeRoom('near', 1, [workstation('work_panel')], 'work');
   const far = makeRoom('far', 1, [workstation()], 'work');
+  const upstairs = floor('upstairs', 2, 'work', [workstation()]);
+  const disconnected = makeRoom('disconnected', 1, [workstation()], 'work');
+  const restricted = makeRoom('restricted', 1, [workstation()], 'work');
   connect(room, near);
   connect(near, far);
-  const world = new World({ rooms: [far, near, room], roster: [], now: () => at(9) });
-  const worker = world.spawn(character(), room, { x: 65, y: 65 });
+  connect(room, restricted);
+  t.mock.method(restricted, 'allowsEntry', () => false);
+  const world = new World({ rooms: [far, near, room, upstairs, disconnected, restricted], roster: [], now: () => at(9) });
+  const worker = world.spawn(character('Admin'), room, { x: 65, y: 65 });
   startWork(world, worker, prop);
   worker.setPlan(world, []);
   worker.workStint.worked = worker.workStint.limit;
-  assert.equal(planWork(worker, world)[0].activity, 'Working at a panel', 'unused local panel outranks both remote choices');
+  const fresh = sampleWork(world, worker, 206, 1500);
+  assert.ok(fresh.get(room.props[2]) > 0.75 * 1500, 'an unused local panel is preferred');
+  assert.ok(fresh.get(near.props[1]) > 0.08 * 1500, 'nearby exploration still happens');
+  assert.ok(fresh.get(far.props[1]) < 0.65 * fresh.get(near.props[1]));
+  assert.ok(fresh.get(upstairs.props[1]) > 0 && fresh.get(upstairs.props[1]) < 0.25 * fresh.get(far.props[1]));
+  assert.ok(!fresh.has(disconnected.props[1]) && !fresh.has(restricted.props[1]));
   startWork(world, worker, room.props[2]);
   worker.setPlan(world, []);
   worker.workStint.worked = worker.workStint.limit;
-  assert.equal(planWork(worker, world)[0].activity, 'Heading to the work panel');
-  assert.equal(worker.workTrip.room, near, 'a fresh station one hop away beats the recent desk and the two-hop station');
+  const recent = sampleWork(world, worker, 206);
+  assert.ok(recent.get(near.props[1]) > recent.get(prop), 'a nearby unused station usually beats a recently used local one');
   const blockedPoint = near.props[1].standPoint(near);
   const canReach = near.canReach.bind(near);
   t.mock.method(near, 'canReach', (from, to, ghost) =>
     !(to.x === blockedPoint.x && to.y === blockedPoint.y) && canReach(from, to, ghost));
-  assert.equal(planWork(worker, world, worker.workTrip)[0].activity, 'Heading to the work desk');
-  assert.equal(worker.workTrip.room, far, 'a reachable entrance is not enough if the station itself is unreachable');
+  assert.ok(!sampleWork(world, worker, 206).has(near.props[1]), 'a reachable entrance is not enough');
 });
 
 test('a workstation trip does not reroll when a better station becomes available on the way', (t) => {
@@ -515,14 +664,6 @@ test('urgent needs and maintenance preempt workstations and release their reserv
 
 test('workstation trips survive elevator travel and abandon their destination when the shift ends', (t) => {
   t.mock.method(Math, 'random', () => 0.5);
-  const floor = (id, level, roomType, props = []) => new Room({
-    id, name: id, camera: id, level, roomType, width: 240, height: 160,
-    nav: { floor: Array.from({ length: 160 }, () => [0, 240]), exits: [
-      { id: 'elevator', kind: 'elevator', bounds: { x: 100, y: 15, w: 40, h: 40 },
-        threshold: { x: 120, y: 67 }, base: { x: 120, y: 55 } },
-    ] }, elevator: { shaft: 'staff', big: false },
-    props: [{ type: 'light', asset: 'light', x: 0, y: 0, w: 40, h: 17, flip: false }, ...props], links: {},
-  });
   const lobby = floor('lobby', 0, 'entrance');
   const office = floor('office', 1, 'work', [workstation('work_panel')]);
   let clock = at(9);
@@ -543,24 +684,54 @@ test('workstation trips survive elevator travel and abandon their destination wh
   assert.equal(worker.propTrip, undefined);
 });
 
-test('staff reach and use authored work desks in the real lab layout', async (t) => {
+test('an off-camera rider forgets a workstation destination when a scheduled break starts', (t) => {
   t.mock.method(Math, 'random', () => 0.5);
+  let clock = at(9);
+  const lobby = floor('lobby', 0, 'entrance');
+  const office = floor('office', 1, 'work', [workstation()]);
+  const world = new World({ rooms: [lobby, office], roster: [], now: () => clock });
+  const worker = world.spawn(character(), lobby, { x: 60, y: 100 });
+  assert.ok(planWork(worker, world));
+  world.elevatorDeparted(worker, office);
+  assert.equal(worker.workTrip?.room, office);
+  clock = at(10);
+  world.update(0.1);
+  assert.ok(world.isRiding(worker));
+  assert.equal(worker.workTrip, undefined);
+  assert.deepEqual(worker.workHistory, []);
+});
+
+test('staff use stations in multiple authored lab workrooms while local alternatives remain available', async (t) => {
   const facility = await loadFacility();
   const rooms = facility.filter(({ id }) => id === 'level-3-lab-corridor' || id.startsWith('level-3-lab-0'))
     .map((data) => new Room(data));
   const world = new World({ rooms, roster: [], now: () => at(9) });
   world.arrive = () => undefined;
   const corridor = world.room('level-3-lab-corridor');
-  // The corridor's own panels are nearer; switch them off so the trip into the lab is exercised.
-  for (const panel of corridor.props.filter((prop) => prop.type === 'work_panel')) panel.setOn(false);
+  assert.ok(corridor.props.filter((prop) => prop.type === 'work_panel').length >= 2);
   const agent = world.spawn(character(), corridor, corridor.doors.find((door) => door.to?.room === 'level-3-lab-01').inside);
-  for (let i = 0; i < 1000 && agent.needsExertion !== 'working'; i++) world.update(0.1);
-  assert.match(agent.room.id, /^level-3-lab-0[1-9]$/);
-  assert.equal(agent.needsExertion, 'working');
-  assert.equal(agent.room.props.find((prop) => prop.type === 'work_desk').look, 'occupied');
+  const visits = [];
+  withRandomSource(seededRandom(64), () => {
+    for (let i = 0; i < 5000 && visits.length < 10; i++) {
+      for (const need of NEED_IDS) replenishNeed(agent, need, agent.stats[need].max);
+      world.update(0.5);
+      if (agent.needsExertion !== 'working') continue;
+      const { room, prop } = agent.workStint;
+      assert.match(room.id, /^level-3-lab-(?:0[1-9]|corridor)$/);
+      assert.equal(prop.type, room === corridor ? 'work_panel' : 'work_desk');
+      assert.equal(prop.look, 'occupied');
+      if (visits.at(-1)?.prop !== prop) visits.push({ room, prop });
+    }
+  });
+  const labs = visits.map(({ room }) => room.id);
+  assert.equal(visits.length, 10);
+  const fromCorridor = labs.slice(1).filter((_, i) => labs[i] === corridor.id);
+  assert.ok(fromCorridor.includes(corridor.id), 'sometimes rotates between the corridor panels');
+  assert.ok(fromCorridor.some((room) => room !== corridor.id), 'sometimes leaves for a lab even with another local panel');
+  t.diagnostic(`Lab visits: ${labs.map((id) => id.replace('level-3-lab-', '')).join(' → ')}`);
 });
 
-test('a visiting technician reaches Level 1 and gradually uses all eight racks', async () => {
+test('a visiting technician reaches Level 1, uses all eight racks and varies their long-run rotation', async (t) => {
   const rooms = (await loadFacility()).map((data) => new Room(data));
   const world = new World({ rooms, roster: [], now: () => at(9) });
   const start = world.room('level-4-gallery');
@@ -571,16 +742,29 @@ test('a visiting technician reaches Level 1 and gradually uses all eight racks',
   withRandomSource(seededRandom(421), () => {
     const tech = world.spawn({ ...character('4'), position: 'Technician ' }, start, start.elevator.front);
     const order = [];
-    for (let i = 0; i < 3600 && order.length < racks.length; i++) {
+    const otherStations = [];
+    let lastStation;
+    for (let i = 0; i < 8000 && order.length < 15; i++) {
+      for (const need of NEED_IDS) replenishNeed(tech, need, tech.stats[need].max);
       world.update(0.5);
-      if (tech.needsExertion !== 'working') continue;
-      assert.equal(tech.room, room);
-      assert.equal(tech.activity, 'Checking a server rack');
+      if (tech.needsExertion !== 'working' || !tech.workStint || tech.workStint.prop === lastStation) continue;
       const { prop, limit } = tech.workStint;
+      lastStation = prop;
+      if (tech.room !== room) {
+        otherStations.push(prop);
+        continue;
+      }
+      assert.equal(tech.activity, 'Checking a server rack');
       assert.ok(limit >= 60 && limit <= 180, 'racks have normal timed stints');
-      if (order.at(-1) !== prop) order.push(prop);
+      order.push(prop);
     }
+    assert.equal(order.length, 15);
+    assert.ok(otherStations.length <= 6, `most work stays at the racks (${otherStations.length} other stations)`);
     assert.deepEqual(new Set(order), new Set(racks));
+    const indices = order.map((prop) => racks.indexOf(prop));
+    assert.ok(indices.slice(8).some((rack, i) => rack !== indices[i]), 'the initial rotation does not repeat');
+    assert.ok(order.filter((prop, i) => i >= 2 && prop === order[i - 2]).length <= 4, 'rarely doubles back');
+    t.diagnostic(`Rack visits (zero-based): ${indices.slice(0, 8).join(' → ')} | ${indices.slice(8).join(' → ')}`);
     const last = order.at(-1);
     assert.equal(freeStandingSlots(last, room).length, 0);
     world.level(1).startEvent('blackout');
@@ -598,7 +782,9 @@ test('visiting technicians skip unavailable racks and cannot claim unrelated des
   const tech = world.spawn({ ...character('2'), position: 'Technician' }, room, { x: 65, y: 65 });
   const [, , first, broken, last] = room.props;
   broken.break();
-  assert.deepEqual(stationsWorked(world, tech, 170), [last, first]);
+  const order = stationsWorked(world, tech, 170);
+  assert.equal(order.length, 2);
+  assert.deepEqual(new Set(order), new Set([first, last]));
   tech.workStint.worked = tech.workStint.limit;
   tech.setPlan(world, []);
   first.setOn(false);

@@ -1,7 +1,7 @@
 import type { Agent, Task } from '../actors/agent.ts';
 import type { Prop } from './prop.ts';
 import type { CheckInUse, PropActivity, StandingUse } from './propTypes.ts';
-import { pick, random, range } from '../random.ts';
+import { random, range, weightedPick } from '../random.ts';
 import type { Door, Point, Room } from '../rooms/room.ts';
 import { assignRoom, ownedRoom, vacantRoom } from '../rooms/roomAssignments.ts';
 import { routesTowardPoints, stepTowardRoom, workstationRooms } from '../facility/routing.ts';
@@ -163,6 +163,7 @@ export function useStandingProp(prop: Prop): Task {
         return;
       }
       room = agent.room;
+      if (work) agent.propTrip = { room, prop };
       remaining = range(use.seconds.min, use.seconds.max);
       walk = walkTo(point, headingTo(prop));
       walk.start?.(agent, world);
@@ -242,11 +243,12 @@ export function planPropTrip(
 }
 
 const WORKSTATION_ROTATION = {
-  // Most recent first. The number of penalties is also the per-worker history limit.
-  recentUse: [9, 7, 5, 4, 3, 2, 1, 0.5],
-  otherRoom: 4,
-  extraHop: 2,
-  otherFloor: 8,
+  // Relative to an unused station (1), most recent first. Length caps the history.
+  recentUse: [0.015, 0.04, 0.10, 0.20, 0.32, 0.44, 0.56, 0.68],
+  // Multiply by these for a different room, each hop beyond the first, and a floor change.
+  otherRoom: 0.16,
+  extraHop: 0.45,
+  otherFloor: 0.04,
 };
 
 /** A short in-place break that frees a station for a colleague when every other one is taken. */
@@ -264,58 +266,46 @@ function beginWork(agent: Agent, prop: Prop, use: StandingUse) {
   if (history.length > WORKSTATION_ROTATION.recentUse.length) history.pop();
 }
 
-/** Score reachable stations once per new choice, not once per travel hop. */
+/** Weight reachable stations once per new choice, not once per travel hop. */
 function chooseWorkstation(
   agent: Agent, world: World, eligible: (prop: Prop, room: Room) => boolean, exclude?: Prop,
 ): PropDestination<Door | Room> | undefined {
   const { recentUse, otherRoom, extraHop, otherFloor } = WORKSTATION_ROTATION;
-  const best: PropDestination<Door | Room>[] = [];
-  let bestCost = Infinity;
-  const consider = (cost: number, destination: PropDestination<Door | Room>) => {
-    if (cost > bestCost) return;
-    if (cost < bestCost) {
-      bestCost = cost;
-      best.length = 0;
-    }
-    best.push(destination);
-  };
-  const pending: (PropTarget & { occupancy: StandingUse; points: Point[]; cost: number })[] = [];
+  const choices: { destination: PropDestination<Door | Room>; weight: number }[] = [];
+  const pending: (PropTarget & { occupancy: StandingUse; points: Point[]; weight: number })[] = [];
   const pointsByRoom = new Map<Room, Point[]>();
-  for (const room of [agent.room, ...world.rooms.filter((room) => room !== agent.room)]) {
+  for (const room of world.rooms) {
     const local = room === agent.room;
-    const travelCost = local ? 0 : otherRoom + (room.level === agent.room.level ? 0 : otherFloor);
-    if (travelCost > bestCost) continue;
+    const travelWeight = local ? 1 : otherRoom * (room.level === agent.room.level ? 1 : otherFloor);
+    const targets: Point[] = [];
     for (const prop of room.props) {
       const occupancy = prop.kind.standingUse;
       if (occupancy?.purpose !== 'work' || prop === exclude || prop.occupant || !eligible(prop, room)) continue;
-      const cost = travelCost + (recentUse[agent.workHistory.indexOf(prop)] ?? 0);
-      if (cost > bestCost) continue;
+      const weight = travelWeight * (recentUse[agent.workHistory.indexOf(prop)] ?? 1);
       const points = freeStandingSlots(prop, room).map(({ point }) => point);
       if (local) {
         const point = points.find((point) => room.canReach(agent, point, agent.ghost));
-        if (point) consider(cost, { kind: 'use', room, prop, point, occupancy });
+        if (point) choices.push({ weight, destination: { kind: 'use', room, prop, point, occupancy } });
       } else if (points.length) {
-        pending.push({ room, prop, occupancy, points, cost });
+        pending.push({ room, prop, occupancy, points, weight });
+        targets.push(...points);
       }
     }
-  }
-  for (const { room, points, cost } of pending) {
-    if (cost > bestCost) continue;
-    const targets = pointsByRoom.get(room) ?? [];
-    targets.push(...points);
-    pointsByRoom.set(room, targets);
+    if (targets.length) pointsByRoom.set(room, targets);
   }
   const routes = routesTowardPoints(world, agent, pointsByRoom);
-  for (const { room, prop, occupancy, points, cost } of pending) {
+  for (const { room, prop, occupancy, points, weight } of pending) {
     let nearest: ReturnType<typeof routes.get>;
     for (const point of points) {
       const route = routes.get(point);
       if (route && (!nearest || route.hops < nearest.hops)) nearest = route;
     }
-    if (nearest) consider(cost + (nearest.hops - 1) * extraHop,
-      { kind: 'travel', room, prop, occupancy, step: nearest.step });
+    if (nearest) choices.push({
+      weight: weight * extraHop ** (nearest.hops - 1),
+      destination: { kind: 'travel', room, prop, occupancy, step: nearest.step },
+    });
   }
-  return best.length > 1 ? pick(best) : best[0];
+  return (choices.length > 1 ? weightedPick(choices) : choices[0])?.destination;
 }
 
 /** A visiting role extends work eligibility for that station alone. */
