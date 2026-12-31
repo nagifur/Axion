@@ -413,6 +413,10 @@ main:has(> .monitor-page){ max-width:1640px }
 .monitor-vitals-where:empty{ display:none }
 
 .monitor-vitals-bars{ display:flex; flex-direction:column; gap:4px; padding:2px }
+.monitor-vitals-unavailable{
+  padding:1px var(--space-2); border:1px dashed currentColor; border-radius:var(--radius);
+  color:var(--feed-text); text-shadow:var(--vitals-outline);
+}
 .monitor-vitals-bar{
   --vital-color:var(--feed-ok);
   position:relative; overflow:hidden; border-radius:var(--radius);
@@ -532,6 +536,8 @@ main:has(> .monitor-page){ max-width:1640px }
 .monitor-editor-collision[hidden]{ display:none }
 
 .monitor-file{ --file-tint:var(--primary); display:flex; flex-direction:column; gap:var(--space-3) }
+.monitor-server-status{ margin:0; color:var(--muted); font-family:var(--font-label); font-size:var(--fs-xs) }
+.monitor-server-status:not(:empty){ margin-bottom:var(--space-2); padding:4px var(--space-2); border:1px dashed var(--line-soft); border-radius:var(--radius) }
 .monitor-file-empty{ margin:0; color:var(--muted) }
 .monitor-file-head{ display:flex; gap:var(--space-3); align-items:center }
 .monitor-file-photo{ width:72px; height:72px; object-fit:cover; border:2px solid var(--file-tint); border-radius:var(--radius); background:var(--feed-bg) }

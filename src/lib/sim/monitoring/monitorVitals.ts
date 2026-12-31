@@ -8,6 +8,7 @@ import {
   type ActiveStatusEffect, type StatusPolarity,
 } from '../actors/statusEffects.ts';
 import type { CameraActor, World } from '../world.ts';
+import { UNAVAILABLE_STAT } from './characterData.ts';
 
 /** One colour band of a vital bar, used while the filled fraction is at least `from`. */
 export interface VitalTier {
@@ -65,13 +66,19 @@ export interface VitalReading {
   tier: VitalTier;
 }
 
+interface UnavailableVital {
+  definition: VitalBarDefinition;
+  unavailable: true;
+}
+
 function vitalTier(tiers: readonly VitalTier[], fraction: number): VitalTier {
   return tiers.find((tier) => fraction >= tier.from) ?? tiers[tiers.length - 1];
 }
 
 /** The bars an actor shows right now, with their fill and colour. */
-export function readVitals(actor: CameraActor): VitalReading[] {
-  return VITAL_BARS.filter((bar) => bar.shownFor?.(actor) ?? true).map((definition) => {
+export function readVitals(actor: CameraActor, unavailable?: ReadonlySet<keyof LiveStats>): (VitalReading | UnavailableVital)[] {
+  return VITAL_BARS.filter((bar) => unavailable?.has(bar.stat) || (bar.shownFor?.(actor) ?? true)).map((definition) => {
+    if (unavailable?.has(definition.stat)) return { definition, unavailable: true };
     const { current, max } = actor.stats[definition.stat];
     const fraction = max > 0 ? Math.min(1, Math.max(0, current / max)) : 0;
     return { definition, current, max, fraction, tier: vitalTier(definition.tiers, fraction) };
@@ -196,7 +203,7 @@ export class VitalsHud {
   }
 
   /** `now` is a real-time clock in ms; it only paces the damage trail. */
-  render(actor: CameraActor | null, viewed: Room, now = performance.now()) {
+  render(actor: CameraActor | null, viewed: Room, now = performance.now(), unavailable?: ReadonlySet<keyof LiveStats>) {
     const changed = actor !== this.actor;
     this.actor = actor;
     if (changed) {
@@ -223,14 +230,14 @@ export class VitalsHud {
       this.whereText = where;
       this.where.textContent = where;
     }
-    this.syncBars(actor, now, Math.min(MAX_TRAIL_STEP_MS, Math.max(0, now - (this.lastFrame ?? now))));
+    this.syncBars(readVitals(actor, unavailable), now, Math.min(MAX_TRAIL_STEP_MS, Math.max(0, now - (this.lastFrame ?? now))));
     this.lastFrame = now;
     this.syncStatuses(actor, changed);
   }
 
-  private syncBars(actor: CameraActor, now: number, elapsed: number) {
-    const readings = readVitals(actor);
-    const key = readings.map(({ definition, max }) => `${definition.stat}:${max}`).join('|');
+  private syncBars(readings: (VitalReading | UnavailableVital)[], now: number, elapsed: number) {
+    const key = readings.map((reading) =>
+      `${reading.definition.stat}:${'unavailable' in reading ? UNAVAILABLE_STAT : reading.max}`).join('|');
     if (key !== this.barKey) {
       this.barKey = key;
       const previous = new Map(this.bars);
@@ -238,6 +245,11 @@ export class VitalsHud {
       // Showing or hiding stamina must not reset the health damage trail.
       this.barList.replaceChildren(...readings.map((reading) => {
         const stat = reading.definition.stat;
+        if ('unavailable' in reading) {
+          const node = el('div', 'monitor-vitals-unavailable', `${reading.definition.label}: ${UNAVAILABLE_STAT}`);
+          node.setAttribute('data-stat', stat);
+          return node;
+        }
         const existing = previous.get(stat);
         const bar = existing?.max === reading.max ? existing : this.createBar(reading, now);
         this.bars.set(stat, bar);
@@ -245,6 +257,7 @@ export class VitalsHud {
       }));
     }
     for (const reading of readings) {
+      if ('unavailable' in reading) continue;
       const bar = this.bars.get(reading.definition.stat);
       if (bar) this.updateBar(bar, reading, now, elapsed);
     }

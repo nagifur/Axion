@@ -212,10 +212,11 @@ or 8 simulation seconds refilling a dispenser (see [`repairs.ts`](../../src/lib/
 A dispenser that is both broken and empty is repaired first, then refilled as a
 separate job. Each target is reserved while approached or serviced, including across
 both camera views of a passage; cancellation or removal releases the claim.
-With no local jobs, workers travel facility-wide (outside cells) to empty dispensers,
-blocked passages, or broken dispensers of food or drink. Jobs that restore someone's
-only reachable source of food or drink (even counting routes through jammed doors)
-come first, then other critical jobs. Workers prefer closer floors within each group and route to
+With no local jobs, workers travel facility-wide (outside cells) for power, reception,
+blocked passages, food and drink, and [monitoring data servers](monitoring.md#character-data-outages).
+After power and reception, jobs that restore someone's only reachable source of food or
+drink (even counting routes through jammed doors) come first, then other critical
+repairs, refills, and server repairs. Workers prefer closer floors within each group and route to
 whichever side of a passage they can reach. A trip is a work order
 (`agent.workOrderClearance`): it clears them for the damaged room's floor and the damaged
 door's own clearance, and stays in effect until they are back on a floor their own

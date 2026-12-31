@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Agent } from '../src/lib/sim/actors/agent.ts';
+import { unavailableCharacterStats } from '../src/lib/sim/monitoring/characterData.ts';
+import { MonitorFile } from '../src/lib/sim/monitoring/monitorFile.ts';
 import { replenishNeed, syncNeedStatus } from '../src/lib/sim/actors/needs.ts';
 import { recoverStamina, spendStamina } from '../src/lib/sim/actors/stats.ts';
 import {
@@ -76,6 +78,52 @@ test('health bar shifts green to orange to red, and mana only shows for magic us
   mage.stats.magic.current = 10;
   const mana = readVitals(mage).find(({ definition }) => definition.stat === 'magic');
   assert.equal(mana.fraction, 0.25);
+});
+
+test('the file and HUD share outage masking and restore current readings without stale fills', (t) => {
+  const { root, hud, statusList } = setup(t);
+  const agent = new Agent({
+    id: 'monitor-record', name: 'Tester', tint: '#abc', scale: 1, behavior: { speed: 1 },
+    accessLevel: '1', traits: [], stats: { hp: 100 },
+  }, room, { x: 200, y: 120 });
+  const world = { everyone: () => [], now: () => new Date(2026, 0, 1, 12), reception: { checkInStatus: () => null }, vore: { consumed: new Set() } };
+  const node = document.createElement('div');
+  const file = new MonitorFile(node, world, () => {});
+  const render = (online, now) => {
+    const unavailable = unavailableCharacterStats(agent.character.id, { online, total: 8 });
+    file.render(agent, room, unavailable);
+    hud.render(agent, room, now, unavailable);
+  };
+  const stats = () => node.children[1];
+  const value = (label) => stats().children.find((row) => row.children[0].textContent === label).children[1].textContent;
+  const meters = () => root.children[1].children;
+
+  render(8, 0);
+  const rows = stats();
+  const [originalHealth] = meters();
+  assert.equal(value('HP'), '100 / 100');
+  assert.equal(value('Magic'), 'None');
+  render(4, 16);
+  assert.equal(rows.children.filter((row) => row.children[1].textContent === '???').length, 3);
+  render(0, 32);
+  assert.equal(stats(), rows, 'outages do not rebuild the selected file');
+  assert.deepEqual(meters().map((meter) => meter.textContent), ['Health: ???', 'Stamina: ???', 'Mana: ???']);
+  assert.ok(meters().every((meter) => meter.getAttribute('role') === null && meter.children.length === 0));
+
+  agent.stats.hp.current = 38;
+  agent.statuses.apply('scared');
+  render(0, 48);
+  assert.equal(value('HP'), '???');
+  assert.equal(statusList.children[0].getAttribute('data-status'), 'scared');
+
+  render(8, 64);
+  assert.equal(value('HP'), '38 / 100');
+  assert.equal(value('Magic'), 'None');
+  assert.deepEqual(meters().map((meter) => meter.getAttribute('data-stat')), ['hp']);
+  const [health] = meters();
+  assert.notEqual(health, originalHealth);
+  assert.equal(health.getAttribute('aria-valuenow'), '38');
+  assert.equal(health.children[0].style.width, '38.0%');
 });
 
 test('the selected actor HUD shows urgent needs as status rows instead of meters', (t) => {

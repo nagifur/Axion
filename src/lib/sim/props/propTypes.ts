@@ -86,6 +86,8 @@ export interface PropType {
   lighting?: boolean;
   /** Supply-side equipment, not a load on the room's circuit. */
   gridRole?: 'breaker' | 'transformer';
+  /** Contributes one unit of character-data capacity to monitoring while operating. */
+  characterDataServer?: boolean;
   /** Occupancy turns power on when someone enters and off after the room has been empty. */
   automaticPowerOff?: boolean;
   /** Can break. Nobody sits on a broken prop. */
@@ -241,6 +243,8 @@ export const PROP_TYPES: Record<string, PropType> = {
   server_rack: {
     asset: 'server_rack',
     electric: true,
+    characterDataServer: true,
+    breakable: true,
     interactionSide: 'bottom',
     standingUse: { ...workstation('Checking a server rack'), visitingRole: 'Technician' },
   },

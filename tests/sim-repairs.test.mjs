@@ -3,6 +3,7 @@ import test, { beforeEach } from 'node:test';
 import { planRepair, REFILL_SECONDS, REPAIR_SECONDS } from '../src/lib/sim/facility/repairs.ts';
 import { isTrespassing, reactToTrespassing } from '../src/lib/sim/facility/trespass.ts';
 import { planNext } from '../src/lib/sim/actors/planning.ts';
+import { characterDataCapacity } from '../src/lib/sim/monitoring/characterData.ts';
 import { Room } from '../src/lib/sim/rooms/room.ts';
 import { wait, trip } from '../src/lib/sim/actors/tasks.ts';
 import { exitThroughDoor } from '../src/lib/sim/facility/transport.ts';
@@ -110,6 +111,30 @@ test('maintenance dispatches to an empty remote dispenser, claims it, and restor
   assert.equal(prop.stock, prop.stockCapacity);
   assert.equal(worker.repairTarget, undefined);
   assert.ok(findNeedSource(customer, world, 'hunger'));
+});
+
+test('maintenance takes a remote work order for a broken data rack and brings it online', () => {
+  const a = makeRoom('a', 1, [], true);
+  const b = makeRoom('b', 4, [
+    { type: 'server_rack', asset: 'server_rack', x: 20, y: 30, w: 48, h: 48, flip: false },
+  ], true);
+  const world = new World({ rooms: [a, b], roster: [] });
+  world.arrive = () => undefined;
+  const worker = world.spawn(staff(), a, { x: 30, y: 110 });
+  const [rack] = b.props;
+  assert.equal(rack.break(), true);
+  assert.deepEqual(characterDataCapacity(world.rooms), { online: 0, total: 1 });
+  const plan = planRepair(worker, world);
+  assert.equal(plan[0].repairTarget.prop, rack);
+  assert.equal(worker.workOrderClearance, 4);
+  worker.setPlan(world, plan);
+
+  for (let i = 0; i < 300 && !worker.activity.startsWith('Repairing'); i++) world.update(0.1);
+  assert.equal(worker.room, b);
+  assert.equal(worker.repairTarget.prop, rack);
+  assert.equal(rack.broken, true);
+  worker.update(world, REPAIR_SECONDS);
+  assert.deepEqual(characterDataCapacity(world.rooms), { online: 1, total: 1 });
 });
 
 test('maintenance approaches and faces a configured interaction side', (t) => {

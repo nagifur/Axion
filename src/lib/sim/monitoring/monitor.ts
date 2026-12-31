@@ -3,9 +3,10 @@ import { FacilityEventDirector } from '../events/facilityEvents.ts';
 import { bindAchievements } from './monitorAchievements.ts';
 import { FeedBackdrop } from './monitorBackdrop.ts';
 import { bindCameraControls } from './monitorCameras.ts';
+import { characterDataCapacity, unavailableCharacterStats } from './characterData.ts';
 import { bindDebugPanel } from './monitorDebug.ts';
 import { bindMonitorDiagnostics, diagnosticError, type MonitorDiagnostics } from './monitorDiagnostics.ts';
-import { clock, EventListeners } from './monitorDom.ts';
+import { clock, EventListeners, setText } from './monitorDom.ts';
 import { DoorNavigation } from './monitorDoors.ts';
 import { EditorPanel } from '../editor/monitorEditor.ts';
 import { InteractionFeedback } from './feedback/feedback.ts';
@@ -85,6 +86,7 @@ function bootMonitor(
   const clockNode = root.querySelector<HTMLElement>('[data-monitor-clock]');
   const alertNode = root.querySelector<HTMLElement>('[data-monitor-alert]');
   const fileNode = root.querySelector<HTMLElement>('[data-monitor-file]');
+  const serverStatus = root.querySelector<HTMLElement>('[data-monitor-server-status]');
   const vitalsNode = root.querySelector<HTMLElement>('[data-monitor-vitals]');
   const incidentNode = root.querySelector<HTMLOListElement>('[data-monitor-incidents]');
   const pauseToggle = root.querySelector<HTMLButtonElement>('[data-monitor-toggle-pause]');
@@ -368,8 +370,12 @@ function bootMonitor(
     // The overview can close mid-frame (a dive or glide landing), so the feed draws in that same frame.
     if (!overview?.showing) drawFeed(renderer, elapsed);
     diagnostics.phase('file.render');
-    file?.render(selection.selected, viewed);
-    vitals?.render(selection.selected, viewed);
+    const capacity = characterDataCapacity(world.rooms);
+    if (serverStatus) setText(serverStatus, capacity.online < capacity.total ? `Server racks: ${capacity.online}/${capacity.total} online` : '');
+    const actor = selection.selected;
+    const unavailable = actor ? unavailableCharacterStats(actor.character.id, capacity) : undefined;
+    file?.render(actor, viewed, unavailable);
+    vitals?.render(actor, viewed, undefined, unavailable);
     incidents?.sync();
     refreshDebugEvents?.();
   }

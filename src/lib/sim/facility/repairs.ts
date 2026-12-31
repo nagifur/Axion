@@ -155,6 +155,7 @@ function powerPriority(target: RepairTarget): number {
 }
 
 const receptionTerminal = (target: RepairTarget) => target.kind === 'prop' && !!target.prop.kind.receptionDesk;
+const dataServer = (target: RepairTarget) => target.kind === 'prop' && !!target.prop.kind.characterDataServer;
 
 /** Jobs that may restore a route, reception, or a source of food and drink. */
 function critical(target: RepairTarget): boolean {
@@ -192,8 +193,8 @@ function orderClearance(target: RepairTarget): number {
 }
 
 /**
- * One hop toward an unclaimed power job, refill or critical repair outside cells, under a work order.
- * Power comes first, then jobs that reconnect someone to food or drink, then other critical jobs.
+ * One hop toward an unclaimed work order outside cells. Server repairs come after power,
+ * reception, critical repairs, and refills.
  * Only fruitless searches are throttled, so multi-room trips continue without pauses.
  */
 function dispatchRepair(agent: Agent, world: World, maintenance: boolean,
@@ -202,7 +203,8 @@ function dispatchRepair(agent: Agent, world: World, maintenance: boolean,
   const reachable = world.rooms.filter((room) => room !== agent.room && !room.cell)
     .sort((a, b) => Math.abs(a.level - agent.room.level) - Math.abs(b.level - agent.room.level))
     .flatMap((room) => jobsIn(room, world, maintenance).map((target) => {
-      const eligible = terminalOnly ? receptionTerminal(target) : powerPriority(target) > 0 || target.kind === 'refill' || critical(target);
+      const eligible = terminalOnly ? receptionTerminal(target)
+        : powerPriority(target) > 0 || target.kind === 'refill' || critical(target) || dataServer(target);
       const stand = eligible && accepts(target) && standPoint(target);
       const step = stand ? stepTowardRoom(world, agent, room, stand, { clearance: orderClearance(target) }) : undefined;
       return step && { target, step };
@@ -214,7 +216,7 @@ function dispatchRepair(agent: Agent, world: World, maintenance: boolean,
   const criticalJobs = power || terminal ? [] : reachable.filter(({ target }) => critical(target));
   const cutOff = criticalJobs.length ? cutOffFromProvisions(world) : [];
   const found = power || terminal || (cutOff.length && criticalJobs.find(({ target }) => reconnects(target, cutOff, world))) ||
-    criticalJobs[0] || reachable[0];
+    criticalJobs[0] || reachable.find(({ target }) => target.kind === 'refill') || reachable[0];
   if (!found) {
     nextDispatch.set(agent, world.time + REPAIR_DISPATCH_SECONDS);
     return undefined;

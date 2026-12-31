@@ -10,12 +10,9 @@ import type { LiveStats } from '../actors/stats.ts';
 import { MOOD_LABELS, moodOf } from '../actors/satisfaction.ts';
 import { voreTypeLabel } from '../vore/vore.ts';
 import type { CameraActor, World } from '../world.ts';
+import { CHARACTER_STATS, UNAVAILABLE_STAT } from './characterData.ts';
 
 const SCHEDULE_LABELS: Record<SchedulePeriod, string> = { work: 'Working hours', lunch: 'Lunch break', break: 'Short break', free: 'Free time' };
-const STAT_LABELS = [
-  ['hp', 'HP'], ['stamina', 'Stamina'], ['magic', 'Magic'],
-  ['hunger', 'Hunger'], ['thirst', 'Thirst'], ['satisfaction', 'Satisfaction'],
-] as const;
 const PHOTO_SIZE = 72;
 
 /** Facts besides the actor itself that decide how its file reads. */
@@ -165,13 +162,13 @@ export class MonitorFile {
     this.jumpTo = jumpTo;
   }
 
-  render(actor: CameraActor | null, viewed: Room) {
+  render(actor: CameraActor | null, viewed: Room, unavailable?: ReadonlySet<keyof LiveStats>) {
     const facts = fileFacts(this.world, actor, viewed);
     const key = fileKey(this.world, actor, facts);
     if (key === this.key) {
       if (actor) {
         if (this.activityNode) setText(this.activityNode, this.statusText(actor));
-        this.updateStats(actor);
+        this.updateStats(actor, unavailable);
       }
       return;
     }
@@ -187,6 +184,7 @@ export class MonitorFile {
     const revealed = unmasked(actor);
     this.node.style.setProperty('--file-tint', revealed ? 'var(--danger)' : actor.character.tint);
     this.node.replaceChildren(...this.build(actor, facts, revealed));
+    this.updateStats(actor, unavailable);
   }
 
   private build(actor: CameraActor, facts: FileFacts, revealed: ReturnType<typeof unmasked>) {
@@ -217,7 +215,7 @@ export class MonitorFile {
     }
     addVoreRows(rows, actor);
     if (!(actor instanceof Creature)) addCarriedRows(rows, actor);
-    this.addStatRows(rows, actor);
+    this.addStatRows(rows);
     this.addLocationRows(rows, actor, onScreen);
     return rows.node;
   }
@@ -236,8 +234,8 @@ export class MonitorFile {
     if (receptionist) rows.add('Assigned duty', `Operating reception · ${this.place(receptionist.room)}`);
   }
 
-  private addStatRows(rows: FileRows, actor: CameraActor) {
-    for (const [statKey, label] of STAT_LABELS) {
+  private addStatRows(rows: FileRows) {
+    for (const [statKey, label] of CHARACTER_STATS) {
       const node = rows.add(label, '');
       if (statKey === 'hunger' || statKey === 'thirst') {
         const need = NEEDS[statKey];
@@ -245,7 +243,6 @@ export class MonitorFile {
       }
       this.statNodes.set(statKey, node);
     }
-    this.updateStats(actor);
   }
 
   /** Where they are now, plus the home cell of a resident that is loose from it. */
@@ -275,8 +272,12 @@ export class MonitorFile {
     return this.world.vore.consumed.has(actor.character.id) ? 'Absorbed' : 'Off camera';
   }
 
-  private updateStats(actor: CameraActor) {
+  private updateStats(actor: CameraActor, unavailable?: ReadonlySet<keyof LiveStats>) {
     for (const [key, node] of this.statNodes) {
+      if (unavailable?.has(key)) {
+        setText(node, UNAVAILABLE_STAT);
+        continue;
+      }
       const { current, max } = actor.stats[key];
       const value = `${Math.round(current)} / ${max}`;
       setText(node, key === 'magic' && !actor.hasMagic ? 'None'

@@ -41,6 +41,28 @@ Impostors use their entity profile's stats, not the copied staff profile's.
 Contained creatures use the same entity profile's stats.
 The selected-agent or creature panel updates live values without rebuilding the file.
 The same values drive the [vitals HUD](#selected-actor-vitals-hud) on the feed.
+
+### Character data outages
+
+Every placed prop marked `characterDataServer` contributes one equal share of monitoring
+capacity across the facility. Only operating racks count as online: broken, unpowered
+(including backup power), and switched-off racks are offline. Existing power and
+maintenance systems restore capacity when racks operate again. Layouts without any
+data servers keep the full readout.
+
+[`characterData.ts`](../../src/lib/sim/monitoring/characterData.ts) rounds the offline share
+to the nearest of the six profile stats (half of eight racks hides exactly three).
+Each character record has a stable field order, independent of camera, render time,
+and simulation randomness. Losing more capacity hides more of that order; restoring it
+reveals the same fields in reverse. The profile replaces unavailable values with `???`,
+and any matching HUD meter becomes an unknown readout instead of showing stale numbers.
+Camera navigation, identity, live activity, and status effects remain available. The
+file panel reports the online rack count during an outage, even without a selection.
+
+The outage only affects presentation: the simulation continues to update all six pools.
+
+### Stat behavior
+
 Stamina drains while running: agents moving faster than walking pace (fleeing, chasing,
 stalking, hurrying out) and creatures dashing (escapes, attacks, hunts, fleeing) spend
 `STAMINA_DRAIN_PER_SECOND`, and recover `STAMINA_RECOVERY_PER_SECOND` whenever they are

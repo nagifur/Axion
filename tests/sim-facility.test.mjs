@@ -10,6 +10,8 @@ import { stepTowardRoom } from '../src/lib/sim/facility/routing.ts';
 import { exitThroughDoor, leaveFacility, rideElevatorOut } from '../src/lib/sim/facility/transport.ts';
 import { AGENT_ACTIVITIES } from '../src/lib/sim/actors/agentActivities.ts';
 import { planNext } from '../src/lib/sim/actors/planning.ts';
+import { BLACKOUT_BACKUP_SECONDS, BLACKOUT_RESTORE_SECONDS } from '../src/lib/sim/facility/floorPower.ts';
+import { characterDataCapacity, unavailableCharacterStats } from '../src/lib/sim/monitoring/characterData.ts';
 import { Room } from '../src/lib/sim/rooms/room.ts';
 import { checkShafts, linkRooms, loadFacility, loadRoom, orderRooms } from '../src/lib/sim/rooms/roomLoader.ts';
 import { cameraGroupsOnLevel } from '../src/lib/sim/rooms/facilityLayout.ts';
@@ -266,6 +268,52 @@ test('loads the rooms in floor-plan order, level by level', async () => {
   const pipe = rooms.find((room) => room.id === 'level-1-pipe-room');
   assert.equal(pipe.linkedDoors.find((door) => door.id === 'west').to.room, 'level-1-dorms');
   assert.equal(pipe.outerDoors.length, 0);
+});
+
+test('character data follows actual server damage, repairs, and the server room power branch', async () => {
+  const rooms = await facility();
+  const world = new World({ rooms, roster: [], now: noon });
+  const serverRoom = world.room('level-1-server-room-a1');
+  const racks = serverRoom.props.filter((prop) => prop.type === 'server_rack');
+  const capacity = () => characterDataCapacity(world.rooms);
+  const missing = (id = 'record-a') => unavailableCharacterStats(id, capacity()) ?? new Set();
+
+  assert.deepEqual(capacity(), { online: 8, total: 8 });
+  assert.equal(missing().size, 0);
+  for (const rack of racks.slice(0, 4)) assert.equal(rack.break(), true);
+  assert.deepEqual(capacity(), { online: 4, total: 8 });
+  const half = missing();
+  assert.equal(half.size, 3);
+  assert.deepEqual(missing(), half, 'the same record retains the same missing fields');
+  const patterns = new Set(Array.from({ length: 12 }, (_, i) => [...missing(`record-${i}`)].sort().join(',')));
+  assert.ok(patterns.size > 1, 'different records can lose different fields');
+
+  assert.equal(racks[4].break(), true);
+  assert.equal(missing().size, 4);
+  assert.ok([...half].every((stat) => missing().has(stat)), 'more damage cannot reveal a missing field');
+  assert.equal(racks[4].repair(), true);
+  assert.deepEqual(missing(), half, 'repair reverses the last step');
+
+  const { power } = world.level(serverRoom.level);
+  const transformer = world.rooms.flatMap((room) => room.props)
+    .find((prop) => prop.kind.gridRole === 'transformer' && power.suppliesRoom(prop, serverRoom));
+  assert.equal(transformer.break(), true);
+  assert.equal(serverRoom.power, 'off');
+  assert.deepEqual(capacity(), { online: 0, total: 8 });
+  assert.equal(missing().size, 6);
+  world.time += BLACKOUT_BACKUP_SECONDS;
+  power.update();
+  assert.equal(serverRoom.power, 'backup');
+  assert.equal(missing().size, 6, 'emergency lights do not supply the data racks');
+
+  assert.equal(transformer.repair(), true);
+  world.time += BLACKOUT_RESTORE_SECONDS;
+  assert.deepEqual(missing(), half, 'mains recovery does not repair the broken racks');
+  for (const rack of racks.slice(0, 4)) assert.equal(rack.repair(), true);
+  assert.equal(missing().size, 0);
+  serverRoom.setProps(serverRoom.props.filter((prop) => !racks.includes(prop)));
+  assert.deepEqual(capacity(), { online: 0, total: 0 });
+  assert.equal(missing().size, 0, 'layouts without racks still show stats');
 });
 
 test('Power Room instances use the same source but have independent links and normal floor-plan feeds', async () => {
