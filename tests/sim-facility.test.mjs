@@ -253,7 +253,7 @@ test('loads the rooms in floor-plan order, level by level', async () => {
     'level-0-power-room', 'level-0-main-entrance', 'level-0-lookout',
     'level-1-server-room-a1', 'public-restroom', 'level-1-corridor',
     'level-1-main-entrance', 'level-1-east-corridor', 'level-1-dorms',
-    'level-1-pipe-room', 'level-1-power-room', 'level-1-offices', 'level-1-rec-room', 'level-1-cafeteria',
+    'level-1-pipe-room', 'level-1-power-room', 'level-1-offices', 'level-1-rec-room', 'level-1-office-a1', 'level-1-cafeteria',
     ...Array.from({ length: 10 }, (_, i) => `level-1-personal-room-${String(i + 1).padStart(2, '0')}`),
     'level-2-lobby', 'level-2-power-room',
     'level-3-checkpoint', 'level-3-heavy-containment-room', 'level-3-main-entrance', 'level-3-power-room', 'level-3-lab-corridor',
@@ -268,6 +268,20 @@ test('loads the rooms in floor-plan order, level by level', async () => {
   const pipe = rooms.find((room) => room.id === 'level-1-pipe-room');
   assert.equal(pipe.linkedDoors.find((door) => door.id === 'west').to.room, 'level-1-dorms');
   assert.equal(pipe.outerDoors.length, 0);
+  const entrance = rooms.find((room) => room.id === 'level-1-main-entrance');
+  assert.deepEqual(entrance.linkedDoors.find((door) => door.id === 'south').to, { room: 'level-1-office-a1', door: 'north' });
+});
+
+test('every desk in the Level 1 office can be reached from its door without walking through another desk', async () => {
+  const office = (await facility()).find((room) => room.id === 'level-1-office-a1');
+  const [door] = office.linkedDoors;
+  const desks = office.props.filter((prop) => prop.type === 'work_desk');
+  assert.ok(desks.length > 0);
+  for (const desk of desks) {
+    const stand = desk.standPoint(office);
+    assert.ok(stand && office.canReach(door.inside, stand), `desk at ${desk.x},${desk.y}`);
+    assert.ok(desk.blockedAreas.length, 'desks stand clear of the walls, so they block the floor');
+  }
 });
 
 test('character data follows actual server damage, repairs, and the server room power branch', async () => {

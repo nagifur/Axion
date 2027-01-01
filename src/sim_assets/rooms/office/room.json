@@ -1,0 +1,30 @@
+{
+  "name": "Office",
+  "roomType": "work",
+  "level": 1,
+  "props": [
+    { "type": "light", "x": 255, "y": 15 },
+    { "type": "light", "x": 467, "y": 15 },
+    { "type": "work_desk", "x": 160, "y": 72 },
+    { "type": "work_desk", "x": 252, "y": 72 },
+    { "type": "work_desk", "x": 416, "y": 72 },
+    { "type": "work_desk", "x": 508, "y": 72 },
+    { "type": "work_desk", "x": 138, "y": 140 },
+    { "type": "work_desk", "x": 246, "y": 140 },
+    { "type": "work_desk", "x": 422, "y": 140 },
+    { "type": "work_desk", "x": 530, "y": 140 }
+  ],
+  "items": [],
+  "doors": {
+    "north": { "clearance": 1 }
+  },
+  "instances": [
+    {
+      "id": "level-1-office-a1",
+      "level": 1,
+      "exits": {
+        "north": { "room": "level-1-main-entrance", "door": "south" }
+      }
+    }
+  ]
+}
